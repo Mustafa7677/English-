@@ -18,14 +18,14 @@ export class BrowserInput {
   playing = false; /** In full screen the browser also gives away keys such as Ctrl+W. */ keysLocked = false;
   /** The player has left the game: Escape, another window, a hidden page. */ onStop: () => void = () => {};
   /** A key goes down while playing; true when the interface has used it. */ onKey: (code: string) => boolean = () => false;
-  private win: WindowLike; private doc: PageLike; private stage: StageLike; private c: Controls; private wait: number; private roll = 0; private rolled = 0; private at: { x: number; y: number } | null = null; private asking = false;
+  private win: WindowLike; private doc: PageLike; private stage: StageLike; private c: Controls; private wait: number; private roll = 0; private rolled = 0; private at: { x: number; y: number } | null = null; private asking = false; /** The pointer was just taken: its next movement is not one of the hand. */ private jump = false;
 
   constructor(win: WindowLike, doc: PageLike, stage: StageLike, controls: Controls, wait = 1350) {
     this.win = win; this.doc = doc; this.stage = stage; this.c = controls; this.wait = wait; const on = <E extends Event>(t: EventTarget, type: string, f: (e: E) => void): void => t.addEventListener(type, f as (e: Event) => void, { passive: false });
     on<KeyboardEvent>(win, 'keydown', (e) => this.key(e)); on<KeyboardEvent>(win, 'keyup', (e) => controls.up(e.code)); on<Event>(win, 'blur', () => this.leave()); on<Event>(doc, 'visibilitychange', () => { if (doc.hidden) this.leave(); });
     on<MouseEvent>(win, 'mousedown', (e) => { if (!this.playing) return; e.preventDefault(); controls.down(`Mouse${e.button}`); if (!this.locked && !this.asking) void this.grab(false); }); on<MouseEvent>(win, 'mouseup', (e) => { if (this.playing) e.preventDefault(); controls.up(`Mouse${e.button}`); });
-    on<MouseEvent>(win, 'mousemove', (e) => { if (!this.playing) return; this.at = { x: e.clientX, y: e.clientY }; controls.look(e.movementX, e.movementY); }); on<WheelEvent>(win, 'wheel', (e) => this.wheel(e)); on<Event>(win, 'contextmenu', (e) => { if (this.playing) e.preventDefault(); });
-    on<Event>(doc, 'pointerlockchange', () => { if (this.locked) { if (!this.playing) doc.exitPointerLock(); } else this.leave(); });
+    on<MouseEvent>(win, 'mousemove', (e) => { if (!this.playing) return; this.at = { x: e.clientX, y: e.clientY }; if (this.jump) this.jump = false; else controls.look(e.movementX, e.movementY); }); on<WheelEvent>(win, 'wheel', (e) => this.wheel(e)); on<Event>(win, 'contextmenu', (e) => { if (this.playing) e.preventDefault(); });
+    on<Event>(doc, 'pointerlockchange', () => { if (this.locked) { this.jump = true; if (!this.playing) doc.exitPointerLock(); } else { this.jump = false; this.leave(); } });
   }
   get locked(): boolean { return this.doc.pointerLockElement === this.stage; }
 

@@ -83,10 +83,10 @@ input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-d
 .plate { position: absolute; background: var(--plate); }
 .plate::after { content: ''; position: absolute; top: 0; bottom: 0; width: var(--u); background: repeating-linear-gradient(var(--plate) 0 var(--u), transparent 0 calc(var(--u) * 2)); }
 .west { left: 0; padding-left: calc(var(--u) * 2 + var(--edge-l)); } .west::after { left: 100%; } .east { right: 0; padding-right: calc(var(--u) * 2 + var(--edge-r)); } .east::after { right: 100%; }
-.map { top: calc(var(--u) * 3); padding-top: var(--u); padding-right: var(--u); width: calc(var(--u) * 24 + var(--edge-l)); height: calc(var(--u) * 26); }
+.map { top: calc(var(--u) * 3); padding-top: var(--u); padding-right: var(--u); width: calc(var(--u) * 24 + var(--edge-l)); }
 .map canvas { width: calc(var(--u) * 21); height: calc(var(--u) * 21); }
-.map p { height: calc(var(--u) * 4); display: flex; align-items: center; font-weight: 700; line-height: 1.1; }
-.score { top: calc(var(--u) * 3); height: calc(var(--u) * 10); padding-left: calc(var(--u) * 2); display: grid; align-content: center; }
+.map p { min-height: calc(var(--u) * 4); padding: calc(var(--u) * .5) 0; display: flex; align-items: center; font-weight: 700; line-height: 1.1; }
+.score { top: calc(var(--u) * 3); min-height: calc(var(--u) * 10); padding-block: var(--u); padding-left: calc(var(--u) * 2); display: grid; align-content: center; }
 .score div { display: flex; justify-content: space-between; gap: calc(var(--u) * 3); }
 .score dd { font-weight: 700; min-width: 3.2em; text-align: right; }
 .health, .ammo { bottom: calc(var(--u) * 3); height: calc(var(--u) * 6); padding-right: calc(var(--u) * 2); display: flex; align-items: center; gap: calc(var(--u) * 2); }
