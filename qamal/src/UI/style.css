@@ -46,6 +46,7 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 .keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * .6) calc(var(--u) * 3); font-size: max(13px, calc(var(--u) * 1.6)); }
 .keys div { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
 .keys dd { white-space: nowrap; font-weight: 700; text-align: right; }
+.mouse { display: inline-block; vertical-align: middle; } .mouse svg { display: block; height: 1.35em; fill: currentColor; stroke: currentColor; } .mouse path { stroke: none; } .mouse.right { scale: -1 1; }
 .tongues { display: flex; gap: calc(var(--u) * 3); margin-top: auto; }
 .tongues button, .choice button { min-height: max(32px, calc(var(--u) * 4)); border-bottom: calc(var(--u) * .5) solid transparent; }
 .tongues button:hover, .choice button:hover { border-color: var(--lapis-light); }

@@ -57,7 +57,7 @@ export class Menu {
       ...(this.touch ? [] : [this.keys()]), this.tongues());
   }
   private keys(): HTMLElement {
-    const list: [TextKey, string][] = [['keyMove', 'W A S D'], ['look', say('mouse')], ['keyFire', say('leftButton')], ['keyAim', say('rightButton')], ['keyJump', say('space')], ['keyReload', 'R'], ['keyDuck', 'C'], ['keyWeapon', '1 2 3'], ['keySlow', 'Shift'], ['keyLast', 'Q'], ['rack', 'B'], ['keyInspect', 'F'], ['keyPause', 'Esc']];
+    const list: [TextKey, string | HTMLElement][] = [['keyMove', 'W A S D'], ['look', say('mouse')], ['keyFire', mouse('leftButton')], ['keyAim', mouse('rightButton')], ['keyJump', say('space')], ['keyReload', 'R'], ['keyDuck', 'C'], ['keyWeapon', '1 2 3'], ['keySlow', 'Shift'], ['keyLast', 'Q'], ['rack', 'B'], ['keyInspect', 'F'], ['keyPause', 'Esc']];
     return el('dl', 'keys', ...list.map(([k, v]) => el('div', '', el('dt', '', say(k)), el('dd', '', v))));
   }
 
@@ -90,6 +90,8 @@ export class Menu {
       button('go stay', () => this.d.play(), say(this.home === 'main' ? 'play' : 'resume')));
   }
 }
+/** A mouse with the button that is meant. */
+function mouse(side: 'leftButton' | 'rightButton'): HTMLElement { const e = el('span', side === 'leftButton' ? 'mouse' : 'mouse right'); e.setAttribute('role', 'img'); e.setAttribute('aria-label', say(side)); e.title = say(side); e.innerHTML = '<svg viewBox="0 0 16 22"><path d="M7.4 1.1A6.6 6.6 0 001.4 7.6V9h6z"/><rect x="1.4" y="1" width="13.2" height="20" rx="6.6" fill="none" stroke-width="1.8"/></svg>'; return e; }
 const number = (v: number, digits: number): string => v.toLocaleString(language() === 'en' ? 'en-US' : 'ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 /** Kazakh and Russian leave a gap before the sign. */
 const percent = (v: number): string => `${Math.round(v)}${language() === 'en' ? '' : '\u00a0'}%`;
