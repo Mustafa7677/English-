@@ -94,7 +94,7 @@ input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-d
 .facts dd { font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* towns: bricks have fallen out of the wall, and behind each opening lies another town */
-.rack.towns { grid-template: none / repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: calc(var(--u) * 2) calc(var(--u) * 3); }
+.rack.towns { grid-template: none / repeat(var(--cols, 2), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: calc(var(--u) * 2) calc(var(--u) * 3); }
 .town { position: relative; min-height: 0; }
 .hole { position: absolute; inset: 0 0 calc(var(--u) * 2); background: var(--lapis); } .hole img { display: block; width: 100%; height: 100%; object-fit: cover; transition: scale .3s ease-out; }
 .town:hover img, .town:focus-visible img { scale: 1.04; } .town:focus-visible { outline-offset: 0; }

@@ -66,4 +66,43 @@ export const SPOTS: Record<string, readonly DummySpot[]> = {
     { x: -1180, y: -400, z: 64.03, yaw: -90 },
     { x: -1000, y: -1200, z: 64.03, yaw: -60 },
   ],
+  taraz: [
+    // the yard and the gate, in sight of the start
+    { x: 1590, y: 300, z: 0.03, yaw: 200 },
+    { x: 1290, y: 130, z: 0.03, yaw: 0 },
+    { x: 1640, y: -260, z: 0.03, yaw: 60 },
+    { x: 1536, y: -220, z: 0.03, yaw: 0, to: [1536, -60], speed: 100 },
+    { x: 1130, y: 100, z: 0.03, yaw: 0 },
+    { x: 960, y: -10, z: 0.03, yaw: 90, to: [960, 190], speed: 110 },
+    // the lane in the middle, the window that looks down it and the stairs beside
+    { x: 300, y: 60, z: -47.97, yaw: 0 },
+    { x: -190, y: 30, z: -47.97, yaw: 90, to: [-190, 164], speed: 90 },
+    { x: -660, y: 100, z: 64.03, yaw: 0 },
+    { x: -350, y: -350, z: 64.03, yaw: 90 },
+    { x: -690, y: -320, z: 64.03, yaw: 10 },
+    // the street and the ramp to site A
+    { x: 1460, y: -600, z: 0.03, yaw: 60 },
+    { x: 1320, y: -640, z: 0.03, yaw: 90, to: [1320, -500], speed: 90 },
+    { x: 540, y: -560, z: 64.03, yaw: 0 },
+    // site A, the palace and its balcony
+    { x: -230, y: -780, z: 64.03, yaw: 30 },
+    { x: 120, y: -600, z: 64.03, yaw: 0, to: [400, -600], speed: 120 },
+    { x: -620, y: -940, z: 64.03, yaw: 20 },
+    { x: 760, y: -1110, z: 192.03, yaw: 30 },
+    { x: 570, y: -940, z: 192.03, yaw: 0 },
+    // where the defenders come from
+    { x: -900, y: -900, z: 64.03, yaw: 0 },
+    { x: -1300, y: -600, z: 64.03, yaw: 0 },
+    { x: -1310, y: -60, z: 64.03, yaw: -90 },
+    { x: -1290, y: 480, z: 0.03, yaw: -90 },
+    { x: -1080, y: 560, z: 0.03, yaw: 0 },
+    // site B and the ways to it
+    { x: -560, y: 560, z: 0.03, yaw: 0 },
+    { x: -790, y: 980, z: 0.03, yaw: -30 },
+    { x: -300, y: 1000, z: 0.03, yaw: -90, to: [-170, 1000], speed: 90 },
+    { x: -350, y: 350, z: 0.03, yaw: -90 },
+    { x: 460, y: 770, z: 96.03, yaw: 0 },
+    { x: 1120, y: 780, z: 0.03, yaw: 0 },
+    { x: 1680, y: 600, z: 0.03, yaw: -90 },
+  ],
 };

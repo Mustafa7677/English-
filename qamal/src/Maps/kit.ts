@@ -446,7 +446,7 @@ export function dome(b: MapBuilder, x: number, y: number, z: number, r: number, 
       if (!o.open) k.with({ mat: 'steel', tint: [1.6, 1.15, 0.45] }, () => k.at(0, 0, drum + h, () => k.lathe([[0, -3], [3.4, 0], [1.4, 4], [4.4, 9], [4.4, 11], [1, 16], [2, 19], [0.6, 26], [0, 34]], 10, { crease: 60 })));
       else k.with({ mat: 'sandstone' }, () => { const [rr, zz] = prof(Math.min(1, stop)); k.at(0, 0, zz, () => k.lathe([[rr - 8, -7], [rr - 8, 5], [rr + 5, 5], [rr + 7, 0], [rr + 4, -5]], seg, { crease: 30 })); });
     });
-    if (o.solid !== false) for (let i = 0; i < 4; i++) { const [r0, z0] = prof(i / 4), [, z1] = prof((i + 1) / 4); b.cylB(x, y, z + (i === 0 ? 0 : z0), z + z1, r0, 'ceramic', C.SOLID, 12); }
+    const steps = o.cone ? 9 : 4; if (o.solid !== false) for (let i = 0; i < steps; i++) { const [r0, z0] = prof((i + (o.cone ? 0.5 : 0)) / steps), [, z1] = prof((i + 1) / steps); b.cylB(x, y, z + (i === 0 ? 0 : o.cone ? drum + (h * i) / steps : z0), z + z1, r0, 'ceramic', C.SOLID, 12); }
   });
 }
 

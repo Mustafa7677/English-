@@ -141,8 +141,8 @@ export class Menu {
   /** The towns as openings in the wall; the words about the one that is looked at stand beside. */
   private towns(): void {
     const mark = (): void => { this.rack.querySelectorAll<HTMLElement>('.town').forEach((t) => t.setAttribute('aria-pressed', String(t.dataset.id === this.place))); this.about(); };
-    this.rack.setAttribute('aria-label', say('town')); this.rack.replaceChildren(...MAP_IDS.map((id, i) => {
-      const img = el('img'), hole = el('span', 'hole', img), b = button('town', () => { this.place = id; this.sorry = null; mark(); }, hole, el('span', 'name', say(MAPS[id]!.meta.name))); img.src = `${import.meta.env.BASE_URL}maps/${id}.webp`; img.alt = ''; img.draggable = false; hole.style.clipPath = breach(i); b.dataset.id = id; return b;
+    const n = MAP_IDS.length, cols = n > 4 ? 3 : 2; this.rack.style.setProperty('--cols', String(cols)); this.rack.setAttribute('aria-label', say('town')); this.rack.replaceChildren(...MAP_IDS.map((id, i) => {
+      const img = el('img'), hole = el('span', 'hole', img), b = button('town', () => { this.place = id; this.sorry = null; mark(); }, hole, el('span', 'name', say(MAPS[id]!.meta.name))); img.src = `${import.meta.env.BASE_URL}maps/${id}.webp`; img.alt = ''; img.draggable = false; hole.style.clipPath = breach(i); b.dataset.id = id; if (i === n - 1) b.style.gridColumn = `span ${cols - (i % cols)}`; return b; // the last one takes the room that is left
     })); mark();
   }
   private about(): void {

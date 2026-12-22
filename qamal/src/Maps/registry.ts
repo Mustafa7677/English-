@@ -1,6 +1,7 @@
 /** All maps known to the game. Building one is lazy because it costs a few hundred milliseconds. */
 import { buildOtyrar, OTYRAR_META } from './otyrar.ts';
 import { buildSarai, SARAI_META } from './sarai.ts';
+import { buildTaraz, TARAZ_META } from './taraz.ts';
 import type { MapData, MapMeta } from './types.ts';
 
 /** Where a camera stands and looks. */
@@ -11,6 +12,8 @@ export const MAPS: Record<string, MapEntry> = {
   sarai: { meta: SARAI_META, build: buildSarai, view: { x: -350, y: -1500, z: 84, yaw: 93, pitch: -3, fov: 46 } },
   // from the square of site A to the mausoleum
   otyrar: { meta: OTYRAR_META, build: buildOtyrar, view: { x: 700, y: 600, z: 172, yaw: 67, pitch: -6, fov: 50 } },
+  // over site A to the tomb with its tent of brick
+  taraz: { meta: TARAZ_META, build: buildTaraz, view: { x: 330, y: -560, z: 150, yaw: 250, pitch: -8, fov: 50 } },
 };
 export const MAP_IDS = Object.keys(MAPS);
 const cache = new Map<string, MapData>();

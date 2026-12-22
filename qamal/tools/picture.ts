@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 interface Page { on(e: 'pageerror', f: (e: Error) => void): void; goto(u: string): Promise<unknown>; waitForFunction(f: string, a: undefined, o: { timeout: number }): Promise<unknown>; screenshot(): Promise<Buffer>; evaluate<T>(s: string): Promise<T>; close(): Promise<void> }
 const { chromium } = require('playwright') as { chromium: { launch(o: object): Promise<{ newPage(o: object): Promise<Page>; close(): Promise<void> }> } };
 /** Drawn twice as large as it is kept, so that edges are smooth. */
-const W = 640, H = 400;
+const W = 960, H = 600;
 
 const server = await createServer({ server: { port: 0, host: '127.0.0.1' }, logLevel: 'error' }); await server.listen(); const base = server.resolvedUrls!.local[0]!.replace(/\/$/, ''), browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 for (const id of process.argv.slice(2)) {
