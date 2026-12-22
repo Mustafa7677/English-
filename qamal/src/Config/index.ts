@@ -1,11 +1,13 @@
 import movement from './movement.json' with { type: 'json' };
 import physics from './physics.json' with { type: 'json' };
 import camera from './camera.json' with { type: 'json' };
+import shooting from './shooting.json' with { type: 'json' };
 import { values } from './params.ts';
 
 export const MOVE = values(movement.params);
 export const PHYS = values(physics.params);
 export const CAM = values(camera.params);
+export const SHOOT = values(shooting.params);
 
 export const TICK_RATE = PHYS.tickRate;
 export const DT = 1 / TICK_RATE;
