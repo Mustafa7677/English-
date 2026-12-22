@@ -470,7 +470,7 @@ function ladderMove(s: MoveState, ctx: MoveContext): boolean {
   return true;
 }
 
-function updateWater(s: MoveState, ctx: MoveContext): void {
+function updateWater(s: MoveState, ctx: Pick<MoveContext, 'world' | 'emit'>): void {
   const was = s.water, h = hullHeight(s);
   const wet = (z: number): boolean => (ctx.world.contentsAt(v3(s.pos.x, s.pos.y, s.pos.z + z)) & C.WATER) !== 0;
   s.water = wet(1) ? (wet(h * 0.5) ? (wet(h - 10) ? 3 : 2) : 1) : 0;
@@ -496,12 +496,24 @@ function waterMove(s: MoveState, ctx: MoveContext, maxSpeed: number, h: number):
   }
 }
 
+// ---------------------------------------------------------------- moved from elsewhere
+
+/** What another page says about a body: where it is and how it goes. */
+export interface Carriage { pos: V3; vel: V3; duck: number; ground: boolean; ladder: boolean }
+/** Puts a body where another page says it is, and adds what follows from that: legs, footsteps, landings (after a fall of `fall` HU/s), water. */
+export function placePlayer(s: MoveState, to: Carriage, fall: number, ctx: Pick<MoveContext, 'world' | 'emit'>): void {
+  const was = s.onGround || s.onLadder, now = to.ground || to.ladder; s.tick++; s.pos.x = to.pos.x; s.pos.y = to.pos.y; s.pos.z = to.pos.z; s.vel.x = to.vel.x; s.vel.y = to.vel.y; s.vel.z = to.vel.z; s.duck = to.duck; s.ducked = to.duck > 0.5; s.onGround = to.ground; s.onLadder = to.ladder;
+  if (to.ground) { const t = ctx.world.ray(v3(s.pos.x, s.pos.y, s.pos.z + 8), v3(s.pos.x, s.pos.y, s.pos.z - 10), MASK.PLAYER); if (t.hit) s.groundSurface = t.surface; }
+  updateWater(s, ctx); if (!was && to.ground) { if (fall > MOVE.landSoundSpeed) ctx.emit({ type: 'land', speed: fall, surface: s.groundSurface }); recordLanding(s, s.tick, fall); } else if (was && !now && to.vel.z > 100) ctx.emit({ type: 'jump', surface: s.groundSurface });
+  if (s.onLadder) { const before = Math.floor(s.gait * 2); s.gait += (Math.abs(s.vel.z) * DT) / 96; if (Math.floor(s.gait * 2) !== before) ctx.emit({ type: 'ladderstep' }); } else updateFootsteps(s, ctx, false);
+}
+
 // ---------------------------------------------------------------- footsteps
 
 /** Distance covered by one full gait cycle (two steps) at a given speed. */
 export const strideLength = (speed: number): number => 2 * (20 + 0.26 * speed);
 
-function updateFootsteps(s: MoveState, ctx: MoveContext, walking: boolean): void {
+function updateFootsteps(s: MoveState, ctx: Pick<MoveContext, 'emit'>, walking: boolean): void {
   if (!s.onGround || s.onLadder) return;
   const speed = len2D(s.vel);
   if (speed < 12) { s.gait = Math.round(s.gait * 2) / 2; return; }

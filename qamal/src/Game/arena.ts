@@ -28,15 +28,15 @@ export class Arena {
   /** Panes break; everything that hit a body is handed over in order. */
   spend(flights: readonly Flight[], onBody: (id: number, damage: number, group: HitGroup, dir: V3, p: V3) => void): void { for (const f of flights) for (const i of f.impacts) { if (i.kind === 'glass') this.smash(i.brush!.id, i.p, f.dir); else if (i.kind === 'body') onBody(i.body!, i.damage, i.group!, f.dir, i.p); } }
 
-  /** A blade reaches out. The first body in its way is returned; walls and panes answer by themselves. */
-  slash<T extends Shootable & { yaw: number }>(eye: V3, yaw: number, pitch: number, w: WeaponDef, stab: boolean, bodies: readonly T[], emit: (e: CutEvent) => void): Blow<T> | null {
+  /** A blade reaches out. The first body in its way is returned; walls and panes answer by themselves, but a blade that is only `shown` breaks nothing. */
+  slash<T extends Shootable & { yaw: number }>(eye: V3, yaw: number, pitch: number, w: WeaponDef, stab: boolean, bodies: readonly T[], emit: (e: CutEvent) => void, shown = false): Blow<T> | null {
     const m = w.melee!, reach = stab ? m.stabRange : m.slashRange; let wall: CutEvent | null = null;
     for (const [y, x] of FAN) {
       const dir = forwardVec(pitch + x, yaw + y), end = ma(eye, dir, reach), t = this.world.ray(eye, end, MASK.SHOT); let near = t.fraction, best: { d: T; n: V3 } | null = null;
       for (const d of bodies) { const h = d.hit(eye, end); if (h && h.fraction < near) { near = h.fraction; best = { d, n: h.n }; } }
       const p = ma(eye, dir, reach * near);
       if (best) { const a = (best.d.yaw * Math.PI) / 180, back = Math.cos(a) * dir.x + Math.sin(a) * dir.y > 0.5; emit({ type: 'cut', p, n: best.n, surface: best.d.surface, body: true }); return { body: best.d, damage: stab ? (back ? m.stabBack : m.stab) : back ? m.slashBack : m.slash, dir, p }; }
-      if (t.hit && !wall) { wall = { type: 'cut', p, n: { ...t.normal }, surface: t.surface, body: false }; if (t.brush) this.smash(t.brush.id, p, dir); }
+      if (t.hit && !wall) { wall = { type: 'cut', p, n: { ...t.normal }, surface: t.surface, body: false }; if (t.brush && !shown) this.smash(t.brush.id, p, dir); }
     }
     if (wall) emit(wall); return null;
   }

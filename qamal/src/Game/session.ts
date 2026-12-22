@@ -21,7 +21,8 @@ export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent
   /** `from`: where the one who did it stands. */ | { type: 'hurt'; amount: number; from?: V3 } | { type: 'died' } | { type: 'spawn' } /** All is as in the beginning. */ | { type: 'restart' }
   /** Somebody else does something. */ | { type: 'person'; who: Fighter; e: GameEvent }
   /** Somebody falls; `dir` is where the last hit pushes. */ | { type: 'kill'; who: Fighter; by: Fighter | null; w: WeaponDef | null; head: boolean; dir: V3 }
-  | { type: 'revive'; who: Fighter } | { type: 'round'; phase: 'play' | 'end' };
+  | { type: 'revive'; who: Fighter } | { type: 'round'; phase: 'play' | 'end' }
+  /** A friend comes into the match or leaves it. */ | { type: 'visit'; who: Fighter; here: boolean };
 
 export interface Session {
   readonly map: MapData; readonly world: CollisionWorld; readonly player: MoveState; readonly arms: ArmsState; readonly dummies: readonly Dummy[]; /** Everybody except the player. */ readonly people: readonly Fighter[];

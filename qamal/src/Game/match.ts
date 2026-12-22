@@ -42,7 +42,7 @@ export class Match implements Session {
     this.arena = place instanceof Arena ? place : new Arena(place); this.map = this.arena.map; this.world = this.arena.world; this.nav = nav; this.rules = { ...rules }; this.rng = new Rng(seed); this.arena.mend(); this.arena.onGlass = (pane, p, dir) => this.emit({ type: 'glass', pane, p, dir });
     this.me = newFighter({ id: this.newId(), name, team: rules.mode === 'free' ? 0 : 1, look: 'att', kind: 'me' }, loadout); this.fill(); for (const f of this.all) this.place(f, true);
   }
-  private newId(): number { return this.rng.int(1, 0x3fffffff); }
+  protected newId(): number { return this.rng.int(1, 0x3fffffff); }
   get all(): Fighter[] { return [this.me, ...this.people]; }
   get player(): MoveState { return this.me.player; } get arms(): ArmsState { return this.me.arms; } get hp(): number { return this.me.hp; } get dead(): number { return this.me.dead; }
   get cone(): number { const a = this.me.arms; return coneOf(inHand(a).w, { ...stanceOf(this.me), scoped: a.zoom > 0 }, a.heat); }
@@ -73,20 +73,23 @@ export class Match implements Session {
   }
   give(id: string): void { equip(this.me.arms, id); }
   /** A new round with a clean table. */
-  restart(): void { this.arena.mend(); this.phase = 'play'; this.winner = null; this.left = 0; for (const f of this.all) if (f.kind !== 'far') { f.kills = f.deaths = 0; f.life = 0; f.dead = 1; } this.emit({ type: 'restart' }); for (const f of this.all) if (f.kind !== 'far') { this.place(f, true); this.emit(f === this.me ? { type: 'spawn' } : { type: 'revive', who: f }); } this.emit({ type: 'round', phase: 'play' }); }
+  restart(): void { this.arena.mend(); this.phase = 'play'; this.winner = null; this.left = 0; for (const f of this.all) if (f.kind !== 'far') { f.kills = f.deaths = 0; f.dead = 1; } this.emit({ type: 'restart' }); for (const f of this.all) if (f.kind !== 'far') { this.place(f, true); this.emit(f === this.me ? { type: 'spawn' } : { type: 'revive', who: f }); } this.emit({ type: 'round', phase: 'play' }); }
+
+  /** The result has been shown long enough. */
+  protected over(): void { this.restart(); }
 
   tick(c: Command): void {
-    this.time += DT; if (this.phase === 'end' && (this.left -= DT) <= 0) this.restart();
+    this.time += DT; if (this.phase === 'end' && (this.left -= DT) <= 0) this.over();
     for (const f of this.all) { if (f.kind === 'far') continue; const want = f === this.me ? c : this.asleep ? { ...REST, yaw: f.yaw, pitch: f.pitch } : this.command ? this.command(f) : this.brains.get(f)?.think() ?? { ...REST, yaw: f.yaw, pitch: f.pitch }; this.step(f, want); }
   }
-  private step(f: Fighter, c: Command): void {
+  protected step(f: Fighter, c: Command): void {
     if (f.dead > 0) { f.dead -= DT; if (f.dead <= 0) { f.dead = 0; this.place(f); } return; }
     const p = f.player.pos, out = this.voice(f), bodies = []; for (const o of this.all) if (o.dead <= 0 && foes(f, o) && Math.abs(o.player.pos.x - p.x) < 120 && Math.abs(o.player.pos.y - p.y) < 120) bodies.push(roomOf(o));
     f.safe = Math.max(0, f.safe - DT); stepFighter(f, c, { world: this.world, bodies, rng: this.rng, frozen: this.phase === 'end', emit: (e) => { out(e); if (e.type === 'falldamage') this.hurt(f, e.amount, null, 'leg', null, v3(0, 0, -1)); else if (e.type === 'fire' || e.type === 'strike') this.use(f, e); else if (e.type === 'footstep' && e.loud) this.noise(f, 650); } });
     if (f.player.pos.z < this.map.bounds.z0) this.hurt(f, 1000, null, 'leg', null, v3(0, 0, -1)); if (f.dead <= 0 && f.hp < 100 && this.time - f.hurtAt > HEAL_AFTER) f.hp = Math.min(100, f.hp + HEAL * DT);
   }
   /** Where the events of somebody go. */
-  private voice(f: Fighter): (e: GameEvent) => void { return f === this.me ? this.emit : (e) => this.emit({ type: 'person', who: f, e }); }
+  protected voice(f: Fighter): (e: GameEvent) => void { return f === this.me ? this.emit : (e) => this.emit({ type: 'person', who: f, e }); }
   /** Bots prick up their ears. */
   noise(f: Fighter, reach: number): void { for (const [o, b] of this.brains) if (foes(f, o)) b.hear(f, reach); }
 
@@ -103,14 +106,14 @@ export class Match implements Session {
     const sum = new Map<number, { damage: number; group: HitGroup; dir: V3; p: V3 }>(); this.arena.spend(flights, (id, damage, group, dir, p) => { const o = sum.get(id); if (o) { o.damage += damage; if (group === 'head') o.group = group; } else sum.set(id, { damage, group, dir, p }); });
     for (const [id, h] of sum) { const o = this.all.find((x) => x.id === id); if (o && foes(f, o)) this.strike(f, o, h.damage, h.group, w, h.dir, h.p); }
   }
-  private strike(f: Fighter, o: Fighter, damage: number, group: HitGroup, w: WeaponDef, dir: V3, p: V3): void { if (this.phase !== 'play' || o.dead > 0) return; if (f.kind === 'bot') damage = Math.max(1, Math.round(damage * (LEVELS[this.rules.level]?.harm ?? 1))); const safe = o.safe > 0, killed = this.hurt(o, damage, f, group, w, dir); if (f === this.me && !safe) this.emit({ type: 'hit', id: o.id, group, damage, killed, p }); }
+  protected strike(f: Fighter, o: Fighter, damage: number, group: HitGroup, w: WeaponDef, dir: V3, p: V3): void { if (this.phase !== 'play' || o.dead > 0) return; if (f.kind === 'bot') damage = Math.max(1, Math.round(damage * (LEVELS[this.rules.level]?.harm ?? 1))); const safe = o.safe > 0, killed = this.hurt(o, damage, f, group, w, dir); if (f === this.me && !safe) this.emit({ type: 'hit', id: o.id, group, damage, killed, p }); }
 
   /** Takes health. True when that was the last of it. */
   hurt(o: Fighter, damage: number, by: Fighter | null, group: HitGroup, w: WeaponDef | null, dir: V3): boolean {
     if (o.dead > 0 || (o.safe > 0 && by) || this.phase !== 'play') return false; o.hp = Math.max(0, o.hp - damage); o.hurtAt = this.time; if (by) this.brains.get(o)?.feel(by); if (o === this.me) this.emit({ type: 'hurt', amount: damage, ...(by ? { from: { ...by.player.pos } } : {}) });
     if (o.hp > 0) return false; this.fell(o, by, w, group === 'head', dir); return true;
   }
-  private fell(o: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean, dir: V3): void { o.dead = AGAIN; o.deaths++; if (by && by !== o) by.kills++; this.emit({ type: 'kill', who: o, by, w, head, dir }); if (o === this.me) this.emit({ type: 'died' }); if (by) this.judge(by); }
+  protected fell(o: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean, dir: V3): void { o.dead = AGAIN; o.deaths++; if (by && by !== o && by.kind !== 'far') by.kills++; this.emit({ type: 'kill', who: o, by, w, head, dir }); if (o === this.me) this.emit({ type: 'died' }); if (by) this.judge(by); }
   /** Has somebody reached the goal? */
-  private judge(by: Fighter): void { const n = by.team ? this.sides[by.team - 1]! : by.kills; if (n < this.rules.goal || this.phase === 'end') return; this.phase = 'end'; this.left = RESULT; this.winner = by.team || by; this.emit({ type: 'round', phase: 'end' }); }
+  protected judge(by: Fighter): void { const n = by.team ? this.sides[by.team - 1]! : by.kills; if (n < this.rules.goal || this.phase === 'end') return; this.phase = 'end'; this.left = RESULT; this.winner = by.team || by; this.emit({ type: 'round', phase: 'end' }); }
 }

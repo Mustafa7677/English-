@@ -1,0 +1,97 @@
+import { describe, expect, it } from 'vitest';
+import { DT } from '../Config/index.ts';
+import { AGAIN, RESULT, SAFE, type Rules } from '../Game/match.ts';
+import { B } from '../Input/buttons.ts';
+import { angleDelta, dist, v3, type V3 } from '../Physics/vec.ts';
+import { inHand } from '../Weapons/arms.ts';
+import { Page, Room } from './hall.ts';
+
+/** Two friends: Aliya has opened a room and Bolat has come in. */
+const two = (rules: Partial<Rules> = {}, line: Partial<Room['hall']> = {}): { r: Room; a: Page; b: Page } => { const r = new Room(); Object.assign(r.hall, line); const a = r.add('aaa', 'Алия', rules), b = r.add('bbb', 'Болат'); a.m.enter(); r.wait(0.6); expect(b.m.open).toBe(true); b.m.enter(); r.wait(0.6); return { r, a, b }; };
+/** Both stand in the yard of the attackers, 260 HU apart, and look at each other. */
+const duel = (rules: Partial<Rules> = {}, line: Partial<Room['hall']> = {}): { r: Room; a: Page; b: Page } => { const t = two(rules, line); t.a.put(-350, -1640, 0.1); t.b.put(-350, -1380, 0.1, -90); t.r.wait(1.2); t.a.m.me.safe = t.b.m.me.safe = 0; t.r.wait(0.4); return t; };
+const near = (a: V3, b: V3, most: number, what = ''): void => expect(dist(a, b), what).toBeLessThan(most);
+
+describe('a room with friends', () => {
+  it('has the same rules and the same people on every page', () => {
+    const { r, a, b } = two({ mode: 'teams', bots: 3, level: 2, goal: 30 }); expect(b.m.rules).toEqual(a.m.rules); expect(a.m.people).toHaveLength(4); expect(b.m.people).toHaveLength(4); const ids = (p: Page): number[] => p.m.all.map((f) => f.id).sort(); expect(ids(b)).toEqual(ids(a));
+    for (const f of a.m.all) { const o = b.m.all.find((x) => x.id === f.id)!; expect(o).toMatchObject({ name: f.name, team: f.team, look: f.look }); near(o.player.pos, f.player.pos, 2, f.name); expect(inHand(o.arms).w.id).toBe(inHand(f.arms).w.id); }
+    expect([a.m.keeper, b.m.keeper]).toEqual([true, false]); expect(a.who('Болат').kind).toBe('far'); expect(b.who('Болат')).toBe(b.m.me); const n = [1, 2].map((t) => a.m.all.filter((f) => f.team === t).length); expect(Math.abs(n[0]! - n[1]!)).toBe(1); expect(a.of('visit').map((e) => [e.who.name, e.here])).toEqual([['Болат', true]]); expect(r.pages).toHaveLength(2);
+  });
+
+  it('lets nobody see those who have not come in yet, and tells who waits at the door', () => {
+    const r = new Room(), a = r.add('aaa', 'Алия', { bots: 1 }), b = r.add('bbb', 'Болат'); expect(b.m.open).toBe(false); r.wait(0.6); expect(a.m.people).toHaveLength(1); expect(b.m.people.map((f) => f.kind)).toEqual(['far']); expect(a.m.guests).toEqual([{ name: 'Болат', here: false }]); expect(b.m.guests).toEqual([{ name: 'Алия', here: false }]); expect(a.m.me.dead).toBeGreaterThan(0);
+    a.m.enter(); r.wait(0.4); expect(b.m.guests).toEqual([{ name: 'Алия', here: true }]); expect(b.who('Алия').dead).toBe(0); expect(a.m.me.dead).toBe(0);
+  });
+
+  it('knows nothing as long as nobody keeps the room', () => { const r = new Room(), b = r.add('bbb', 'Болат'), c = r.add('ccc', 'Сәуле'); r.wait(6); expect([b.m.open, c.m.open]).toEqual([false, false]); expect(b.m.guests).toEqual([{ name: 'Сәуле', here: false }]); const a = r.add('aaa', 'Алия', { bots: 2 }); r.wait(0.5); expect([b.m.open, c.m.open]).toEqual([true, true]); expect(a.m.keeper).toBe(true); });
+
+  it('shows others where they are a moment later, moving evenly, and lets their steps be heard', () => {
+    const { r, a, b } = two({}, { lag: 0.08, jitter: 0.05, lost: 0.05 }), track: V3[] = [], seen: V3[] = [], f = b.who('Алия'); a.put(-350, -1640, 0.1); r.wait(1); b.log.length = 0; a.keys = B.FWD; let jump = 0, was = { ...f.player.pos };
+    r.wait(2.2, () => { track.push({ ...a.m.player.pos }); const p = { ...f.player.pos }; seen.push(p); if (track.length > 40) jump = Math.max(jump, Math.abs(Math.hypot(p.x - was.x, p.y - was.y) - 215 * DT)); was = p; });
+    let best = Infinity, late = 0; for (let d = 0; d < 30; d++) { let e = 0; for (let i = 60; i < track.length; i++) e = Math.max(e, dist(seen[i]!, track[i - d]!)); if (e < best) { best = e; late = d * DT; } } expect(best).toBeLessThan(9); expect(late).toBeLessThan(0.33); expect(jump).toBeLessThan(215 * DT * 0.6); expect(b.done(f, 'footstep').length).toBeGreaterThan(4); expect(f.player.gait).toBeGreaterThan(1); a.keys = B.DUCK; r.wait(0.9); expect(f.player.duck).toBeGreaterThan(0.95); expect(f.player.ducked).toBe(true);
+    a.keys = B.JUMP; r.tick(20); a.keys = 0; r.wait(1); expect(b.done(f, 'jump').length).toBe(1); expect(b.done(f, 'land').length).toBe(1); a.yaw = 200; a.pitch = -20; r.wait(0.6); expect(Math.abs(angleDelta(f.yaw, 200))).toBeLessThan(0.2); expect(f.pitch).toBeCloseTo(-20, 0);
+  });
+
+  it('lets friends bring each other down, and counts it once on every page', () => {
+    for (const lost of [0, 0.25]) {
+      const { r, a, b } = duel({}, { lost }), foe = b.who('Алия'); b.at(foe); b.keys = B.FIRE; r.tick(); expect(b.of('hit')).toHaveLength(1); expect(a.m.hp, 'the blow is still on its way').toBe(100); b.keys = 0; r.wait(0.5); expect(a.m.hp).toBe(100 - b.of('hit')[0]!.damage); expect(foe.hp).toBe(a.m.hp); expect(a.of('hurt')).toHaveLength(1); near(a.of('hurt')[0]!.from!, b.m.player.pos, 3);
+      const back = (): number => b.of('revive').filter((e) => e.who === foe).length, was = back(); b.keys = B.FIRE; r.wait(1, () => { if (foe.dead > 0) b.keys = 0; }); r.wait(0.5); expect(a.of('died')).toHaveLength(1); for (const p of [a, b]) { expect(p.of('kill')).toHaveLength(1); expect(p.of('kill')[0]).toMatchObject({ who: p.who('Алия'), by: p.who('Болат') }); expect(p.of('kill')[0]!.w!.id).toBe('qasqyr'); expect(p.who('Болат')).toMatchObject({ kills: 1, deaths: 0 }); expect(p.who('Алия')).toMatchObject({ kills: 0, deaths: 1 }); }
+      expect(b.of('hit').at(-1)).toMatchObject({ killed: true, id: foe.id }); expect(b.of('hit').filter((e) => e.killed)).toHaveLength(1); r.wait(AGAIN + 0.6); expect(a.m.dead).toBe(0); expect(foe.dead).toBe(0); expect(foe.hp).toBe(100); near(foe.player.pos, a.m.player.pos, 3); expect(back()).toBe(was + 1); expect(b.of('kill')).toHaveLength(1);
+    }
+  });
+
+  it('protects those who have just come back on every page', () => { const { r, a, b } = duel(); a.m.me.safe = SAFE; r.wait(0.3); b.at(b.who('Алия')); b.keys = B.FIRE; r.wait(0.4); b.keys = 0; r.wait(0.4); expect(a.m.hp).toBe(100); expect(b.of('hit')).toHaveLength(0); });
+
+  it('shows what others do with their weapons', () => {
+    const { r, a, b } = duel({}, { jitter: 0.04 }), f = b.who('Алия'); a.yaw = 0; a.pitch = -5; r.wait(0.4); b.log.length = 0; const n = a.m.arms.shots; a.keys = B.FIRE; r.wait(0.75); a.keys = 0; r.wait(0.6); const shots = a.m.arms.shots - n; expect(shots).toBeGreaterThan(5); expect(b.done(f, 'shot')).toHaveLength(shots); expect(b.done(f, 'fire')).toHaveLength(shots);
+    a.keys = B.RELOAD; r.tick(); a.keys = 0; r.wait(4); expect(b.done(f, 'reload')).toHaveLength(1); expect(b.done(f, 'reload')[0]!.empty).toBe(false); expect(f.arms.phase).toBe('ready'); a.m.give('susar'); r.wait(1.5); expect(inHand(f.arms).w.id).toBe('susar'); expect(b.done(f, 'draw').at(-1)!.w.id).toBe('susar');
+    a.m.give('qanjar'); r.wait(1.4); a.keys = B.ALT; r.tick(2); a.keys = 0; r.wait(1); expect(b.done(f, 'swing')).toHaveLength(1); expect(b.done(f, 'swing')[0]!.stab).toBe(true); a.m.give('ayu'); r.wait(1.4); a.keys = B.FIRE; r.tick(2); a.keys = 0; r.wait(1.2); a.keys = B.RELOAD; r.tick(2); a.keys = 0; r.wait(3); expect(b.done(f, 'shellStart')).toHaveLength(1); expect(b.done(f, 'shellEnd')).toHaveLength(1); expect(f.arms.phase).toBe('ready');
+  });
+
+  it('has bots that hunt everybody, wherever they play, and can be brought down by all', () => {
+    const { r, a, b } = two({ bots: 3, level: 3, mode: 'together' }, { lost: 0.05 }); a.m.asleep = false; b.put(-350, -1640, 0.1); a.put(-350, -1700, 0.1); r.wait(20); expect(b.of('hurt').length + b.of('died').length).toBeGreaterThan(0); for (const p of a.m.people) if (p.kind === 'bot') { const o = b.who(p.name); expect(o.kills).toBe(p.kills); }
+    a.m.asleep = true; r.wait(AGAIN + 1); const bot = b.m.people.find((f) => f.team === 2 && f.dead <= 0)!, real = a.who(bot.name), k = b.m.me.kills; Object.assign(real.player.pos, v3(-350, -1380, 0.1)); real.safe = 0; b.put(-350, -1640, 0.1); r.wait(0.8); real.safe = 0; r.wait(0.4); b.at(bot); b.keys = B.FIRE; r.wait(1.5, () => { if (bot.dead > 0) b.keys = 0; }); r.wait(0.6); expect(b.m.me.kills).toBe(k + 1); expect(a.who('Болат').kills).toBe(k + 1); expect(real.deaths).toBe(bot.deaths); r.wait(AGAIN + 0.5); expect(bot.dead).toBe(0); expect(real.dead).toBe(0);
+  });
+
+  it('ends the round for everybody at once and begins the next one together', () => {
+    const { r, a, b } = duel({ goal: 1, bots: 2 }); b.at(b.who('Алия')); b.keys = B.FIRE; r.wait(1.2, () => { if (b.who('Алия').dead > 0) b.keys = 0; }); r.wait(0.5); for (const p of [a, b]) { expect(p.m.phase).toBe('end'); expect(p.m.winner).toBe(p.who('Болат')); expect(p.of('round').map((e) => e.phase)).toEqual(['end']); } expect(Math.abs(a.m.left - b.m.left)).toBeLessThan(0.3);
+    r.wait(RESULT + 1); for (const p of [a, b]) { expect(p.m.phase).toBe('play'); expect(p.of('round').map((e) => e.phase)).toEqual(['end', 'play']); expect(p.of('restart')).toHaveLength(1); for (const f of p.m.all) expect(f, f.name).toMatchObject({ kills: 0, deaths: 0, dead: 0 }); }
+  });
+
+  it('counts what a side has done although one of its people has left', () => {
+    const { r, a, b } = two({ mode: 'teams', bots: 0 }), c = r.add('ccc', 'Сәуле'); r.wait(0.5); c.m.enter(); r.wait(0.5); const side = b.m.me.team; b.m.me.kills = 4; r.wait(0.4); expect(a.m.sides[side - 1]).toBe(4); r.drop(b); r.wait(0.5); expect(a.m.sides[side - 1]).toBe(4); expect(c.m.sides[side - 1]).toBe(4); expect(a.m.people).toHaveLength(1); expect(a.of('visit').at(-1)).toMatchObject({ here: false });
+  });
+
+  it('goes on when the one who opened it leaves: somebody else keeps the bots', () => {
+    const { r, a, b } = two({ bots: 4 }), c = r.add('ccc', 'Сәуле'); r.wait(0.5); c.m.enter(); r.wait(0.5); const bots = a.m.people.filter((f) => f.kind === 'bot').map((f) => ({ id: f.id, at: { ...f.player.pos }, name: f.name })); a.m.people.find((f) => f.id === bots[0]!.id)!.kills = 3; r.wait(0.4); r.drop(a); r.wait(1); expect([b.m.keeper, c.m.keeper]).toEqual([true, false]); expect(b.m.people.filter((f) => f.kind === 'bot').map((f) => f.id).sort()).toEqual(bots.map((x) => x.id).sort());
+    for (const p of [b, c]) { expect(p.m.people.map((f) => f.name)).not.toContain('Алия'); for (const x of bots) near(p.who(x.name).player.pos, x.at, 3); expect(p.who(bots[0]!.name).kills).toBe(3); } b.m.asleep = false; const at = bots.map((x) => ({ ...c.who(x.name).player.pos })); r.wait(5); expect(bots.filter((x, i) => dist(c.who(x.name).player.pos, at[i]!) > 60).length).toBeGreaterThan(1); r.drop(c); r.wait(0.5); expect(b.m.people.every((f) => f.kind === 'bot')).toBe(true);
+  });
+
+  it('takes out whoever has fallen silent, and lets them back with everything they had', () => {
+    const { r, a, b } = two({ bots: 2 }); a.m.me.kills = 5; r.wait(0.3); a.hidden = true; r.wait(4.5); expect(b.m.people.map((f) => f.name)).not.toContain('Алия'); expect(b.m.keeper, 'the friend keeps the bots meanwhile').toBe(true); expect(b.m.people.filter((f) => f.kind === 'bot')).toHaveLength(2);
+    a.hidden = false; r.wait(1); expect([a.m.keeper, b.m.keeper]).toEqual([false, true]); expect(b.who('Алия')).toMatchObject({ kills: 5, dead: 0 }); near(b.who('Алия').player.pos, a.m.player.pos, 3); expect(a.m.people).toHaveLength(3); for (const f of b.m.all) near(a.m.all.find((x) => x.id === f.id)!.player.pos, f.player.pos, 3, f.name);
+  });
+
+  it('gets over a line that was broken for a while', () => {
+    const { r, a, b } = two({ bots: 2 }); a.wire.mute = b.wire.mute = true; r.wait(5); expect([a.m.keeper, b.m.keeper]).toEqual([true, true]); a.wire.mute = b.wire.mute = false; r.wait(1); expect([a.m.keeper, b.m.keeper].filter(Boolean)).toHaveLength(1); expect(a.m.all.map((f) => f.id).sort()).toEqual(b.m.all.map((f) => f.id).sort()); expect(a.m.people.filter((f) => f.name === 'Болат')).toHaveLength(1);
+  });
+
+  it('has the same broken panes everywhere', () => {
+    const { r, a, b } = two(), i = a.m.map.glass.findIndex((g) => g.breakable); a.m.arena.break(i, v3(), v3(1, 0, 0)); r.wait(0.4); expect(a.m.arena.broken).toBe(1 << i); expect(b.m.arena.broken).toBe(1 << i); expect(b.of('glass')).toHaveLength(1); expect(a.of('glass')).toHaveLength(1); a.m.restart(); r.wait(0.6); expect([a.m.arena.broken, b.m.arena.broken]).toEqual([0, 0]);
+  });
+
+  it('lets only the keeper begin anew', () => { const { r, a, b } = two({ bots: 1 }); a.m.me.deaths = 2; b.m.restart(); r.wait(0.4); expect(a.of('restart')).toHaveLength(0); expect(b.of('restart')).toHaveLength(0); a.m.restart(); r.wait(0.5); expect(b.of('restart')).toHaveLength(1); expect(b.who('Алия').deaths).toBe(0); expect(b.m.dead).toBe(0); });
+
+  it('keeps those down who are away from the keys', () => { const { r, a, b } = duel(); a.m.away = true; b.at(b.who('Алия')); b.keys = B.FIRE; r.wait(1.2, () => { if (b.who('Алия').dead > 0) b.keys = 0; }); r.wait(AGAIN + 3); expect(a.m.dead).toBeGreaterThan(0); a.m.away = false; r.wait(AGAIN + 0.2); expect(a.m.dead).toBe(0); });
+
+  it('is not disturbed by strange messages, or by somebody who speaks for others', () => {
+    const { r, a, b } = duel({ bots: 1 }), w = r.hall.link('zzz'), before = b.m.people.length; let last: Record<string, unknown> = {}; const keep = w.onState = (from, s): void => { if (from === 'aaa') last = s as Record<string, unknown>; }; r.wait(0.3); expect(last.v).toBe(1); void keep;
+    for (const x of [null, 5, 'x', [], {}, { v: 1 }, { ...last, f: 'x' }, { ...last, f: [[1, 2]] }, { ...last, t: -5 }]) { w.send(x as never); r.wait(0.1); } expect(b.m.people).toHaveLength(before);
+    // a copy of the keeper's own words with a stranger's label: neither the keeper's player nor the bots listen to it, and nobody is hurt by it
+    const f = (last.f as number[][]).map((p) => [...p.slice(0, 2), 0, 0, 0, ...p.slice(5)]), me = b.m.me.id, by = last.i as number; w.send({ ...last, k: 1, f, h: [[1, me, by, 5, 0, 500, 0, 0, 0]], d: [[1, me, by, 5, 0, 0, 0, 0]] }); r.wait(0.1); w.send({ ...last, t: (last.t as number) + 50, k: 1, f, h: [[2, me, by, 5, 0, 500, 0, 0, 0]], d: [[2, me, by, 5, 0, 0, 0, 0]] }); r.wait(0.5); expect(b.m.hp).toBe(100); expect(b.m.dead).toBe(0); near(b.who('Алия').player.pos, a.m.player.pos, 3); expect(b.of('kill')).toHaveLength(0); expect(a.m.keeper).toBe(true);
+  });
+
+  it('stays small enough for a room in the middle of a fight', () => { const r = new Room(), a = r.add('aaa', 'Ә'.repeat(16), { bots: 9, level: 3 }); a.m.asleep = false; const b = r.add('bbb', 'Болат'); r.wait(0.5); a.m.enter(); b.m.enter(); r.wait(25); expect(a.m.table[0]!.kills).toBeGreaterThan(0); expect(r.hall.most).toBeLessThanOrEqual(4096); expect(r.hall.most).toBeGreaterThan(700); });
+});
+
