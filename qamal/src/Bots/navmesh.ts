@@ -126,6 +126,8 @@ export class NavMesh {
   private funnel(from: V3, to: V3, chain: number[]): PathStep[] {
     const out: PathStep[] = [];
     interface Gate { lx: number; ly: number; rx: number; ry: number; kind: LinkKind; area: number; z: number }
+    // borders lie half a cell beyond the places that were tried out, so every turn is taken on both sides of a border and not on it
+    const put = (a: NavArea, x: number, y: number, kind: LinkKind): void => { const px = Math.min(a.x1 - 8, Math.max(a.x0 + 8, x)), py = Math.min(a.y1 - 8, Math.max(a.y0 + 8, y)), o = out[out.length - 1]; if (!o || kind !== LINK.WALK || Math.hypot(o.x - px, o.y - py) > 1) out.push({ x: px, y: py, z: this.height(a, px, py), kind, area: a.id }); };
     const gates: Gate[] = [];
     for (let i = 1; i < chain.length; i++) {
       const l = this.areas[chain[i - 1]!]!.links[this.via[chain[i]!]!]!, a = this.areas[chain[i - 1]!]!, b = this.areas[chain[i]!]!;
@@ -154,7 +156,7 @@ export class NavMesh {
       }
       if (turn < 0) break;
       const g = gates[turn]!;
-      out.push({ x: tx, y: ty, z: this.height(this.areas[g.area]!, tx, ty), kind: g.kind, area: g.area });
+      put(this.areas[chain[turn]!]!, tx, ty, LINK.WALK); put(this.areas[g.area]!, tx, ty, g.kind);
       ax = tx; ay = ty; i = turn + 1;
     }
     out.push({ x: to.x, y: to.y, z: this.height(this.areas[chain[chain.length - 1]!]!, to.x, to.y), kind: LINK.WALK, area: chain[chain.length - 1]! });

@@ -1,0 +1,33 @@
+/** What every kind of play has in common: practice alone, a match with bots, a match with friends. The screen and the loudspeakers know only this. */
+import type { MapData } from '../Maps/types.ts';
+import type { CollisionWorld } from '../Physics/world.ts';
+import type { V3 } from '../Physics/vec.ts';
+import type { MoveState } from '../Player/moveState.ts';
+import type { MoveEvent } from '../Player/movement.ts';
+import type { ArmsEvent, ArmsState } from '../Weapons/arms.ts';
+import type { Flight, HitGroup } from '../Weapons/ballistics.ts';
+import type { WeaponDef } from '../Weapons/defs.ts';
+import type { Dummy, DummyEvent } from './dummies.ts';
+import type { Fighter } from './fighter.ts';
+
+/** What the player asks for in one tick. */
+export interface Command { buttons: number; /** Went down since the last tick. */ pressed: number; yaw: number; pitch: number; /** Weapon slot. */ select: number | null }
+/** The blade met something. */
+export type CutEvent = { type: 'cut'; p: V3; n: V3; surface: number; body: boolean };
+export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent
+  | { type: 'shot'; w: WeaponDef; flights: Flight[]; tracer: boolean }
+  /** The player hit somebody or something. */ | { type: 'hit'; id: number; group: HitGroup; damage: number; killed: boolean; p: V3 }
+  | { type: 'glass'; pane: number; p: V3; dir: V3 }
+  /** `from`: where the one who did it stands. */ | { type: 'hurt'; amount: number; from?: V3 } | { type: 'died' } | { type: 'spawn' } /** All is as in the beginning. */ | { type: 'restart' }
+  /** Somebody else does something. */ | { type: 'person'; who: Fighter; e: GameEvent }
+  /** Somebody falls; `dir` is where the last hit pushes. */ | { type: 'kill'; who: Fighter; by: Fighter | null; w: WeaponDef | null; head: boolean; dir: V3 }
+  | { type: 'revive'; who: Fighter } | { type: 'round'; phase: 'play' | 'end' };
+
+export interface Session {
+  readonly map: MapData; readonly world: CollisionWorld; readonly player: MoveState; readonly arms: ArmsState; readonly dummies: readonly Dummy[]; /** Everybody except the player. */ readonly people: readonly Fighter[];
+  readonly hp: number; /** Seconds until the next life, 0 while alive. */ readonly dead: number; readonly spawnYaw: number; /** How far a shot fired now may stray, degrees. */ readonly cone: number;
+  emit: (e: GameEvent) => void;
+  tick(c: Command): void; /** Takes a weapon into the hands. */ give(id: string): void; /** Begins anew with the weapons at hand. */ restart(): void;
+}
+/** Something in the session that others look into; it can be exchanged while the town stays. */
+export interface Stage<S extends Session = Session> { readonly game: S }

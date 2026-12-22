@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DT, MOVE } from '../Config/index.ts';
 import { B } from '../Input/buttons.ts';
+import { brushFromPoly } from '../Physics/brush.ts';
 import { C } from '../Physics/surfaces.ts';
-import { v3 } from '../Physics/vec.ts';
+import { v3, type V3 } from '../Physics/vec.ts';
 import { eyeHeight } from '../Player/moveState.ts';
 import { box, floor, ramp, Rig } from './helpers.ts';
 
@@ -199,5 +200,15 @@ describe('footsteps', () => {
     expect(steps).toBeGreaterThanOrEqual(7); expect(steps).toBeLessThanOrEqual(10);
     const walk = new Rig([floor()]).tick(0, 4).tick(B.FWD | B.WALK, 192);
     expect(walk.events.filter((e) => e.type === 'footstep').length).toBe(0);
+  });
+});
+
+describe('a body next to a crate that stands askew', () => {
+  it('never hangs in the air on its side', () => {
+    let hung = 0; for (let i = 1; i < 90; i += 1.7) {
+      const a = (i * Math.PI) / 180, c = Math.cos(a), n = Math.sin(a), at = (x: number, y: number, z: number): V3 => v3(1540 + x * c - y * n, 60 + x * n + y * c, z), crate = brushFromPoly([at(-32, -32, 0), at(32, -32, 0), at(32, 32, 0), at(-32, 32, 0), at(-32, -32, 64), at(32, -32, 64), at(32, 32, 64), at(-32, 32, 64)], [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], C.SOLID, 0);
+      const far = 32 + 16 * (c + n) + 0.2, start = at(0, far, 40), r = new Rig([floor(), crate], start); r.yaw = i - 80; r.s.duck = 1; r.s.ducked = true; r.tick(B.FWD | B.DUCK, 64); if (r.s.pos.z > 1) hung++;
+    }
+    expect(hung).toBe(0);
   });
 });

@@ -1,0 +1,134 @@
+/**
+ * The mind of a bot. It knows only what a person in its place could know: whom it sees in front of it, what it hears, who
+ * has hurt it, and where somebody was last. It acts through the same keys and the same turning of the view as a player.
+ */
+import { DT } from '../Config/index.ts';
+import data from '../Config/bots.json' with { type: 'json' };
+import { Rng } from '../Engine/random.ts';
+import { chestOf, Hand, headOf, towards } from '../Game/aim.ts';
+import { foes, type Fighter } from '../Game/fighter.ts';
+import type { Match } from '../Game/match.ts';
+import type { Command } from '../Game/session.ts';
+import { B } from '../Input/buttons.ts';
+import { angleDelta, clamp, DEG, len2D, v3, type V3 } from '../Physics/vec.ts';
+import { eyePos } from '../Player/moveState.ts';
+import { inHand } from '../Weapons/arms.ts';
+import { recoilAt } from '../Weapons/defs.ts';
+import { LINK, type PathStep } from './navmesh.ts';
+
+export type Skill = (typeof data.levels)[number];
+export const LEVELS: readonly Skill[] = data.levels;
+/** Keys for the eight ways of walking, counter-clockwise from straight ahead. */
+const WAYS = [B.FWD, B.FWD | B.LEFT, B.LEFT, B.BACK | B.LEFT, B.BACK, B.BACK | B.RIGHT, B.RIGHT, B.FWD | B.RIGHT] as const;
+/** Distance at which each kind of weapon is at its best, HU. */
+const REACH: Partial<Record<string, number>> = { shotgun: 170, smg: 380, rifle: 640, lmg: 700, sniper: 1100, pistol: 420, melee: 40 };
+/** Seconds for which a clue is worth following. */
+const FRESH = 9;
+
+export class Brain {
+  /** Whom it sees now. */ foe: Fighter | null = null; /** Where somebody must be: seen, heard or felt. */ clue: { p: V3; at: number; who: Fighter; sure: boolean } | null = null;
+  private f: Fighter; private m: Match; private rng: Rng; private hand = new Hand(); private skill: Skill; private t = 0; private turn = 0;
+  /** Since when the enemy is in view, and which part of it. */ private since = 0; private part: 'head' | 'chest' = 'chest'; private want: 'head' | 'chest' = 'chest'; private gone = 0; private err: [number, number] = [0, 0]; private noise: [number, number] = [0, 0]; private was: { yaw: number; pitch: number } | null = null; private ride: [number, number] = [0, 0];
+  private way: PathStep[] = []; private step = 0; private goal: V3 | null = null; private wait = 0; private gaze: number | null = null; private glance = 0; private glanceAt = 0;
+  private burst = 0; private hold = 0; private shots = 0; private strafe = 0; private strafeFor = 0; private low = false; private keys = 0; private jump = 0; private stuck = 0; private probe = { x: 0, y: 0, t: 0 }; private aside = { way: 0, t: 0 }; private pick: number;
+
+  constructor(f: Fighter, m: Match, seed: number) { this.f = f; this.m = m; this.rng = new Rng(seed); this.skill = LEVELS[clamp(m.rules.level, 0, LEVELS.length - 1)]!; this.pick = this.rng.int(0, 1000); }
+  /** A new life begins. */
+  wake(): void { this.foe = null; this.clue = null; this.way = []; this.goal = null; this.wait = this.hold = this.burst = this.jump = this.stuck = this.aside.t = 0; this.hand.rest(); this.keys = 0; this.gaze = null; this.skill = LEVELS[clamp(this.m.rules.level, 0, LEVELS.length - 1)]!; this.shots = this.f.arms.shots; }
+
+  // ---------------------------------------------------------------- what it notices
+  hear(o: Fighter, reach: number): void {
+    const a = this.f.player.pos, b = o.player.pos, d = Math.hypot(a.x - b.x, a.y - b.y) + Math.abs(a.z - b.z) * 1.5, r = reach * this.skill.ears; if (this.foe || d > r || this.f.dead > 0) return; if (d > 900 && !this.rng.chance(0.12)) return;
+    if (this.clue && this.clue.sure && this.t - this.clue.at < 1.5) return; const blur = d * 0.14; this.clue = { p: v3(b.x + this.rng.range(-blur, blur), b.y + this.rng.range(-blur, blur), b.z), at: this.t, who: o, sure: false }; if (d < 900) this.wait = 0;
+  }
+  feel(by: Fighter): void { if (this.foe === by) return; const p = by.player.pos; this.clue = { p: v3(p.x + this.rng.range(-40, 40), p.y + this.rng.range(-40, 40), p.z), at: this.t, who: by, sure: true }; this.wait = 0; this.way = []; }
+  /** Which part of somebody is in view. */
+  private seen(o: Fighter): 'head' | 'chest' | null { const e = eyePos(this.f.player), p = o.player.pos, w = this.m.world; return w.visible(e, v3(p.x, p.y, p.z + chestOf(o))) ? 'chest' : w.visible(e, v3(p.x, p.y, p.z + headOf(o))) ? 'head' : null; }
+  private inView(o: Fighter): number { const e = eyePos(this.f.player), p = o.player.pos, a = towards(e, p.x, p.y, p.z + 45), off = Math.hypot(angleDelta(this.f.yaw, a.yaw), (a.pitch - this.f.pitch) * 1.4); return off > this.skill.view / 2 && a.d > 90 ? Infinity : a.d * (this.foe === o ? 0.65 : 1) + off * 5; }
+  private look(): void {
+    const all = this.m.all; if (this.foe) { const f = this.foe; if (f.dead > 0) this.lose(true); else if (++this.gone % 2 === 0) { const p = this.seen(f); if (p) { this.part = p; this.clue = { p: { ...f.player.pos }, at: this.t, who: f, sure: true }; } else this.lose(false); } }
+    // one other person per tick is enough: everybody is looked at several times a second
+    this.turn = (this.turn + 1) % all.length; const o = all[this.turn]!; if (o === this.foe || o.dead > 0 || !foes(this.f, o)) return; const near = this.inView(o); if (!Number.isFinite(near) || (this.foe && near > this.inView(this.foe))) return; const p = this.seen(o); if (p) this.meet(o, p);
+  }
+  private meet(o: Fighter, part: 'head' | 'chest'): void {
+    const s = this.skill, e = eyePos(this.f.player), a = towards(e, o.player.pos.x, o.player.pos.y, o.player.pos.z + 50), off = Math.abs(angleDelta(this.f.yaw, a.yaw)), known = this.clue?.who === o && this.t - this.clue.at < 1.6; this.foe = o; this.part = part; this.since = this.t - (known ? s.react * 0.55 : 0); this.gone = 0; this.was = null; this.ride = [0, 0];
+    const k = s.miss * (0.45 + Math.min(1, off / 60)) * (known ? 0.6 : 1), dir = this.rng.range(0, 6.283); this.err = [Math.cos(dir) * k * this.rng.range(0.6, 1.3), Math.sin(dir) * k * 0.6]; this.want = this.rng.chance(s.head) ? 'head' : 'chest'; this.burst = 0; this.hold = 0; this.low = this.rng.chance(0.12 + 0.1 * s.stop) && a.d > 420; this.strafeFor = 0;
+  }
+  private lose(fell: boolean): void { if (fell) { this.clue = null; this.wait = this.rng.range(0, 0.6); this.goal = null; this.way = []; } this.foe = null; this.low = false; this.gone = 0; }
+
+  // ---------------------------------------------------------------- one tick
+  think(): Command {
+    this.t += DT; const f = this.f, c: Command = { buttons: 0, pressed: 0, yaw: f.yaw, pitch: f.pitch, select: null }; if (f.dead > 0 || this.m.phase === 'end') return c; this.look(); if (this.clue && this.t - this.clue.at > FRESH) this.clue = null;
+    if (this.foe) this.fight(c, this.foe); else this.travel(c); this.hands(c); c.pressed = c.buttons & ~this.keys; this.keys = c.buttons; return c;
+  }
+  private drift = 0; private course = 0; private keep = 0;
+  /** Presses the keys for walking so that it goes in a direction of the world. There are only eight ways, so it changes between two of them. */
+  private go(c: Command, yaw: number): void { if (--this.keep <= 0) { const want = angleDelta(c.yaw, yaw); this.course = Math.round((want + this.drift) / 45) * 45; this.drift = clamp(this.drift + want - this.course, -30, 30); this.keep = 5; } c.buttons |= WAYS[(Math.round(this.course / 45) + 16) % 8]!; }
+
+  private fight(c: Command, o: Fighter): void {
+    const f = this.f, s = this.skill, a = f.arms, g = inHand(a), w = g.w, e = eyePos(f.player), p = o.player.pos, up = this.want === 'head' || this.part === 'head' ? headOf(o) : chestOf(o), at = towards(e, p.x, p.y, p.z + up), d = at.d, saw = this.t - this.since;
+    // ---- aim: the first guess is wrong and gets better, the hand trembles, recoil is held down as well as it can
+    const k = Math.exp(-DT / s.settle); if (saw > s.react * 0.5) { this.err[0] *= k; this.err[1] *= k; } for (const i of [0, 1] as const) this.noise[i] += (-this.noise[i] * 2.2 + this.rng.gauss() * s.wobble * 9) * DT;
+    if (this.was) { const r = [angleDelta(this.was.yaw, at.yaw) / DT, (at.pitch - this.was.pitch) / DT] as const; this.ride[0] += (r[0] - this.ride[0]) * 0.14; this.ride[1] += (r[1] - this.ride[1]) * 0.14; } this.was = { yaw: at.yaw, pitch: at.pitch };
+    recoilAt(w, a.spray, R); const far = Math.min(1, 260 / d + 0.35), toYaw = at.yaw + (this.err[0] + this.noise[0]) * far - R[1] * s.recoil, toPitch = at.pitch + (this.err[1] + this.noise[1]) * far + R[0] * s.recoil;
+    if (saw > s.react * 0.45) { const [y, x] = this.hand.step(c.yaw, c.pitch, toYaw, toPitch, s.snap, s.turn, DT, [this.ride[0] * s.lead, this.ride[1] * s.lead]); c.yaw += y; c.pitch = clamp(c.pitch + x, -88, 88); }
+    // ---- fire: when the shot would go near enough
+    const size = Math.atan((up > 55 && this.want === 'head' ? 5 : 8) / d) / DEG, off = Math.hypot(angleDelta(c.yaw + R[1], at.yaw) * Math.cos(at.pitch * DEG), at.pitch - (c.pitch - R[0])), scope = w.class === 'sniper' && d > 300, close = w.melee ? d < w.melee.stabRange * 0.9 : true, speed = len2D(f.player.vel), steady = w.spread.move < 2.5 || speed < w.speed * 0.36 || d < 180 || !(this.pick % 100 < s.stop * 100);
+    if (a.shots !== this.shots) { this.burst += a.shots - this.shots; this.shots = a.shots; } if (this.hold > 0 && (this.hold -= DT) <= 0) this.burst = 0;
+    const most = w.auto ? (d < 320 ? 14 : d < 720 ? 6 : 3) : 1; if (this.burst >= most && this.hold <= 0) this.hold = (w.auto ? (d < 320 ? 0.12 : d < 720 ? 0.28 : 0.42) : w.class === 'sniper' ? 0.05 : 0.09 + d / 6000) * s.pause * this.rng.range(0.7, 1.4);
+    if (scope && a.zoom === 0 && a.cycle <= 0 && a.cycleIn <= 0 && a.phase === 'ready' && saw > 0.12) c.buttons |= (this.keys & B.ALT) === 0 ? B.ALT : 0; if (!scope && w.class === 'sniper' && a.zoom > 0) c.buttons |= (this.keys & B.ALT) === 0 ? B.ALT : 0;
+    const ready = saw > s.react && a.phase === 'ready' && this.hold <= 0 && close && (!scope || (a.zoom > 0 && saw > s.react + 0.22)); if (ready && steady && off < Math.max(size * s.loose, 0.32 * s.loose)) { if (w.auto || w.melee || (this.keys & B.FIRE) === 0) c.buttons |= B.FIRE; }
+    // ---- a pistol is quicker than a new magazine
+    if (w.slot === 1 && g.mag === 0 && d < 700 && s.head > 0.1 && f.arms.items.some((i) => i.w.slot === 2 && i.mag > 0)) c.select = 2; else if (w.slot === 2 && g.mag === 0) c.select = 1;
+    // ---- feet
+    if ((this.strafeFor -= DT) <= 0) { this.strafeFor = this.rng.range(0.28, 0.95); this.strafe = this.rng.chance(s.strafe) ? this.rng.sign() : 0; } const best = REACH[w.class] ?? 600, stand = !steady && ready && off < 4 && (this.rng.chance(0.5) || speed > 60), sideways = at.yaw + this.strafe * 90; let to: number | null = this.strafe ? sideways : null;
+    if (d > best * 1.5 && saw > 0.5) { const n = this.follow(p, 0.7); if (n !== null) to = n; } else if (d < best * 0.42 && w.class !== 'shotgun') to = at.yaw + 180 - this.strafe * 45; else if (w.class === 'shotgun' && d > 120) to = this.follow(p, 0.4) ?? at.yaw;
+    // stopping is quicker against the way of walking
+    if (stand) { if (speed > 70) { const v = Math.atan2(f.player.vel.y, f.player.vel.x) / DEG; this.go(c, v + 180); } } else if (to !== null) { if (this.safe(to)) this.go(c, to); else this.strafe *= -1; }
+    if (this.low && ready && d > 300) c.buttons |= B.DUCK;
+  }
+  /** Is there floor in that direction, on about the same level? */
+  private safe(yaw: number): boolean { const p = this.f.player.pos, x = p.x + Math.cos(yaw * DEG) * 46, y = p.y + Math.sin(yaw * DEG) * 46, n = this.m.nav; if (!n) return false; const a = n.find(v3(x, y, p.z), 26); return !!a && Math.abs(n.height(a, x, y) - p.z) < 34; }
+
+  /** Nobody in sight: to the last clue, or on to another part of the town. */
+  private travel(c: Command): void {
+    const f = this.f, s = this.skill, p = f.player.pos, clue = this.clue, hot = clue && this.t - clue.at < 2.2; let calm = 0.55, yaw = c.yaw, pitch = 0;
+    if (this.wait > 0) this.wait -= DT;
+    let to: number | null = null; if (clue && this.wait <= 0) { to = this.follow(clue.p, 0.5); if (Math.hypot(clue.p.x - p.x, clue.p.y - p.y) < 90) { this.clue = null; this.wait = this.rng.range(0.2, 1); this.goal = null; } }
+    else if (this.wait <= 0) { if (!this.goal) this.choose(); if (this.goal) { const g = this.goal; to = this.follow(g, 4); if (Math.hypot(g.x - p.x, g.y - p.y) < 40) { this.goal = null; this.wait = this.rng.chance(0.45) ? this.rng.range(0.4, 2.4) * (1.3 - 0.4 * s.stop) : 0; } } }
+    if (to !== null) this.go(c, to);
+    // ---- eyes: at the clue, along the way, or around
+    if (clue) { const a = towards(eyePos(f.player), clue.p.x, clue.p.y, clue.p.z + 55); if (hot || a.d < 700) { yaw = a.yaw; pitch = clamp(a.pitch, -35, 35); calm = hot ? 1 : 0.7; } else if (to !== null) yaw = this.ahead() ?? to; }
+    else { if ((this.glanceAt -= DT) <= 0) { this.glanceAt = this.rng.range(0.7, 2.6); this.glance = this.rng.chance(0.5) ? this.rng.range(-55, 55) : 0; } yaw = (to !== null ? this.ahead() ?? to : this.gaze ?? c.yaw) + this.glance * (to === null ? 1 : 0.7); }
+    const [y, x] = this.hand.step(c.yaw, c.pitch, yaw, pitch, s.snap * calm, s.turn * Math.max(0.4, calm), DT, [0, 0], 1); c.yaw += y; c.pitch = clamp(c.pitch + x, -88, 88);
+    // ---- a quiet moment for a new magazine
+    const g = inHand(f.arms); if (f.arms.phase === 'ready' && g.w.mag && g.mag < g.w.mag * (hot ? 0.25 : 0.6) && (this.keys & B.RELOAD) === 0 && (!clue || this.t - clue.at > 1.1)) c.buttons |= B.RELOAD; if (g.w.slot !== 1 && !hot && f.arms.phase === 'ready' && f.arms.items.some((i) => i.w.slot === 1)) c.select = 1; if (f.arms.zoom > 0 && (this.keys & B.ALT) === 0) c.buttons |= B.ALT;
+  }
+  /** Direction of a point somewhat further along the way. */
+  private ahead(): number | null { const p = this.f.player.pos; let left = 230, x = p.x, y = p.y; for (let i = this.step; i < this.way.length; i++) { const n = this.way[i]!, d = Math.hypot(n.x - x, n.y - y); if (d >= left || i === this.way.length - 1) { const k = d > 0 ? Math.min(1, left / d) : 0; x += (n.x - x) * k; y += (n.y - y) * k; break; } left -= d; x = n.x; y = n.y; } return Math.hypot(x - p.x, y - p.y) > 24 ? Math.atan2(y - p.y, x - p.x) / DEG : null; }
+
+  /** Where next: often towards others, so that people meet, otherwise a place with a view. */
+  private choose(): void {
+    const n = this.m.nav, p = this.f.player.pos; if (!n) return; const spots = n.spots, foe = this.m.all.filter((o) => foes(this.f, o) && o.dead <= 0), o = foe.length && this.rng.chance(0.62) ? this.rng.pick(foe) : null; let best: { x: number; y: number; z: number; yaw: number } | null = null, score = Infinity;
+    for (const s of spots) { const d = o ? Math.hypot(s.x - o.player.pos.x, s.y - o.player.pos.y) : 0, own = Math.hypot(s.x - p.x, s.y - p.y), k = d + this.rng.range(0, o ? 900 : 1600) + (own < 300 ? 2000 : own * 0.25); if (k < score) { score = k; best = s; } }
+    this.goal = best ? v3(best.x, best.y, best.z) : null; this.gaze = best?.yaw ?? null; this.way = [];
+  }
+
+  // ---------------------------------------------------------------- walking
+  private target = v3(); private until = 0; private from = v3();
+  /** Direction to walk in to get to `to`; the way is looked up again at least every `every` seconds when the target moves. */
+  private follow(to: V3, every: number): number | null {
+    const n = this.m.nav, p = this.f.player.pos; if (!n) return null;
+    if (!this.way.length || (this.t > this.until && Math.hypot(to.x - this.target.x, to.y - this.target.y) > 60)) { const own = this.pick, way = n.path(p, to, { danger: (a) => ((a * 7919 + own * 104729) % 97) * 0.9 }); this.target = { ...to }; this.until = this.t + every; this.step = 0; this.from = { ...p }; this.way = way ?? []; if (!way) { this.goal = null; this.clue = null; return null; } }
+    // a ledge counts as reached only from above; until then it keeps pushing towards it
+    let s = this.way[this.step]!; while (this.step < this.way.length - 1 && Math.hypot(s.x - p.x, s.y - p.y) < (s.kind === LINK.JUMP ? 26 : 12) && (s.kind === LINK.JUMP ? p.z > s.z - 6 && this.f.player.onGround : Math.abs(s.z - p.z) < 70)) { this.from = s; s = this.way[++this.step]!; }
+    if (s.kind === LINK.JUMP && Math.hypot(s.x - p.x, s.y - p.y) < 50 && p.z < s.z - 6) this.jump = Math.max(this.jump, 0.3);
+    // ---- stuck?
+    const b = this.probe; if (this.t - b.t > 0.5) { const d = Math.hypot(p.x - b.x, p.y - b.y); this.stuck = this.t - b.t < 0.8 && d < 16 ? this.stuck + 1 : 0; this.probe = { x: p.x, y: p.y, t: this.t }; if (this.stuck === 1) { this.jump = 0.45; this.way = []; } else if (this.stuck > 1) { this.aside = { way: this.rng.pick([90, -90, 135, -135, 180]), t: this.rng.range(0.25, 0.6) }; this.way = this.stuck > 2 ? [] : this.way; if (this.stuck > 4) { this.goal = null; this.clue = null; this.stuck = 0; } } if (!this.way.length) return null; }
+    // towards a point on the line a little ahead, not straight to its end: next to a corner every inch counts
+    const lx = s.x - this.from.x, ly = s.y - this.from.y, l = Math.hypot(lx, ly), v = len2D(this.f.player.vel), at = l > 1 ? clamp(((p.x - this.from.x) * lx + (p.y - this.from.y) * ly) / l + (v < 50 ? 7 : 34), 0, l) / l : 1, yaw = Math.atan2(this.from.y + ly * at - p.y, this.from.x + lx * at - p.x) / DEG; if (this.aside.t > 0) { this.aside.t -= DT; if (this.safe(yaw + this.aside.way)) return yaw + this.aside.way; } return yaw;
+  }
+  /** Jumping keys: up, and the legs drawn in to get onto something high. */
+  private hands(c: Command): void { if (this.jump <= 0) return; this.jump -= DT; const s = this.f.player; if (s.onGround && (this.keys & B.JUMP) === 0) c.buttons |= B.JUMP; else if (!s.onGround) c.buttons |= B.DUCK; }
+}
+const R: [number, number] = [0, 0];

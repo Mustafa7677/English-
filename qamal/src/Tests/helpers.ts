@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { NavMesh } from '../Bots/navmesh.ts';
+import { unpackBaked } from '../Maps/lightData.ts';
 import { boxBrush, brushFromPoly, type Brush } from '../Physics/brush.ts';
 import { C } from '../Physics/surfaces.ts';
 import { v3, type V3 } from '../Physics/vec.ts';
@@ -40,3 +44,7 @@ export class Rig {
   }
   get speed(): number { return Math.hypot(this.s.vel.x, this.s.vel.y); }
 }
+
+/** Ways of a baked map, read from its file once. */
+const navs = new Map<string, NavMesh>();
+export function navOf(id: string): NavMesh { let n = navs.get(id); if (!n) navs.set(id, (n = NavMesh.fromFile(unpackBaked(new Uint8Array(gunzipSync(readFileSync(new URL(`../../public/maps/${id}.qmap`, import.meta.url))))).nav!))); return n; }

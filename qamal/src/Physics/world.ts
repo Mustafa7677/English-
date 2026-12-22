@@ -24,6 +24,8 @@ export const emptyTrace = (): Trace => ({
 export interface HullBody { id: number; mins: V3; maxs: V3 }
 
 const EPS = PHYS.surfaceEpsilon;
+/** Coming closer to a plane by less than this is a rounding error, not a hit. */
+const ALONG = 1e-9;
 const LEAF = 4;
 
 /**
@@ -161,7 +163,7 @@ export class CollisionWorld {
       const d2 = d1 + nx * dx + ny * dy + nz * dz;
       if (d2 > 0) getOut = true;
       if (d1 > 0) startOut = true;
-      if (d1 > 0 && (d2 >= EPS || d2 >= d1)) return; // stays in front of this plane
+      if (d1 > 0 && (d2 >= EPS || d2 >= d1 - ALONG)) return; // stays in front of this plane, or slides along it
       if (d1 <= 0 && d2 <= 0) continue;
       if (d1 > d2) {
         const f = Math.max(0, (d1 - EPS) / (d1 - d2));
