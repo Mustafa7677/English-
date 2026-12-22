@@ -1,0 +1,37 @@
+import { describe, expect, it } from 'vitest';
+import { compose, STARTERS, variants } from '../Audio/bank.ts';
+import { caseCue, cuesOf, handCue, roomAt, type Cue } from '../Audio/cues.ts';
+import type { GameEvent } from '../Game/practice.ts';
+import { loadMap } from '../Maps/registry.ts';
+import { surfaceId } from '../Physics/surfaces.ts';
+import { v3 } from '../Physics/vec.ts';
+import type { Flight, Impact } from '../Weapons/ballistics.ts';
+import { weapon } from '../Weapons/defs.ts';
+
+const EAR = v3(0, 0, 64), impact = (x: number, o: Partial<Impact> = {}): Impact => ({ kind: 'wall', p: v3(x, 0, 60), n: v3(-1, 0, 0), surface: surfaceId('stone'), dist: x, brush: null, damage: 10, ...o }), flight = (...i: Impact[]): Flight => ({ from: EAR, dir: v3(1, 0, 0), end: v3(3000, 0, 60), impacts: i }), of = (e: GameEvent): Cue[] => cuesOf(e, EAR), keys = (c: Cue[]): string[] => c.map((x) => x.key);
+
+describe('what is heard', () => {
+  it('a shot from the hands and the bullet going in, later the farther away', () => {
+    const c = of({ type: 'shot', w: weapon('qasqyr'), flights: [flight(impact(400))], tracer: false }), far = of({ type: 'shot', w: weapon('qasqyr'), flights: [flight(impact(2700))], tracer: false });
+    expect(keys(c)).toEqual(['shot:qasqyr', 'strike:stone']); expect(c[0]!.at).toBeUndefined(); expect(c[1]!.at).toEqual(v3(400, 0, 60)); expect(far[1]!.delay! - c[1]!.delay!).toBeGreaterThan(0.1); expect(far[1]!.delay).toBeLessThan(0.35);
+  });
+  it('few of many pellets, the nearest ones', () => { const c = of({ type: 'shot', w: weapon('ayu'), flights: Array.from({ length: 9 }, (_, i) => flight(impact(900 - i * 50))), tracer: false }); expect(c.length).toBeLessThanOrEqual(4); expect(Math.min(...c.slice(1).map((x) => x.at!.x))).toBe(500); });
+  it('straw when a dummy is hit, a signal for the hit and another for the fall', () => {
+    expect(keys(of({ type: 'shot', w: weapon('tulki'), flights: [flight(impact(300, { kind: 'body', body: 2, group: 'chest', surface: surfaceId('fabric') }))], tracer: false }))).toContain('strike:fabric');
+    const hit = (group: 'chest' | 'head', killed: boolean): string => keys(of({ type: 'hit', id: 2, group, damage: 30, killed, p: v3(300, 0, 60) }))[0]!; expect(new Set([hit('chest', false), hit('head', false), hit('chest', true), hit('head', true)]).size).toBe(4);
+  });
+  it('running louder than sneaking, and the ground under the feet', () => { const s = (surface: 'wood' | 'sand', loud: boolean): Cue => of({ type: 'footstep', surface: surfaceId(surface), loud, left: true })[0]!; expect(s('wood', true).key).toBe('step:wood'); expect(s('sand', true).key).toBe('step:sand'); expect(s('wood', true).gain).toBeGreaterThan(s('wood', false).gain * 2); });
+  it('a hard landing louder than a soft one', () => { const l = (speed: number): number => of({ type: 'land', speed, surface: 0 }).reduce((m, c) => Math.max(m, c.gain), 0); expect(l(700)).toBeGreaterThan(l(250)); });
+  it('cases that ring on stone and hardly in sand', () => { const a = caseCue('rifle', v3(), 200, surfaceId('stone')), b = caseCue('rifle', v3(), 200, surfaceId('sand')); expect(a.key).not.toBe(b.key); expect(a.gain).toBeGreaterThan(b.gain); });
+  it('the hands at work; unknown names fall back to something', () => { expect(handCue('magIn').key).toBe('hand:magIn'); expect(handCue('lighter').key).toMatch(/^hand:/); });
+});
+
+describe('the bank', () => {
+  it('can make everything that is ever asked for', () => {
+    const w = weapon('sunqar'), S = surfaceId('stone'), P = v3(100, 0, 0), events: GameEvent[] = [{ type: 'shot', w, flights: [flight(impact(100))], tracer: true }, { type: 'dry', w }, { type: 'footstep', surface: S, loud: true, left: false }, { type: 'ladderstep' }, { type: 'jump', surface: S }, { type: 'land', speed: 500, surface: S }, { type: 'falldamage', amount: 20 }, { type: 'splash', speed: 200 }, { type: 'hit', id: 1, group: 'head', damage: 9, killed: true, p: P }, { type: 'glass', pane: 0, p: P, dir: v3(1, 0, 0) }, { type: 'cut', p: P, n: P, surface: S, body: false }, { type: 'cut', p: P, n: P, surface: S, body: true }, { type: 'hurt', amount: 10 }, { type: 'died' }, { type: 'spawn' }, { type: 'thud', id: 1, p: P, speed: 3 }, { type: 'rise', id: 1, p: P }, { type: 'zoom', w, level: 1 }];
+    const all = [...events.flatMap(of), caseCue('shell', P, 90, S), handCue('cloth')].map((c) => c.key).concat(STARTERS(['qasqyr', 'tulki', 'qanjar'])); expect(new Set(all).size).toBeGreaterThan(60);
+    for (const k of new Set(all)) { expect(variants(k), k).toBeGreaterThan(0); const a = compose(k, 0); expect(a.length, k).toBeGreaterThan(200); expect(compose(k, 0)).toEqual(a); }
+  });
+});
+
+describe('the room around the listener', () => { it('is found on the map', () => { const m = loadMap('sarai'); expect(roomAt(m, v3(-240, -200, 96))).toBe('hall'); expect(roomAt(m, v3(-1500, 0, 100))).toBe('tunnel'); expect(roomAt(m, v3(-60, -1575, 64))).toBe('court'); }); });

@@ -8,16 +8,18 @@ import { CAM } from '../Config/index.ts';
 import type { Assets } from './assets.ts';
 import { Effects } from './effects.ts';
 import { FirstPerson } from './firstPerson.ts';
+import { Sound } from './sound.ts';
 import { Ticker } from './ticker.ts';
 
 export class Client {
-  readonly g: GameRenderer; readonly game: Practice; readonly controls: Controls; readonly first: FirstPerson; readonly dummies: DummyView; readonly fx: Effects; paused = true;
+  readonly g: GameRenderer; readonly game: Practice; readonly controls: Controls; readonly first: FirstPerson; readonly dummies: DummyView; readonly fx: Effects; readonly sound: Sound; /** The interface listens here. */ onEvent: (e: GameEvent) => void = () => {}; paused = true;
   private ticker = new Ticker(); private since = 0;
   constructor(g: GameRenderer, assets: Assets, controls: Controls, loadout: readonly string[]) {
     this.g = g; this.controls = controls; this.game = new Practice(assets.map, loadout, (Date.now() & 0xffff) + 1); this.game.emit = (e) => this.on(e);
-    this.first = new FirstPerson(g, assets.arrays.layer, assets.arms, this.game); this.dummies = new DummyView(g, assets.arrays.layer, this.game.dummies); this.fx = new Effects(g, assets.arrays.layer, this.game, this.first, this.dummies, () => {}); this.first.hands.vm.onEvent = (n) => this.motion(n); controls.yaw = this.game.spawnYaw; controls.pitch = 0; this.tick();
+    this.first = new FirstPerson(g, assets.arrays.layer, assets.arms, this.game); this.dummies = new DummyView(g, assets.arrays.layer, this.game.dummies); this.sound = new Sound(this.game, this.first.cam, g.q.particles >= 0.8); this.fx = new Effects(g, assets.arrays.layer, this.game, this.first, this.dummies, this.sound.case); this.first.hands.vm.onEvent = (n) => this.motion(n); controls.yaw = this.game.spawnYaw; controls.pitch = 0; this.tick();
   }
   private on(e: GameEvent): void {
+    this.sound.on(e); this.onEvent(e);
     switch (e.type) {
       case 'draw': case 'fire': case 'dry': case 'cycle': case 'reload': case 'shellStart': case 'shell': case 'shellEnd': case 'break': case 'swing': case 'strike': case 'zoom': case 'inspect': this.first.onArms(e); break;
       case 'shot': this.fx.shot(e.w, e.flights, e.tracer); if (!e.w.time.cycle) this.fx.eject(e.w); break;
@@ -31,7 +33,7 @@ export class Client {
     }
   }
   /** Something happens in the motion of the hands: a magazine clicks, a case flies out. */
-  private motion(name: string): void { if (name === 'case') this.fx.eject(this.game.arms.items[this.game.arms.active]!.w); }
+  private motion(name: string): void { this.sound.hands(name); if (name === 'case') this.fx.eject(this.game.arms.items[this.game.arms.active]!.w); }
   /** One step of the simulation with the input gathered so far. */
   tick(): void {
     const c = this.controls, a = this.game.arms, i = c.take(); c.slots = a.items.map((x) => x.w.slot); this.game.tick({ ...i, yaw: c.yaw, pitch: c.pitch }); c.slot = a.items[a.active]!.w.slot; c.lastSlot = a.items[a.previous]?.w.slot ?? c.slot; this.first.tick(); this.dummies.tick();
@@ -39,7 +41,7 @@ export class Client {
   /** Moves everything on by a part of a second; nothing is drawn. */
   advance(dt: number): void {
     if (!this.paused) for (let n = this.ticker.advance(dt); n > 0; n--) this.tick();
-    const c = this.controls, step = this.paused ? 0 : dt, cam = this.first.frame(c.yaw, c.pitch, this.ticker.alpha, step); c.zoom = Math.tan((cam.fov / 2) * DEG) / Math.tan((CAM.fovVertical / 2) * DEG); this.fx.frame(step); this.since += step;
+    const c = this.controls, step = this.paused ? 0 : dt, cam = this.first.frame(c.yaw, c.pitch, this.ticker.alpha, step); c.zoom = Math.tan((cam.fov / 2) * DEG) / Math.tan((CAM.fovVertical / 2) * DEG); this.fx.frame(step); this.sound.frame(dt); this.since += step;
   }
   draw(): void { const cam = this.first.cam; this.first.draw(); this.dummies.update(cam, this.ticker.alpha); this.fx.draw(); this.g.render(cam, this.since, this.first.armsVisible); this.since = 0; }
   frame(dt: number): void { this.advance(dt); this.draw(); }

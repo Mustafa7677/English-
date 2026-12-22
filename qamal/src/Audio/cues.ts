@@ -1,0 +1,42 @@
+/** Decides which sounds an event makes, how loud and where. Knows nothing about the audio device. */
+import type { CaseKind } from '../Effects/cases.ts';
+import type { GameEvent } from '../Game/practice.ts';
+import type { MapData } from '../Maps/types.ts';
+import { surfaceName } from '../Physics/surfaces.ts';
+import { clamp, type V3 } from '../Physics/vec.ts';
+import { HANDLING, type HandlingSound, type RoomKind } from './synth.ts';
+
+export interface Cue { key: string; gain: number; /** Place in the world; without it the sound is at the player. */ at?: V3; /** Distance up to which it is fully loud, HU. */ near?: number; /** Share sent to the room. */ send?: number; delay?: number; rate?: number; /** Signals are neither in the world nor in a room. */ signal?: boolean }
+
+/** Speed of sound, HU/s. */
+const SOUND = 13500, dist = (a: V3, b: V3): number => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z), SOFT = ['sand', 'dirt', 'grass', 'fabric', 'water', 'flesh'], far = (p: V3, ear: V3): number => dist(p, ear) / SOUND;
+
+export function cuesOf(e: GameEvent, ear: V3): Cue[] {
+  switch (e.type) {
+    case 'shot': {
+      const hits = e.flights.flatMap((f) => f.impacts.slice(0, 2)).filter((i) => i.kind !== 'exit' || dist(i.p, ear) < 500).sort((a, b) => a.dist - b.dist).slice(0, e.flights.length > 1 ? 3 : 2), many = e.flights.length > 1 ? 0.6 : 1;
+      return [{ key: `shot:${e.w.id}`, gain: e.w.sound.loud, send: 0.3 }, ...hits.map((i): Cue => ({ key: `strike:${i.kind === 'body' ? 'fabric' : i.kind === 'glass' ? 'glass' : surfaceName(i.surface)}`, gain: (i.kind === 'exit' ? 0.4 : 0.85) * many, at: i.p, near: 130, send: 0.35, delay: far(i.p, ear) }))];
+    }
+    case 'dry': return [{ key: 'dry', gain: 0.55, send: 0.1 }];
+    case 'zoom': return [{ key: 'hand:boltUp', gain: 0.16, rate: 1.5 }];
+    case 'footstep': return [{ key: `step:${surfaceName(e.surface)}`, gain: e.loud ? 0.5 : 0.16, rate: e.left ? 0.97 : 1.03, send: 0.22 }];
+    case 'ladderstep': return [{ key: 'step:wood', gain: 0.42, rate: 1.12, send: 0.2 }];
+    case 'jump': return [{ key: 'hand:cloth', gain: 0.4 }, { key: `step:${surfaceName(e.surface)}`, gain: 0.32, rate: 1.06, send: 0.2 }];
+    case 'land': { const k = clamp(e.speed / 420, 0.25, 1.7), s = surfaceName(e.surface); return [{ key: `step:${s}`, gain: 0.62 * k, rate: 0.9, send: 0.25 }, { key: `step:${s}`, gain: 0.4 * k, rate: 1.04, delay: 0.035, send: 0.2 }, ...(e.speed > 420 ? [{ key: 'hand:rattle', gain: 0.4 * k }] : [])]; }
+    case 'splash': return [{ key: 'step:water', gain: clamp(e.speed / 300, 0.35, 1.2), rate: 0.85, send: 0.3 }];
+    case 'hurt': return [{ key: 'hurt', gain: clamp(0.4 + e.amount / 60, 0.4, 1), signal: true }];
+    case 'died': return [{ key: 'died', gain: 0.8, signal: true }];
+    case 'spawn': return [{ key: 'spawn', gain: 0.5, signal: true }];
+    case 'hit': return [{ key: `${e.killed ? 'kill' : 'hit'}:${e.group === 'head' ? 'head' : 'body'}`, gain: e.killed ? 0.5 : 0.42, delay: Math.min(0.06, far(e.p, ear)), signal: true }];
+    case 'glass': return [{ key: 'shatter', gain: 1, at: e.p, near: 170, send: 0.4, delay: far(e.p, ear) }];
+    case 'cut': return [{ key: `strike:${e.body ? 'fabric' : surfaceName(e.surface)}`, gain: e.body ? 0.7 : 0.4, at: e.p, near: 90, rate: e.body ? 1.08 : 1.25, send: 0.25 }];
+    case 'thud': return [{ key: 'thud', gain: clamp(e.speed / 3, 0.4, 1), at: e.p, near: 130, send: 0.35, delay: far(e.p, ear) }];
+    case 'rise': return [{ key: 'step:wood', gain: 0.4, at: e.p, near: 90, rate: 0.7, send: 0.3 }];
+    default: return [];
+  }
+}
+export function caseCue(kind: CaseKind, p: V3, speed: number, surface: number): Cue { const hard = !SOFT.includes(surfaceName(surface)); return { key: `brass:${kind}:${hard ? 'hard' : 'soft'}`, gain: clamp(speed / 260, 0.12, 0.8) * (hard ? 1 : 0.45), at: p, near: 60, send: 0.25 }; }
+const HAND_GAIN: Partial<Record<HandlingSound, number>> = { cloth: 0.5, swing: 0.9, rattle: 0.5 };
+/** Sounds of the hands and the weapon; names without a recording of their own count as a grip. */
+export function handCue(name: string): Cue { const n = (HANDLING as readonly string[]).includes(name) ? (name as HandlingSound) : 'grab'; return { key: `hand:${n}`, gain: HAND_GAIN[n] ?? 0.62, send: 0.12 }; }
+export function roomAt(m: MapData, p: V3): RoomKind { const z = m.reverbs.find((r) => p.x > r.x0 && p.x < r.x1 && p.y > r.y0 && p.y < r.y1 && p.z > r.z0 && p.z < r.z1); return z?.kind ?? 'court'; }
