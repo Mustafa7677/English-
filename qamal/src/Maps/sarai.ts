@@ -2,9 +2,11 @@
  * САРАЙ — an original caravan city on the edge of the desert. Layout, proportions and buildings are our
  * own; no coordinates come from any other game. Coordinates in HU, Z up, attackers in the south.
  */
+import { BOX_FACES, brushFromPoly } from '../Physics/brush.ts';
+import { C } from '../Physics/surfaces.ts';
 import { v3 } from '../Physics/vec.ts';
 import { MapBuilder, type Opening, type Skin } from './builder.ts';
-import { balcony, building, column, dome, facade, garland, minaret, moulding, shade, vault, wire, type BuildStyle } from './kit.ts';
+import { balcony, building, column, dome, facade, garland, minaret, moulding, shade, surf, vault, wire, type BuildStyle } from './kit.ts';
 import { TEAM, type MapData, type MapMeta } from './types.ts';
 
 export const SARAI_META: MapMeta = {
@@ -113,7 +115,7 @@ export function buildSarai(): MapData {
   facade(b, -1760, -120, -1240, -120, 48, 300, stone, { ops: [gateArch], auto: true, ground: 48, avoid: [[130, 390]], doors: false }, true);
   facade(b, -1240, -120, -1100, -120, 48, 300, stone, { auto: true, doors: false }, true);
   facade(b, -820, 180, -1760, 180, 64, 300, stone, {
-    ops: [{ at: 680, w: 156, h: 152, arch: 'pointed', rise: 80, frame: 'stone' }, { at: 80, w: 116, h: 104, arch: 'low', rise: 16 }], auto: true, ground: 64, avoid: [[0, 290], [590, 770]], doors: false,
+    ops: [{ at: 680, w: 156, h: 152, arch: 'pointed', rise: 80, frame: 'stone' }, { at: 80, w: 116, h: 98, arch: 'low', rise: 16 }, { at: 140, w: 256, h: 112, sill: 112 }], auto: true, ground: 64, avoid: [[0, 290], [590, 770]], doors: false,
   }, true);
   b.box(-1600, -108, 32, -1590, 168, 240, { mat: 'sandstone' }, { n: null, s: null, w: null, top: null, kind: 'pier' });
   b.box(-1410, -108, 32, -1400, 168, 240, { mat: 'sandstone' }, { n: null, s: null, e: null, top: null, kind: 'pier' });
@@ -169,11 +171,11 @@ export function buildSarai(): MapData {
   // ---------------------------------------------------------------- carpet passage A <-> plaza
   b.floor(-820, 832, -640, 972, 80, TILE); b.ramp(-640, 832, -540, 972, 80, 96, '+x', TILE); b.floor(-540, 832, -420, 972, 96, TILE);
   building(b, -820, 972, -420, 1260, 0, 350, ochre, { e: { auto: true, ground: 96 }, s: null, n: null, w: null });
-  b.wall(-820, 832, -820, 972, 80, 318, { t: 16, out: STONE, in: CREAM, openings: [{ at: 70, w: 112, h: 128, arch: 'pointed', rise: 60, frame: 'stone' }], kind: 'passage' });
+  b.wall(-820, 832, -820, 972, 80, 318, { t: 16, out: STONE, in: CREAM, openings: [{ at: 70, w: 112, h: 128, arch: 'pointed', rise: 60, frame: 'stone' }], endA: true, endB: true, kind: 'passage' });
   b.wall(-420, 832, -420, 972, 96, 350, { t: 16, out: OCHRE, in: CREAM, openings: [{ at: 70, w: 112, h: 124, arch: 'pointed', rise: 60, frame: 'stone' }], kind: 'passage' });
-  b.box(-804, 820, 64, -436, 832, 236, CREAM, { s: null, e: null, w: null, top: null, kind: 'passage' });
-  b.box(-804, 972, 64, -436, 984, 236, CREAM, { n: null, e: null, w: null, top: null, kind: 'passage' });
-  b.box(-804, 832, 226, -436, 972, 242, { mat: 'wood', tint: [1.1, 0.95, 0.8] }, { n: null, s: null, w: null, e: null, bottom: { mat: 'wood', tint: [1.1, 0.95, 0.8] }, kind: 'roof' });
+  b.box(-820, 820, 64, -436, 832, 236, CREAM, { s: null, e: null, top: null, kind: 'passage' });
+  b.box(-820, 972, 64, -436, 984, 236, CREAM, { n: null, e: null, w: null, top: null, kind: 'passage' });
+  b.box(-820, 832, 226, -436, 972, 242, { mat: 'wood', tint: [1.1, 0.95, 0.8] }, { n: null, s: null, w: null, e: null, bottom: { mat: 'wood', tint: [1.1, 0.95, 0.8] }, kind: 'roof' });
   { const k = b.detail(-620, 900); k.with({ mat: 'beam' }, () => { for (let x = -780; x < -440; x += 44) k.box(x - 4, 832, 217, x + 4, 972, 226.4, 0.8); }); }
   for (let i = 0; i < 5; i++) { b.prop('rug_hang', -770 + i * 72, 836, 210, 180, { variant: i }); b.prop('rug_hang', -750 + i * 72, 968, 210, 0, { variant: i + 2 }); }
   b.prop('rug_stack', -690, 858, 80, 0); b.prop('rug_roll', -480, 950, 96, 8); b.prop('lamp_hang', -620, 902, 218, 0, { variant: 0 });
@@ -223,7 +225,6 @@ export function buildSarai(): MapData {
   b.floor(700, 900, 1100, 1060, 96, PAVE);
   b.stairs(940, 852, 1100, 900, 96, 128, '-y', { mat: 'sandstone' });
   b.floor(940, 760, 1100, 852, 128, PAVE, 64);
-  b.wall(700, 1060, 700, 900, 96, 300, { t: 16, out: null, in: null, solid: false, top: false, openings: [{ at: 80, w: 150, h: 150 }] });
   building(b, 700, 820, 940, 900, 0, 262, adobe, { n: { auto: true, ground: 96, low: true }, w: { auto: true, ground: 96 }, e: { auto: true, ground: 96 }, s: null });
   building(b, 700, 1060, 1300, 1072, 0, 300, cream, { s: { auto: true, ground: 96 }, n: null, w: 'plain', e: null }, { clutter: false });
   building(b, 1100, 760, 1860, 1060, 0, 290, white, { w: { auto: true, ground: 96, doors: false }, n: null, s: null, e: null });
@@ -232,7 +233,7 @@ export function buildSarai(): MapData {
 
   // ---------------------------------------------------------------- mid to B: cart way and small yard
   b.floor(160, -240, 620, -80, 0, PAVE, 16);
-  b.ramp(160, -240, 240, -80, 0, 0.001, '+x', PAVE, { base: -16 });
+  b.ramp(160, -240, 240, -80, 0, 32, '-x', PAVE, { base: -16 });
   b.floor(620, -240, 860, 200, 0, COB, 16);
   building(b, 200, -1000, 640, -240, -16, 262, ochre, { n: { auto: true, ground: 0 }, s: 'plain', e: 'plain', w: null });
   building(b, 160, -520, 200, -240, -16, 262, ochre, { n: { ground: 0 }, s: null, e: null, w: null }, { clutter: false });
@@ -248,6 +249,7 @@ export function buildSarai(): MapData {
   cellar(b);
   streets(b);
   skyline(b);
+  backs(b);
 
   // ---------------------------------------------------------------- navigation names
   b.callout('Шабуыл ауласы', 'Двор атаки', 'Caravan yard', -900, -1900, 200, -1300);
@@ -330,6 +332,7 @@ function bazaar(b: MapBuilder): void {
     for (let i = 0; i < N; i++) {
       const a = (i / N) * Math.PI * 2 + Math.PI / 4, c = ((i + 1) / N) * Math.PI * 2 + Math.PI / 4, [ax, ay] = sq(a), [ex, ey] = sq(c);
       b.poly([v3(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, zr + 26), v3(cx + Math.cos(c) * r0, cy + Math.sin(c) * r0, zr + 26), v3(ex, ey, zr - 26 + 26), v3(ax, ay, zr)], { mat: 'plaster', tint: [1.1, 1.02, 0.88] });
+      const lo = [v3(ax, ay, zr), v3(ex, ey, zr), v3(cx + Math.cos(c) * r0, cy + Math.sin(c) * r0, zr + 26), v3(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0, zr + 26)]; b.addBrush(brushFromPoly([...lo, ...lo.map((p) => v3(p.x, p.y, zr + 60))], BOX_FACES, C.DETAIL, surf('plaster')));
     }
     for (const [ax, ay, ex, ey] of [[-S, -S, S, -S + 36], [-S, S - 36, S, S], [-S, -S + 36, -S + 36, S - 36], [S - 36, -S + 36, S, S - 36]] as const) b.box(cx + ax, cy + ay, zr, cx + ex, cy + ey, zr + 30, STONE, { kind: 'drum' });
   });
@@ -364,7 +367,7 @@ function teahouse(b: MapBuilder): void {
   b.wall(X0, Y1, X0, Y0, Z, H + 34, { t: 16, out: WHITE, in: W, openings: [{ at: 250, w: 100, h: 116, arch: 'pointed', rise: 54, frame: 'stone' }, { at: 60, w: 50, h: 60, sill: 156, fill: 'glass', frame: 'wood' }], kind: 'teahouse' });
   b.wall(X1 - 24, Y1, X0, Y1, Z, H + 34, {
     t: 16, out: WHITE, in: W, kind: 'teahouse',
-    openings: [{ at: 236, w: 108, h: 112, arch: 'low', rise: 14, frame: 'stone' }, { at: 90, w: 50, h: 60, sill: 156, fill: 'glass', frame: 'wood' }, { at: 236, w: 84, h: 92, sill: 128, frame: 'wood' }, { at: 366, w: 60, h: 62, sill: 146, fill: 'glass', frame: 'wood' }],
+    openings: [{ at: 236, w: 108, h: 112, arch: 'low', rise: 14, frame: 'stone' }, { at: 236, w: 84, h: 92, sill: 128, frame: 'wood' }, { at: 366, w: 60, h: 62, sill: 146, fill: 'glass', frame: 'wood' }],
   });
   b.box(X0, Y0 - 16, 0, X1, Y0, H + 34, W, { s: null, e: null, w: null, kind: 'teahouse' });
   // gallery
@@ -407,7 +410,23 @@ function teahouse(b: MapBuilder): void {
   for (const x of [-1092, -960, -828]) column(b, x, 292, U, U + 100, 'wood', { tint: [1.25, 1.02, 0.82] });
   shade(b, [v3(-1100, 180, 292), v3(-820, 180, 292), v3(-820, 300, 276), v3(-1100, 300, 276)], [0.72, 0.26, 0.15], 10);
   b.prop('table', -1040, 240, U, 0); b.prop('pot_plant', -844, 270, U); b.prop('lamp_hang', -960, 120, U - 14, 0, { variant: 0, scale: 0.6 });
-  // open the upper court wall onto the terrace
+}
+
+/** Sides of houses and walls that can only be seen from the far end of a square, from a roof or from inside a passage. They come last: windows are drawn by lot, and nothing before them shall change. */
+function backs(b: MapBuilder): void {
+  const inside = (ax: number, ay: number, bx: number, by: number, z0: number, z1: number, sk: Skin, openings: Opening[] = []): void => { b.wall(ax, ay, bx, by, z0, z1, { t: 12, out: null, in: sk, solid: false, top: false, kind: 'back', openings: openings.map((o) => ({ ...o, frame: undefined, bare: true })) }); };
+  // the gate square
+  facade(b, -420, 1260, -180, 1260, 96, 280, white, { auto: true, ground: 96 }); facade(b, -340, 820, -436, 820, 96, 318, cream, { auto: true, ground: 96, doors: false }); facade(b, -420, 1500, -180, 1500, 280, 292, cream, 'plain');
+  // the court of site A: behind the arcade, and the inner side of the wall between court and terrace
+  facade(b, -820, 1260, -820, 972, 80, 350, ochre, 'plain'); facade(b, -820, 972, -420, 972, 318, 350, ochre, 'plain');
+  inside(-820, 180, -1100, 180, 64, 334, WHITE, [{ at: 80, w: 116, h: 98, arch: 'low', rise: 16 }, { at: 140, w: 256, h: 112, sill: 112 }]);
+  b.quad(v3(-820, 892, 64), v3(0, -1, 0), v3(0, 0, 1), 60, 16, STONE);
+  // beside the upper door of site B, where one could fall out of the town
+  building(b, 860, 760, 940, 820, 0, 262, adobe, { e: { auto: true, ground: 128, doors: false }, n: null, s: null, w: null }, { clutter: false });
+  // both ends of the vaulted passage
+  inside(-1410, 180, -1590, 180, 64, 232, { mat: 'sandstone' }, [{ at: 90, w: 156, h: 152, arch: 'pointed', rise: 80 }]); inside(-1590, -120, -1410, -120, 48, 232, { mat: 'sandstone' }, [{ at: 90, w: 156, h: 164, arch: 'pointed', rise: 84 }]);
+  // threshold and wall between tea house and bazaar
+  b.quad(v3(-640, -212, 32), v3(0, 1, 0), v3(0, 0, 1), 104, 16, STONE); b.quad(v3(-664, 40, 48), v3(1, 0, 0), v3(0, 0, 1), 24, 258, { mat: 'plaster', tint: [0.9, 0.98, 0.86] });
 }
 
 function pottery(b: MapBuilder): void {
@@ -525,7 +544,7 @@ function cellar(b: MapBuilder): void {
   solid(-116, 76, 432, 92, { s: null, e: null, w: null }, -8); b.box(-112, 80, -8, 160, 92, 32, w, { s: null, e: null, w: null, top: null, kind: 'cellar' });
   solid(-116, 182, 320, 198, { n: null, w: null }, -8); b.box(-112, 182, -8, 160, 194, 32, w, { n: null, e: null, w: null, top: null, kind: 'cellar' });
   b.box(-116, 92, -8, -96, 182, 32, w, { n: null, s: null, w: null, top: null, kind: 'cellar' });
-  solid(420, 76, 436, 322, { s: null, n: null, e: null }); solid(304, 198, 320, 436, { s: null, n: null, w: null }); solid(320, 420, 1112, 436, { n: null, e: null, w: null }, -16);
+  solid(420, 76, 436, 322, { s: null, e: null }); solid(304, 198, 320, 436, { s: null, n: null, w: null }); solid(320, 420, 1112, 436, { n: null, e: null, w: null }, -16);
   solid(436, 306, 1112, 322, { s: null, e: null, w: null }, -16); b.box(900, 306, -16, 1108, 324, 0, w, { s: null, e: null, w: null, top: null, kind: 'cellar' }); b.box(900, 416, -16, 1108, 434, 0, w, { n: null, e: null, w: null, top: null, kind: 'cellar' });
   const ceil = (x0: number, y0: number, x1: number, y1: number): void => { b.box(x0, y0, H, x1, y1, H + 8, c, { n: null, s: null, e: null, w: null, top: null, bottom: c, kind: 'ceiling' }); };
   ceil(150, 92, 420, 182); ceil(320, 182, 420, 420); ceil(420, 322, 908, 420);

@@ -32,6 +32,8 @@ export interface Opening {
   frame?: string; frameTint?: RGB; tint?: RGB;
   /** Extra decoration drawn by the kit. */
   extra?: string[]; open?: number;
+  /** The mouth of a hall that has walls of its own: the thickness of this wall is not drawn. */
+  bare?: boolean;
 }
 
 export interface WallOpts {
@@ -254,6 +256,8 @@ export class MapBuilder {
           if (sgn) this.quad(v3(e.x, e.y, zb), f, Z, d, zt - zb, side, [false, false, false, true]);
           else this.quad(v3(e.x + f.x * d, e.y + f.y * d, zb), v3(-f.x, -f.y, 0), Z, d, zt - zb, side, [false, false, false, true]);
         }
+        // open stairs are seen from below too
+        if (bottom === null) { this.quad(v3(p.x + f.x * d, p.y + f.y * d, zb), r, v3(-f.x, -f.y, 0), width, d, s); this.quad(v3(q.x, q.y, zb), v3(-r.x, -r.y, 0), Z, width, h, s); }
         if (o.nosing !== false) {
           kit.with({ mat: s.mat, tint: s.tint }, () => {
             const a = v3(p.x - f.x * 1.2, p.y - f.y * 1.2, 0), b = v3(p.x + r.x * width + f.x * 1.5, p.y + r.y * width + f.y * 1.5, 0);
@@ -354,16 +358,18 @@ export class MapBuilder {
   private opening(q: Opening & { u0: number; u1: number; v0: number; v1: number }, P: (s: number, d: number, z: number) => V3, u: V3, n: V3, t: number,
     outS: SkinLike | null, inS: SkinLike | null, js: SkinLike, mat: string, solid: boolean, frame: Mat, z0: number): void {
     const Z = v3(0, 0, 1), un = v3(-u.x, -u.y, 0), nin = v3(-n.x, -n.y, 0), w = q.w;
-    const deep = q.fill ? Math.min(t, q.depth ?? Math.min(10, t)) : t;
+    const deep = q.fill ? Math.min(t, q.depth ?? Math.min(10, t)) : t, through = !q.fill || q.fill === 'glass', far = through ? t : deep;
     const rise = q.arch ? q.rise ?? (q.arch === 'low' ? w * 0.18 : q.arch === 'pointed' ? w * 0.62 : w * 0.5) : 0;
     const vs = q.v1 - rise;
     const jamb: Skin = { ...skin(js), plinth: undefined };
     // reveals
-    this.quad(P(q.u0, 0, q.v0), nin, Z, deep, vs - q.v0, jamb, [true, !q.fill, false, false], q.v0 - z0);
-    this.quad(P(q.u1, deep, q.v0), n, Z, deep, vs - q.v0, jamb, [!q.fill, true, false, false], q.v0 - z0);
-    if ((q.sill ?? 0) > 0) this.quad(P(q.u0, 0, q.v0), u, nin, w, deep, jamb, [false, false, true, !q.fill]);
-    if (!q.arch) this.quad(P(q.u0, deep, q.v1), u, n, w, deep, jamb, [false, false, !q.fill, true]);
-    else {
+    if (!q.bare) {
+      this.quad(P(q.u0, 0, q.v0), nin, Z, far, vs - q.v0, jamb, [true, through, false, false], q.v0 - z0);
+      this.quad(P(q.u1, far, q.v0), n, Z, far, vs - q.v0, jamb, [through, true, false, false], q.v0 - z0);
+      if ((q.sill ?? 0) > 0) this.quad(P(q.u0, 0, q.v0), u, nin, w, far, jamb, [false, false, true, through]);
+      if (!q.arch) this.quad(P(q.u0, far, q.v1), u, n, w, far, jamb, [false, false, through, true]);
+    }
+    if (q.arch) {
       const N = w > 90 ? 14 : w > 44 ? 10 : 6;
       const pt = (i: number): [number, number] => { const x = -1 + (2 * i) / N; return [q.at + (x * w) / 2, vs + rise * archProfile(q.arch, x)]; };
       for (let i = 0; i < N; i++) {
@@ -380,15 +386,16 @@ export class MapBuilder {
             return [v, ee];
           };
           if (outS) { const [v, ed] = keep(pts, e(0, 0, top - zb, top - za)); if (v.length > 2) this.archFace(v, n, u, outS, ed); }
-          if (inS && !q.fill) { const [v, ed] = keep([P(xb, t, zb), P(xa, t, za), P(xa, t, top), P(xb, t, top)], e(0, 0, top - za, top - zb)); if (v.length > 2) this.archFace(v, nin, un, inS, ed); }
+          if (inS && through) { const [v, ed] = keep([P(xb, t, zb), P(xa, t, za), P(xa, t, top), P(xb, t, top)], e(0, 0, top - za, top - zb)); if (v.length > 2) this.archFace(v, nin, un, inS, ed); }
           if (solid && w > 44) {
             const vsb = [P(xa, 0, za), P(xb, 0, zb), P(xb, t, zb), P(xa, t, za), P(xa, 0, top + 0.5), P(xb, 0, top + 0.5), P(xb, t, top + 0.5), P(xa, t, top + 0.5)];
             this.addBrush(brushFromPoly(vsb, BOX_FACES, C.SOLID, material(mat).surface));
           }
         }
+        if (q.bare) continue;
         // soffit
-        const s0 = P(xa, 0, za), s1 = P(xa, deep, za), s2 = P(xb, deep, zb), s3 = P(xb, 0, zb);
-        const f = this.poly([s0, s1, s2, s3], jamb, [0, FAR, FAR, FAR, deep, FAR, FAR, FAR, deep, FAR, FAR, FAR, 0, FAR, FAR, FAR]);
+        const s0 = P(xa, 0, za), s1 = P(xa, far, za), s2 = P(xb, far, zb), s3 = P(xb, 0, zb);
+        const f = this.poly([s0, s1, s2, s3], jamb, [0, FAR, FAR, FAR, far, FAR, FAR, FAR, far, FAR, FAR, FAR, 0, FAR, FAR, FAR]);
         // consistent axes so curved soffits texture without breaks
         f.edge = Array(16).fill(FAR);
       }

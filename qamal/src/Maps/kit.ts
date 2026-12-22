@@ -5,6 +5,7 @@
 import { Rng } from '../Engine/random.ts';
 import { material } from '../Materials/library.ts';
 import { catenary, matMul, matTranslate, rounded, type Mat, type MeshKit, type P2, type RGB } from '../Models/meshKit.ts';
+import { BOX_FACES, brushFromPoly } from '../Physics/brush.ts';
 import { C } from '../Physics/surfaces.ts';
 import { v3, type V3 } from '../Physics/vec.ts';
 import { archProfile, MapBuilder, OPENING_DECOR, skin, wallFrame, type Opening, type Skin, type SkinLike } from './builder.ts';
@@ -166,6 +167,8 @@ OPENING_DECOR.fn = (_b, k, frame, q, g) => {
         k.with({ mat: 'steel' }, () => { const hx = w > 60 ? q.at - 7 : x1 - 8; k.box(hx - 1.4, y - 4.6, g.v0 + 40, hx + 1.4, y - 2, g.v0 + 47, 0.4); k.at(hx, y - 5, g.v0 + 43.6, () => k.rot('y', 90, () => k.cyl(0.8, -4.6, 1, 8))); });
         break;
       case 'grille':
+        // an unlit room behind the bars
+        if (q.extra?.includes('dark')) k.with({ mat: 'plaster', tint: [0.05, 0.044, 0.038] }, () => panel(k, q, g, y - 0.2));
         k.with({ mat: 'steel', tint: [0.3, 0.27, 0.25] }, () => { const n = Math.round(w / 6.5); for (let i = 1; i < n; i++) k.at(x0 + (w * i) / n, y - 2, 0, () => k.cyl(0.62, g.v0, q.arch ? g.spring + g.rise * archProfile(q.arch, -1 + (2 * i) / n) : g.v1, 6)); for (let z = g.v0 + 12; z < g.v1 - 4; z += 20) k.box(x0, y - 2.6, z, x1, y - 1.4, z + 1.2); });
         break;
       case 'blind':
@@ -219,13 +222,15 @@ OPENING_DECOR.fn = (_b, k, frame, q, g) => {
 
 export interface BuildStyle {
   wall: Skin; roof: SkinLike; trim: { mat: string; tint: RGB };
-  parapet: number; cornice: 'step' | 'dentil' | 'beams' | 'tile' | 'none' | 'metal';
+  parapet: number; cornice: 'step' | 'dentil' | 'beams' | 'tile' | 'none' | 'metal' | 'merlon';
   window: { w: number; h: number; sill: number; arch?: Opening['arch']; fills: string[]; frame?: string; tints: RGB[] };
   door: { w: number; h: number; arch?: Opening['arch']; fill: string; frame?: string; tints: RGB[] };
   floorH: number; spacing: number; quoins?: boolean; clutter?: 'desert' | 'village' | 'none';
 }
 export type SideSpec = null | 'plain' | 'auto' | {
   ops?: Opening[]; auto?: boolean; ground?: number; avoid?: [number, number][]; doors?: boolean; skin?: Skin; low?: boolean;
+  /** How far the street lies above `ground` at a distance from the start of the wall. */
+  rise?: (at: number) => number;
 };
 
 /** Solid building mass with a dressed facade on each visible side. */
@@ -241,12 +246,12 @@ export function building(b: MapBuilder, x0: number, y0: number, x1: number, y1: 
   if (o.clutter !== false && st.clutter && st.clutter !== 'none') roofClutter(b, x0, y0, x1, y1, z1, st.clutter);
 }
 
-/** One dressed street front: openings, cornice and parapet. Solid only when asked, since a mass usually stands behind. */
-export function facade(b: MapBuilder, ax: number, ay: number, bx: number, by: number, z0: number, z1: number, st: BuildStyle, spec: SideSpec = 'auto', solid = false, t = 12): void {
+/** One dressed street front: openings, cornice and parapet. Solid only when asked, since a mass usually stands behind. Tells which openings it has. */
+export function facade(b: MapBuilder, ax: number, ay: number, bx: number, by: number, z0: number, z1: number, st: BuildStyle, spec: SideSpec = 'auto', solid = false, t = 12): Opening[] {
   const s = typeof spec === 'object' && spec ? spec : {}, top = z1 + st.parapet;
   const g = s.ground ?? z0, L = Math.hypot(bx - ax, by - ay);
   const ops = [...(s.ops ?? [])];
-  if (spec === 'auto' || s.auto) ops.push(...autoFacade(b.rng, L, g, z1, st, s.avoid ?? [], ops, s.doors !== false, !!s.low));
+  if (spec === 'auto' || s.auto) ops.push(...autoFacade(b.rng, L, g, z1, st, s.avoid ?? [], ops, s.doors !== false, !!s.low, s.rise));
   b.wall(ax, ay, bx, by, g, top, { t, out: s.skin ?? st.wall, in: null, openings: ops, cornerA: true, cornerB: true, top: false, solid, kind: 'facade' });
   trimSide(b, ax, ay, bx, by, z1, top, st);
   if (st.parapet > 0) {
@@ -255,6 +260,7 @@ export function facade(b: MapBuilder, ax: number, ay: number, bx: number, by: nu
     b.quad(P(L - w, w, z1), v3(-f[0]!, -f[4]!, 0), v3(0, 0, 1), L - 2 * w, st.parapet, { ...st.wall, plinth: undefined }, [false, false, false, true], 0);
     b.detail((ax + bx) / 2, (ay + by) / 2).push(f, () => b.detail((ax + bx) / 2, (ay + by) / 2).with({ mat: st.trim.mat, tint: st.trim.tint, uv: 0.8 }, () => b.detail((ax + bx) / 2, (ay + by) / 2).box(-2, -2.4, top - 0.4, L + 2, w + 1.6, top + 3.4, 0.9)));
   }
+  return ops;
 }
 
 function roofClutter(b: MapBuilder, x0: number, y0: number, x1: number, y1: number, z: number, kind: string): void {
@@ -263,10 +269,12 @@ function roofClutter(b: MapBuilder, x0: number, y0: number, x1: number, y1: numb
   for (let i = 0; i < n; i++) b.prop(r.pick(list), r.range(x0 + 40, x1 - 40), r.range(y0 + 40, y1 - 40), z, r.int(0, 3) * 90 + r.range(-12, 12), { solid: false });
 }
 
-function autoFacade(r: Rng, L: number, g: number, z1: number, st: BuildStyle, avoid: [number, number][], have: Opening[], doors: boolean, low: boolean): Opening[] {
+function autoFacade(r: Rng, L: number, g: number, z1: number, st: BuildStyle, avoid: [number, number][], have: Opening[], doors: boolean, low: boolean, rise?: (at: number) => number): Opening[] {
   const out: Opening[] = [], floors = Math.max(1, Math.floor((z1 - g + 30) / st.floorH));
   const busy = (a: number, b: number, za: number, zb: number): boolean =>
     avoid.some(([p, q]) => b > p && a < q) || [...have, ...out].some((o) => { const m = 16; const oz = g + (o.sill ?? 0); return b > o.at - o.w / 2 - m && a < o.at + o.w / 2 + m && zb > oz - 14 && za < oz + o.h + 26; });
+  /** The street in front of an opening, as far as it lies above the foot of the wall. */
+  const foot = (at: number, w: number): [number, number] => (rise ? [rise(at - w / 2), rise(at + w / 2)] : [0, 0]);
   const n = Math.max(0, Math.floor((L - 56) / st.spacing));
   if (n === 0 && L < 90) return out;
   const cols = Math.max(1, n), step = L / cols;
@@ -276,19 +284,20 @@ function autoFacade(r: Rng, L: number, g: number, z1: number, st: BuildStyle, av
       const at = step * (i + 0.5);
       if (f === 0) {
         if (doors && r.chance(0.3)) {
-          const d = st.door;
-          if (!busy(at - d.w / 2, at + d.w / 2, g, g + d.h)) { out.push({ at, w: d.w, h: d.h, arch: d.arch, fill: d.fill, frame: d.frame, tint: r.pick(d.tints), depth: 9 }); continue; }
+          const d = st.door, [p, q] = foot(at, d.w + 20), up = Math.max(p, q);
+          if (Math.abs(p - q) < 2 && g + up + d.h < z1 - 20 && !busy(at - d.w / 2, at + d.w / 2, g + up, g + up + d.h)) { out.push({ at, w: d.w, h: d.h, ...(up > 0.5 ? { sill: up } : {}), arch: d.arch, fill: d.fill, frame: d.frame, tint: r.pick(d.tints), depth: 9 }); continue; }
         }
         if (r.chance(0.4) || st.window.sill < 40) continue;
         const w = st.window.w * 0.86, h = st.window.h * 0.72, sill = st.floorH * 0.5;
-        if (g + sill + h > z1 - 8 || busy(at - w / 2, at + w / 2, g + sill, g + sill + h)) continue;
+        if (g + sill + h > z1 - 8 || busy(at - w / 2, at + w / 2, g + sill, g + sill + h) || sill < Math.max(...foot(at, w)) + 30) continue;
         out.push({ at, w, h, sill, arch: st.window.arch, fill: 'grille', frame: st.window.frame, tint, depth: 7, extra: ['dark'] });
         continue;
       }
       if (r.chance(0.12)) continue;
       const w = st.window.w, h = st.window.h, sill = f * st.floorH + st.window.sill;
-      if (g + sill + h > z1 - 10 || busy(at - w / 2, at + w / 2, g + sill, g + sill + h)) continue;
-      out.push({ at, w, h, sill, arch: st.window.arch, fill: r.chance(0.8) ? fill : r.pick(st.window.fills), frame: st.window.frame, tint, depth: 9, open: r.chance(0.35) ? r.range(20, 150) : 0 });
+      if (g + sill + h > z1 - 10 || busy(at - w / 2, at + w / 2, g + sill, g + sill + h) || sill < Math.max(...foot(at, w)) + 30) continue;
+      const kind = r.chance(0.8) ? fill : r.pick(st.window.fills);
+      out.push({ at, w, h, sill, arch: st.window.arch, fill: kind, frame: st.window.frame, tint, depth: 9, open: r.chance(0.35) ? r.range(20, 150) : 0, ...(kind === 'grille' ? { extra: ['dark'] } : {}) });
     }
   }
   return out;
@@ -301,6 +310,8 @@ function trimSide(b: MapBuilder, ax: number, ay: number, bx: number, by: number,
     if (st.cornice === 'step') { k.box(-3, -3, z1 - 6, L + 3, 1, z1 - 2, 0.8); k.box(-5, -5, z1 - 2, L + 5, 1, z1 + 2.4, 0.9); }
     if (st.cornice === 'dentil') { k.box(-4, -4, z1 - 2, L + 4, 1, z1 + 2, 0.8); const n = Math.floor(L / 11); for (let i = 0; i < n; i++) { const x = ((i + 0.5) * L) / n; k.box(x - 2.6, -3.6, z1 - 8, x + 2.6, 1, z1 - 2, 0.6); } }
     if (st.cornice === 'tile') { k.box(-3.4, -3.4, z1 - 3, L + 3.4, 1, z1, 0.7); k.with({ mat: 'ceramic' }, () => k.poly([v3(0, -0.6, z1 - 21), v3(L, -0.6, z1 - 21), v3(L, -0.6, z1 - 5), v3(0, -0.6, z1 - 5)], v3(0, -1, 0))); k.box(-2.6, -2.4, z1 - 24, L + 2.6, 1, z1 - 21, 0.6); k.box(-2.6, -2.4, z1 - 5, L + 2.6, 1, z1 - 3, 0.5); }
+    // battlements of a city wall
+    if (st.cornice === 'merlon') { k.box(-2.4, -2.4, z1 - 6, L + 2.4, 1, z1 - 1, 0.8); const n = Math.max(1, Math.floor((L + 16) / 44)), step = (L + 16) / n; for (let i = 0; i < n; i++) k.box(i * step, -1.6, top + 3.2, (i + 1) * step - 16, 10.4, top + 25, 1.4); }
     if (st.cornice === 'metal') { k.with({ mat: 'metalpaint', tint: st.trim.tint }, () => k.box(-2, -2.6, z1 - 5, L + 2, 1, z1 + 2, 0.5)); }
     void o;
   }));
@@ -432,6 +443,30 @@ export function dome(b: MapBuilder, x: number, y: number, z: number, r: number, 
   });
 }
 
+/** Dome over a square hole in a roof, seen from below as well: corners between square and circle, a base, an eye that lets light in. `half` is half the side of the hole. */
+export function cupola(b: MapBuilder, x: number, y: number, z: number, half: number, o: { drum?: number; h?: number; eye?: number; tint?: RGB; mat?: string; ribs?: number; inner?: SkinLike; base?: SkinLike } = {}): void {
+  const N = 32, up = 20, r = half, inner = o.inner ?? { mat: 'plaster', tint: [1.08, 1, 0.86] }, base = o.base ?? { mat: 'sandstone' }, drum = o.drum ?? 14, h = o.h ?? r * 0.9, W = half + 22;
+  const sq = (a: number): [number, number] => { const c = Math.cos(a), s = Math.sin(a), m = half / Math.max(Math.abs(c), Math.abs(s)); return [x + c * m, y + s * m]; };
+  b.object('cupola', x - W, y - W, z, x + W, y + W, z + up + drum + h, skin(inner).mat, () => {
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2 + Math.PI / 4, c = ((i + 1) / N) * Math.PI * 2 + Math.PI / 4, [ax, ay] = sq(a), [ex, ey] = sq(c), A = v3(x + Math.cos(a) * r, y + Math.sin(a) * r, z + up), E = v3(x + Math.cos(c) * r, y + Math.sin(c) * r, z + up), lo = [v3(ax, ay, z), v3(ex, ey, z), E, A];
+      b.poly([A, E, v3(ex, ey, z), v3(ax, ay, z)], inner); b.addBrush(brushFromPoly([...lo, ...lo.map((p) => v3(p.x, p.y, z + up + 30))], BOX_FACES, C.SOLID, surf(skin(inner).mat)));
+    }
+    for (const [x0, y0, x1, y1] of [[-W, -W, W, -half], [-W, half, W, W], [-W, -half, -half, half], [half, -half, W, half]] as const) b.box(x + x0, y + y0, z, x + x1, y + y1, z + up + 4, base, { kind: 'base' });
+    // what flies up in here does not get out
+    b.boxB(x - W, y - W, z + up + drum + h + 8, x + W, y + W, z + up + drum + h + 16); for (let i = 0; i < 12; i++) { const a = ((i + 0.5) / 12) * Math.PI * 2; b.obox(x + Math.cos(a) * (r + 6), y + Math.sin(a) * (r + 6), z + up, 12, r * 0.6, z + up + drum + h + 8, (a * 180) / Math.PI, 'plaster'); }
+  });
+  dome(b, x, y, z + up, r + 8, { drum, h, ribs: o.ribs ?? 16, tint: o.tint, mat: o.mat, open: o.eye, inner, solid: false });
+}
+
+/** Leaf of a gate that stands open, hinged at (x, y) and reaching out along `yaw`; both sides are dressed. */
+export function leaf(b: MapBuilder, x: number, y: number, z: number, w: number, h: number, yaw: number, tint: RGB): void {
+  const a = (yaw * Math.PI) / 180, k = b.detail(x, y); b.object('gate', x - w, y - w, z, x + w, y + w, z + h, 'wood', () => {
+    k.at(x, y, 0, () => k.rot('z', yaw, () => { doorLeaf(k, 0, w, z + 1, z + h, -2.2, tint, 1, true); k.at(w, 0, 0, () => k.rot('z', 180, () => doorLeaf(k, 0, w, z + 1, z + h, -2.2, tint, -1, true))); }));
+    b.obox(x + (Math.cos(a) * w) / 2, y + (Math.sin(a) * w) / 2, z, w, 6, z + h, yaw, 'wood');
+  });
+}
+
 /** Cloth stretched between two walls for shade. */
 export function shade(b: MapBuilder, p: [V3, V3, V3, V3], tint: RGB, sag = 14): void {
   const k = b.detail((p[0].x + p[2].x) / 2, (p[0].y + p[2].y) / 2), n = 8;
@@ -471,10 +506,9 @@ export function vault(b: MapBuilder, x0: number, y0: number, x1: number, y1: num
     const at = (t: number, l: number): V3 => { const h = z + rise * archProfile(kind, -1 + 2 * t); return along === 'x' ? v3(x0 + l, y1 - W * t, h) : v3(x0 + W * t, y0 + l, h); };
     for (let i = 0; i < N; i++) {
       const a = i / N, c = (i + 1) / N;
-      b.poly([at(a, L), at(c, L), at(c, 0), at(a, 0)].reverse(), sk);
-      const za = at(a, 0).z, zc = at(c, 0).z, top = o.top ?? z + rise + 24;
-      const lo = Math.min(za, zc);
-      if (along === 'x') b.boxB(x0, y1 - W * c, lo, x1, y1 - W * a, top, skin(sk).mat); else b.boxB(x0 + W * a, y0, lo, x0 + W * c, y1, top, skin(sk).mat);
+      b.poly([at(a, L), at(c, L), at(c, 0), at(a, 0)], sk);
+      const lo = [at(a, 0), at(c, 0), at(c, L), at(a, L)], top = o.top ?? z + rise + 24;
+      b.addBrush(brushFromPoly([...lo, ...lo.map((p) => v3(p.x, p.y, top))], BOX_FACES, C.SOLID, surf(skin(sk).mat)));
     }
     const ribs = o.ribs ?? 0, k = b.detail((x0 + x1) / 2, (y0 + y1) / 2);
     for (let r = 0; r < ribs; r++) {
