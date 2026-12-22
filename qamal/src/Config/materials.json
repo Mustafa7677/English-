@@ -1,0 +1,47 @@
+{
+  "meta": {
+    "description": "World and equipment materials. Every texture is synthesised on the GPU at load time from src/Textures; nothing is downloaded or taken from another game.",
+    "fields": {
+      "surface": "physical class for footsteps, impacts and bullet penetration",
+      "tile": "HU covered by one texture repeat",
+      "albedo": "average linear base colour, used by the light baker",
+      "pen": "bullet penetration modifier 0..1 (1 = lets everything through)",
+      "relief": "height of the surface relief, HU"
+    },
+    "source": "own", "confidence": "DESIGN"
+  },
+  "world": {
+    "sandstone":  { "surface": "stone",    "tile": 128, "albedo": [0.52, 0.40, 0.26], "pen": 0.35, "relief": 1.6 },
+    "plaster":    { "surface": "plaster",  "tile": 160, "albedo": [0.66, 0.63, 0.57], "pen": 0.45, "relief": 0.7 },
+    "adobe":      { "surface": "plaster",  "tile": 128, "albedo": [0.46, 0.33, 0.21], "pen": 0.45, "relief": 1.4 },
+    "brick":      { "surface": "stone",    "tile": 96,  "albedo": [0.36, 0.19, 0.13], "pen": 0.35, "relief": 1.2 },
+    "concrete":   { "surface": "concrete", "tile": 160, "albedo": [0.36, 0.35, 0.33], "pen": 0.3,  "relief": 0.6 },
+    "pavers":     { "surface": "stone",    "tile": 128, "albedo": [0.42, 0.35, 0.26], "pen": 0.3,  "relief": 1.2 },
+    "cobble":     { "surface": "stone",    "tile": 96,  "albedo": [0.30, 0.27, 0.24], "pen": 0.3,  "relief": 2.2 },
+    "sand":       { "surface": "sand",     "tile": 160, "albedo": [0.58, 0.45, 0.29], "pen": 0.3,  "relief": 1.6 },
+    "dirt":       { "surface": "dirt",     "tile": 128, "albedo": [0.26, 0.19, 0.13], "pen": 0.3,  "relief": 1.6 },
+    "wood":       { "surface": "wood",     "tile": 64,  "albedo": [0.27, 0.17, 0.10], "pen": 0.85, "relief": 0.9 },
+    "beam":       { "surface": "wood",     "tile": 64,  "albedo": [0.22, 0.13, 0.07], "pen": 0.8,  "relief": 0.8 },
+    "metalpaint": { "surface": "metal",    "tile": 96,  "albedo": [0.55, 0.55, 0.55], "pen": 0.55, "relief": 0.2 },
+    "steel":      { "surface": "metal",    "tile": 64,  "albedo": [0.45, 0.45, 0.46], "pen": 0.45, "relief": 0.2 },
+    "rust":       { "surface": "metal",    "tile": 96,  "albedo": [0.25, 0.13, 0.07], "pen": 0.55, "relief": 0.6 },
+    "corrugated": { "surface": "metal",    "tile": 64,  "albedo": [0.50, 0.50, 0.50], "pen": 0.8,  "relief": 2.4 },
+    "treadplate": { "surface": "metal",    "tile": 32,  "albedo": [0.32, 0.32, 0.33], "pen": 0.6,  "relief": 0.4 },
+    "asphalt":    { "surface": "concrete", "tile": 128, "albedo": [0.10, 0.10, 0.10], "pen": 0.3,  "relief": 0.7 },
+    "grass":      { "surface": "grass",    "tile": 128, "albedo": [0.11, 0.16, 0.05], "pen": 0.3,  "relief": 2.0 },
+    "mossrock":   { "surface": "stone",    "tile": 128, "albedo": [0.20, 0.22, 0.13], "pen": 0.3,  "relief": 2.2 },
+    "rooftile":   { "surface": "tile",     "tile": 96,  "albedo": [0.40, 0.19, 0.11], "pen": 0.7,  "relief": 3.0 },
+    "ceramic":    { "surface": "tile",     "tile": 64,  "albedo": [0.10, 0.31, 0.36], "pen": 0.5,  "relief": 0.3 },
+    "carpet":     { "surface": "fabric",   "tile": 96,  "albedo": [0.30, 0.07, 0.06], "pen": 0.95, "relief": 0.3 },
+    "fabric":     { "surface": "fabric",   "tile": 48,  "albedo": [0.55, 0.53, 0.50], "pen": 0.98, "relief": 0.3 },
+    "marble":     { "surface": "tile",     "tile": 128, "albedo": [0.60, 0.58, 0.54], "pen": 0.35, "relief": 0.1 },
+    "floortile":  { "surface": "tile",     "tile": 64,  "albedo": [0.42, 0.40, 0.36], "pen": 0.4,  "relief": 0.4 },
+    "carved":     { "surface": "stone",    "tile": 128, "albedo": [0.46, 0.35, 0.22], "pen": 0.3,  "relief": 3.0 },
+    "rock":       { "surface": "stone",    "tile": 192, "albedo": [0.33, 0.27, 0.20], "pen": 0.2,  "relief": 5.0 },
+    "panel":      { "surface": "metal",    "tile": 128, "albedo": [0.58, 0.60, 0.62], "pen": 0.5,  "relief": 0.8 },
+    "plastic":    { "surface": "wood",     "tile": 64,  "albedo": [0.40, 0.40, 0.40], "pen": 0.9,  "relief": 0.1 },
+    "leaf":       { "surface": "grass",    "tile": 1,   "albedo": [0.09, 0.15, 0.04], "pen": 1.0,  "relief": 0.0 },
+    "darkglass":  { "surface": "glass",    "tile": 128, "albedo": [0.03, 0.035, 0.04], "pen": 0.9, "relief": 0.0 },
+    "emissive":   { "surface": "glass",    "tile": 64,  "albedo": [0.80, 0.80, 0.80], "pen": 0.9,  "relief": 0.0 }
+  }
+}
