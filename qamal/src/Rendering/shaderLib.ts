@@ -51,7 +51,7 @@ vec4 shade(Surf s,vec3 p,float dither){
   float nl=dot(N,uSunDir); float sh=0.;
   if(s.sun>0.&&(nl>0.||s.trans>0.)){
     #ifdef VIEWMODEL
-    sh=s.sun;
+    sh=s.sun*shadowAt(mix(uCam,p,.3),uSunDir,dither); // looked up close to the eye, where there is never a wall
     #else
     sh=shadowAt(p,s.trans>0.?(dot(s.ng,uSunDir)<0.?-s.ng:s.ng):s.ng,dither)*s.sun;
     #endif

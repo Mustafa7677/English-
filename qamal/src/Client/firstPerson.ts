@@ -1,0 +1,57 @@
+/** The eyes and hands of the player: camera, recoil, scope and the first-person arms. */
+import { Handling } from '../Animation/handling.ts';
+import { damp, euler, Xf } from '../Animation/xf.ts';
+import { CAM } from '../Config/index.ts';
+import type { Practice } from '../Game/practice.ts';
+import type { ModelFile } from '../Models/modelFile.ts';
+import { HOLDS } from '../Models/weapons/holds.ts';
+import { clamp, DEG, len2D, lerp, type V3 } from '../Physics/vec.ts';
+import { EyeTrack } from '../Player/eye.ts';
+import type { LayerOf } from '../Rendering/meshBuffers.ts';
+import type { CameraState, GameRenderer } from '../Rendering/renderer.ts';
+import { ViewRig } from '../Rendering/viewRig.ts';
+import { inHand, zoomFov, type ArmsEvent } from '../Weapons/arms.ts';
+
+/** Vertical angle of the picture of the weapon. */
+const VIEW_FOV = 54;
+
+export class FirstPerson {
+  readonly hands = new Handling(); readonly rig: ViewRig; readonly eye = new EyeTrack(); readonly cam: CameraState = { x: 0, y: 0, z: 64, yaw: 90, pitch: 0, roll: 0, fov: CAM.fovVertical, viewFov: VIEW_FOV };
+  /** 0..1: how far the eye is behind the scope. */ scope = 0; fov = CAM.fovVertical;
+  private g: GameRenderer; private p: Practice; private was = { up: 0, left: 0, gait: 0 }; private now = { up: 0, left: 0, gait: 0 }; private dip = 0; private dipV = 0; private roll = 0; private rollV = 0; private xf = new Xf();
+
+  constructor(g: GameRenderer, layer: LayerOf, arms: ModelFile, p: Practice) { this.g = g; this.p = p; this.rig = new ViewRig(g.mats, layer); this.rig.setArms(arms); g.viewScene.add(this.rig.group); this.hands.vm.offset = [1, 0, 0]; this.reset(); }
+  /** After a jump to another place. */
+  reset(): void { this.eye.reset(this.p.player); this.dip = this.dipV = 0; this.snap(); this.snap(); }
+  private snap(): void { Object.assign(this.was, this.now); const a = this.p.arms; this.now.up = a.punch[0]; this.now.left = a.punch[1]; this.now.gait = this.p.player.gait; }
+  onArms(e: ArmsEvent): void { this.hands.on(e, this.p.arms); if (e.type === 'draw') this.rig.setWeapon(e.w.id); if (e.type === 'fire') this.rollV += e.w.kick.roll * (Math.sin(this.p.arms.shots * 12.9898) > 0 ? 9 : -9); }
+  onLand(speed: number): void { this.dipV -= Math.min(5.5, speed * CAM.landDip) * 16; }
+  /** After every tick. */
+  tick(): void { this.eye.update(this.p.player); this.snap(); }
+
+  /** Everything that moves between ticks. */
+  frame(yaw: number, pitch: number, alpha: number, dt: number): CameraState {
+    const p = this.p, s = p.player, c = this.cam, vm = this.hands.vm, e = this.eye.at(alpha), up = lerp(this.was.up, this.now.up, alpha), left = lerp(this.was.left, this.now.left, alpha);
+    for (let t = dt; t > 1e-6; t -= 0.008) { const h = Math.min(t, 0.008); this.dipV += (-this.dip * 210 - this.dipV * 24) * h; this.dip += this.dipV * h; this.rollV += (-this.roll * 260 - this.rollV * 22) * h; this.roll += this.rollV * h; }
+    const fov = zoomFov(p.arms, CAM.fovVertical), zoomed = p.arms.zoom > 0; this.scope += ((zoomed ? 1 : 0) - this.scope) * damp(zoomed ? 22 : 16, dt); this.fov += (fov - this.fov) * damp(26, dt); if (Math.abs(fov - this.fov) < 0.05) this.fov = fov;
+    c.x = e.x; c.y = e.y; c.z = e.z + this.dip; c.yaw = yaw + left; c.pitch = clamp(pitch - up, -CAM.pitchLimit, CAM.pitchLimit); c.fov = this.fov;
+    const cy = Math.cos(yaw * DEG), sy = Math.sin(yaw * DEG), vf = s.vel.x * cy + s.vel.y * sy, vl = -s.vel.x * sy + s.vel.y * cy, run = clamp(len2D(s.vel) / 225, 0, 1); c.roll = this.roll * (1 - this.scope) - clamp(vl / 260, -1, 1) * 0.5;
+    const gait = lerp(this.was.gait, this.now.gait, alpha); vm.update({ yaw, pitch, vf, vl, vz: s.vel.z, phase: gait - Math.floor(gait), stride: run, grounded: s.onGround || s.onLadder, crouch: s.duck, scope: this.scope, dt });
+    this.xf.pos(c.x, c.y, c.z).rot(euler(c.roll, c.pitch, c.yaw)); return c;
+  }
+  /** The weapon stays out of the picture while the eye is at the scope. */
+  get armsVisible(): boolean { return this.scope < 0.6 && this.p.dead <= 0; }
+  draw(): void { const c = this.cam; this.g.lightObject(this.rig.gloveMat, c.x, c.y, c.z); this.g.lightObject(this.rig.gunMat, c.x, c.y, c.z); this.rig.draw(this.xf, this.hands.vm.hands, this.hands.vm.partAt); }
+
+  /** World place of a point of the weapon such that it appears where the weapon is drawn, although both pictures have different angles. */
+  private place(p: readonly number[], depth: number): V3 {
+    const v = this.hands.vm.point(p[0]!, p[1]!, p[2]!, V), k = Math.tan((this.cam.fov / 2) * DEG) / Math.tan((VIEW_FOV / 2) * DEG), f = v[0]! * depth, w = this.xf.point(f, v[1]! * k * depth, v[2]! * k * depth, W); return { x: w[0]!, y: w[1]!, z: w[2]! };
+  }
+  get muzzle(): V3 { return this.place(HOLDS[this.hands.vm.id]?.muzzle ?? [20, 0, 0], 1); }
+  /** Where a case leaves the weapon, and its direction. */
+  get port(): { p: V3; d: V3 } { const e = HOLDS[this.hands.vm.id]?.eject ?? [6, -1, 1, 0, -1, 0.4], p = this.place(e, 1), g = this.hands.vm.gun.dir(e[3]!, e[4]!, e[5]!, V), d = this.xf.dir(g[0]!, g[1]!, g[2]!, W); return { p, d: { x: d[0]!, y: d[1]!, z: d[2]! } }; }
+  /** Muzzle in view space, for the flash that is drawn together with the weapon. */
+  get tracerFrom(): V3 { return this.scope > 0.5 ? { x: this.cam.x, y: this.cam.y, z: this.cam.z - 6 } : this.muzzle; }
+  get weaponId(): string { return inHand(this.p.arms).w.id; }
+}
+const V = [0, 0, 0], W = [0, 0, 0];

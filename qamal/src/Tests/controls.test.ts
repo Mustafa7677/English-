@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest';
+import { B } from '../Input/buttons.ts';
+import { Controls } from '../Input/controls.ts';
+import { Ticker } from '../Client/ticker.ts';
+import { CAM, DT } from '../Config/index.ts';
+
+describe('controls', () => {
+  it('turns held keys into buttons', () => {
+    const c = new Controls(); expect(c.take()).toEqual({ buttons: 0, pressed: 0, select: null }); c.down('KeyW'); c.down('ShiftLeft'); expect(c.take()).toEqual({ buttons: B.FWD | B.WALK, pressed: B.FWD | B.WALK, select: null }); expect(c.take()).toMatchObject({ buttons: B.FWD | B.WALK, pressed: 0 }); c.up('KeyW'); expect(c.take().buttons).toBe(B.WALK);
+  });
+  it('does not lose a tap that begins and ends between two ticks', () => { const c = new Controls(); c.down('Mouse0'); c.up('Mouse0'); expect(c.take()).toMatchObject({ buttons: B.FIRE, pressed: B.FIRE }); expect(c.take()).toMatchObject({ buttons: 0, pressed: 0 }); });
+  it('counts a key once although the system repeats it', () => { const c = new Controls(); c.down('Space'); c.take(); c.down('Space'); expect(c.take()).toMatchObject({ buttons: B.JUMP, pressed: 0 }); });
+  it('keeps a button down until the last of its keys is up', () => { const c = new Controls(); c.down('KeyC'); c.down('ControlLeft'); c.take(); c.up('KeyC'); expect(c.take().buttons).toBe(B.DUCK); c.up('ControlLeft'); expect(c.take().buttons).toBe(0); });
+  it('works the same on a keyboard with Kazakh or Russian letters', () => { const c = new Controls(); c.down('KeyR'); expect(c.take().pressed).toBe(B.RELOAD); }); // codes name places of keys, not letters
+  it('asks for weapons by number, by wheel and for the last one', () => {
+    const c = new Controls(); c.slots = [1, 2, 3]; c.slot = 1; c.lastSlot = 3; c.down('Digit2'); expect(c.take().select).toBe(2); expect(c.take().select).toBeNull(); c.down('KeyQ'); expect(c.take().select).toBe(3); c.wheel(120); expect(c.take().select).toBe(2); c.slot = 3; c.wheel(100); expect(c.take().select).toBe(1); c.wheel(-100); expect(c.take().select).toBe(2);
+  });
+  it('looks around with the mouse: right turns clockwise, down looks down, never over the top', () => {
+    const c = new Controls(); c.yaw = 0; c.sensitivity = 2; c.look(100, 50); expect(c.yaw).toBeCloseTo(-100 * 2 * CAM.mouseYawPerCount, 9); expect(c.pitch).toBeCloseTo(50 * 2 * CAM.mouseYawPerCount, 9); c.look(0, 1e5); c.look(0, 1e5); c.look(0, 1e5); for (let i = 0; i < 60; i++) c.look(0, 300); expect(c.pitch).toBe(CAM.pitchLimit); c.invertY = true; for (let i = 0; i < 99; i++) c.look(0, 300); expect(c.pitch).toBe(-CAM.pitchLimit);
+  });
+  it('turns slower through a scope', () => { const c = new Controls(); c.yaw = 0; c.zoom = 0.25; c.look(-100, 0); expect(c.yaw).toBeCloseTo(100 * c.sensitivity * CAM.mouseYawPerCount * 0.25, 9); });
+  it('ignores single jumps of the pointer that no hand can do', () => { const c = new Controls(); c.yaw = 10; c.look(2400, 0); expect(c.yaw).toBe(10); });
+  it('keeps the yaw within one turn', () => { const c = new Controls(); for (let i = 0; i < 400; i++) c.look(-200, 0); expect(Math.abs(c.yaw)).toBeLessThanOrEqual(180); });
+  it('forgets everything when the window loses the focus', () => { const c = new Controls(); c.down('KeyW'); c.down('Mouse0'); c.clear(); expect(c.take()).toEqual({ buttons: 0, pressed: 0, select: null }); });
+  it('takes a direction from a stick', () => { const c = new Controls(); c.stick(0, 1); expect(c.take().buttons).toBe(B.FWD); c.stick(0.8, 0.7); expect(c.take().buttons).toBe(B.FWD | B.RIGHT); c.stick(0.02, -0.03); expect(c.take().buttons).toBe(0); c.stick(-1, -0.1); expect(c.take().buttons).toBe(B.LEFT); });
+  it('lets a finger press and release a button', () => { const c = new Controls(); c.hold(B.JUMP, true); expect(c.take()).toMatchObject({ buttons: B.JUMP, pressed: B.JUMP }); c.hold(B.JUMP, false); expect(c.take().buttons).toBe(0); });
+});
+
+describe('ticker', () => {
+  it('runs whole ticks and keeps the rest', () => { const t = new Ticker(); expect(t.advance(DT * 2.5)).toBe(2); expect(t.alpha).toBeCloseTo(0.5, 9); expect(t.advance(DT * 0.5)).toBe(1); expect(t.alpha).toBeCloseTo(0, 9); });
+  it('runs 64 ticks in a second at any frame rate', () => { for (const fps of [24, 60, 144, 240]) { const t = new Ticker(); let n = 0; for (let i = 0; i < fps * 10; i++) n += t.advance(1 / fps); expect(Math.abs(n - 640)).toBeLessThanOrEqual(1); } });
+  it('slows down instead of choking on a long pause', () => { const t = new Ticker(); expect(t.advance(30)).toBeLessThanOrEqual(12); expect(t.alpha).toBeGreaterThanOrEqual(0); expect(t.alpha).toBeLessThan(1); expect(t.advance(DT)).toBeLessThanOrEqual(2); });
+});

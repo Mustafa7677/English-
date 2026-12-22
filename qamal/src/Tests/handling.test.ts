@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { Handling } from '../Animation/handling.ts';
+import { DT } from '../Config/index.ts';
+import { Rng } from '../Engine/random.ts';
+import { B } from '../Input/buttons.ts';
+import { newArms, stepArms, type ArmsEvent } from '../Weapons/arms.ts';
+import { weapon } from '../Weapons/defs.ts';
+
+/** Weapon logic and first-person animation side by side, as in the game. */
+class Duo {
+  s; h = new Handling(); log: ArmsEvent[] = []; clips: string[] = []; heard: string[] = []; private rng = new Rng(5); private prev = 0;
+  constructor(...ids: string[]) { this.s = newArms(ids.map(weapon)); this.h.vm.onEvent = (n) => this.heard.push(n); this.wait(3); this.log.length = this.heard.length = 0; }
+  tick(buttons = 0, select: number | null = null): this {
+    stepArms(this.s, { buttons, pressed: buttons & ~this.prev, select, yaw: 0, pitch: 0, rng: this.rng, infinite: true, stance: { speed: 0, maxSpeed: 200, grounded: true, ladder: false, duck: 0, sinceLand: 9, landSpeed: 0 }, emit: (e) => { this.log.push(e); this.h.on(e, this.s); } }); this.prev = buttons;
+    this.h.vm.update({ yaw: 0, pitch: 0, vf: 0, vl: 0, vz: 0, phase: 0, stride: 0, grounded: true, crouch: 0, scope: 0, dt: DT }); return this;
+  }
+  wait(sec: number, buttons = 0): this { for (let i = 0; i < sec / DT; i++) this.tick(buttons); return this; }
+  get resting(): boolean { return this.h.vm.clip.gun.length === 1; }
+}
+
+describe('first-person handling', () => {
+  it('draws the weapon and comes to rest', () => { const d = new Duo('qasqyr', 'tulki'); expect(d.h.vm.id).toBe('qasqyr'); expect(d.resting).toBe(true); d.tick(0, 2); expect(d.h.vm.id).toBe('tulki'); expect(d.resting).toBe(false); expect(d.h.vm.clip.dur).toBeCloseTo(weapon('tulki').time.draw, 6); d.wait(1.6); expect(d.resting).toBe(true); });
+  it('moves exactly as long as the logic reloads', () => {
+    for (const [id, empty] of [['qasqyr', false], ['qasqyr', true], ['bura', true], ['naizagai', true], ['tarpan', false]] as const) { const d = new Duo(id, 'tulki'), w = weapon(id); d.s.items[0]!.mag = empty ? 1 : 3; d.tick(B.FIRE); if (!empty) d.wait(0.3).tick(B.RELOAD); else d.wait(2.2); const r = d.log.find((e) => e.type === 'reload')!; expect(r).toMatchObject({ empty }); expect(d.h.vm.clip.dur).toBeCloseTo(empty ? w.time.reloadEmpty : w.time.reload, 6); d.wait(w.time.reloadEmpty + 0.2); expect(d.resting).toBe(true); expect(d.heard).toContain('magOut'); expect(d.heard).toContain('magIn'); }
+  });
+  it('keeps the slide of an empty pistol open until it is loaded', () => { const d = new Duo('tulki', 'qanjar'); d.s.items[0]!.mag = 1; d.tick(B.FIRE); expect(d.h.vm.locked).toBe(true); d.wait(0.1); expect(d.h.vm.parts.get('slide')!.xf.x).toBeLessThan(-0.5); d.wait(4); expect(d.h.vm.locked).toBe(false); expect(d.h.vm.parts.get('slide')!.xf.x).toBeCloseTo(0, 3); });
+  it('shows an empty weapon as empty when it is drawn again', () => { const d = new Duo('tulki', 'qanjar'); d.s.items[0]!.mag = 0; d.tick(0, 3).wait(1.4); d.tick(0, 2); expect(d.h.vm.id).toBe('tulki'); expect(d.h.vm.locked).toBe(true); });
+  it('works the bolt after a shot, and the pump', () => { const d = new Duo('naizagai', 'tulki'); d.tick(B.FIRE).wait(0.6); expect(d.log.some((e) => e.type === 'cycle')).toBe(true); expect(d.h.vm.clip.parts.bolt).toBeDefined(); d.wait(1.6); expect(d.resting).toBe(true); expect(d.heard).toContain('boltBack'); const p = new Duo('ayu', 'tulki'); p.tick(B.FIRE).wait(0.4); expect(p.h.vm.clip.parts.pump).toBeDefined(); });
+  it('puts in shells one by one and can be interrupted', () => { const d = new Duo('ayu', 'tulki'); d.s.items[0]!.mag = 4; d.tick(B.RELOAD).wait(1.6); expect(d.heard.filter((x) => x === 'shellIn').length).toBeGreaterThanOrEqual(1); d.tick(B.FIRE); expect(d.log.some((e) => e.type === 'break')).toBe(true); d.wait(1.8); expect(d.resting).toBe(true); });
+  it('swings the blade from both sides', () => { const d = new Duo('qanjar'); d.tick(B.FIRE); const a = d.h.vm.clip; expect(a.dur).toBeCloseTo(weapon('qanjar').melee!.slashInterval, 1); d.wait(0.6); d.tick(B.FIRE); expect(d.h.vm.clip.gun[1]!.v).not.toEqual(a.gun[1]!.v); d.wait(1.2); expect(d.resting).toBe(true); });
+  it('stops an inspection when the trigger is pulled', () => { const d = new Duo('qasqyr', 'tulki'); d.tick(B.INSPECT).wait(0.5); expect(d.resting).toBe(false); d.tick(B.FIRE); expect(d.resting).toBe(true); });
+  it('knows self-loading weapons', () => { expect(new Duo('qasqyr').h.vm.auto).toBe(true); expect(new Duo('naizagai').h.vm.auto).toBe(false); expect(new Duo('jebe').h.vm.auto).toBe(false); });
+  it('hides the belt of an empty machine gun', () => { const d = new Duo('bura', 'tulki'); expect(d.h.vm.empty).toBe(false); d.s.items[0]!.mag = 1; d.tick(B.FIRE); expect(d.h.vm.empty).toBe(true); d.wait(weapon('bura').time.reloadEmpty + 1); expect(d.h.vm.empty).toBe(false); });
+  it('survives a wild sequence of commands', () => { const d = new Duo('qasqyr', 'tulki', 'qanjar'), r = new Rng(3); let keys = 0; for (let i = 0; i < 64 * 60; i++) { if (r.chance(0.1)) keys = r.pick([0, B.FIRE, B.ALT, B.RELOAD, B.INSPECT, B.FIRE | B.RELOAD]); d.tick(keys, r.chance(0.01) ? r.int(1, 3) : null); const g = d.h.vm.gun; if (![g.x, g.y, g.z, g.qw].every(Number.isFinite)) throw new Error(`broken at ${i}`); } d.wait(6); expect(d.resting).toBe(true); expect(d.h.vm.id).toBe(d.s.items[d.s.active]!.w.id); });
+});
