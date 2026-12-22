@@ -30,9 +30,9 @@ export class Practice implements Session {
   /** The reserve never runs out. */ infinite = true;
   private rng: Rng; private hurtAt = -99; private cmd: Command = { buttons: 0, pressed: 0, yaw: 0, pitch: 0, select: null };
 
-  constructor(map: MapData, loadout: readonly string[], seed = 1) {
-    this.map = map; this.rng = new Rng(seed); this.arena = new Arena(map); this.world = this.arena.world; this.arena.onGlass = (pane, p, dir) => this.emit({ type: 'glass', pane, p, dir });
-    this.dummies = (SPOTS[map.meta.id] ?? []).map((s, i) => newDummy(i + 1, s)); this.arms = newArms(loadout.map(weapon)); this.player = newMoveState(); this.spawn();
+  constructor(place: MapData | Arena, loadout: readonly string[], seed = 1) {
+    this.arena = place instanceof Arena ? place : new Arena(place); this.map = this.arena.map; this.rng = new Rng(seed); this.world = this.arena.world; this.arena.onGlass = (pane, p, dir) => this.emit({ type: 'glass', pane, p, dir });
+    this.dummies = (SPOTS[this.map.meta.id] ?? []).map((s, i) => newDummy(i + 1, s)); this.arms = newArms(loadout.map(weapon)); this.player = newMoveState(); this.spawn();
   }
 
   private spawn(): void { const all = this.map.spawns.filter((s) => s.team === TEAM.ATT), s = all[this.rng.int(0, all.length - 1)] ?? this.map.spawns[0]!; this.player = newMoveState(v3(s.pos.x, s.pos.y, s.pos.z + 0.05)); this.spawnYaw = s.yaw; this.hp = 100; this.dead = 0; this.emit({ type: 'spawn' }); }

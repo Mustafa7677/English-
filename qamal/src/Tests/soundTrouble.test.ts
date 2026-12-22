@@ -9,7 +9,7 @@ const device = (refuse: string): void => {
   vi.stubGlobal('AudioContext', class { constructor() { return new Proxy({}, { get: (_, k) => (k === 'currentTime' ? 0 : k === 'state' ? 'running' : k === 'sampleRate' ? 48000 : k === 'resume' || k === 'close' || k === 'suspend' ? async () => {} : k === 'listener' || k === 'destination' ? part('') : () => part(refuse)) }); } });
   vi.stubGlobal('AudioBuffer', class { duration = 1; copyToChannel(): void {} }); vi.stubGlobal('PannerNode', class { constructor() { return part(''); } });
 };
-const session = (): Sound => { const game = new Practice(loadMap('sarai'), ['qasqyr', 'tulki', 'qanjar'], 1); return new Sound(game, { x: 0, y: 0, z: 60, yaw: 0, pitch: 0, roll: 0, fov: 74, viewFov: 54 }, false); };
+const session = (): Sound => { const game = new Practice(loadMap('sarai'), ['qasqyr', 'tulki', 'qanjar'], 1); return new Sound({ game }, { x: 0, y: 0, z: 60, yaw: 0, pitch: 0, roll: 0, fov: 74, viewFov: 54 }, false); };
 
 describe('a device that cannot play', () => {
   afterEach(() => { vi.unstubAllGlobals(); });

@@ -30,10 +30,13 @@ export class DummyView {
     this.still.matrixAutoUpdate = false; g.scene.add(this.still);
   }
   private keep(x: THREE.BufferGeometry): THREE.BufferGeometry { this.geo.push(x); return x; }
+  /** They stand in the town only while somebody practises. */
+  show(yes: boolean): void { this.still.visible = yes; for (const i of this.items) i.body.visible = i.base.visible = yes; }
   /** After every tick. */
   tick(): void { for (const i of this.items) { i.a.copy(i.b); i.b.copy(i.d.xf); } }
   /** `alpha` is the place of the picture between the last two ticks. */
   update(cam: { x: number; y: number; z: number }, alpha = 1): void {
+    if (!this.still.visible) return;
     for (const { d, body, base, mat, a, b } of this.items) {
       BODY.lerp(a, b, alpha); setXf(body, BODY); const far = Math.hypot(BODY.x - cam.x, BODY.y - cam.y), yaw = d.spot.to ? (Math.atan2(d.spot.to[1] - d.spot.y, d.spot.to[0] - d.spot.x) * 180) / Math.PI : d.yaw; setXf(base, FOOT.pos(BODY.x, BODY.y, BODY.z).rot(axisAngle(0, 0, 1, yaw))); body.userData.cast = base.userData.cast = far < SHADOW_AT;
       const c = BODY.point(0, 0, 44, MID); this.g.lightObject(mat, c[0]!, c[1]!, c[2]! + 4);
@@ -43,6 +46,8 @@ export class DummyView {
   hole(id: number, p: V3, dir: V3, radius: number): void {
     const i = this.items.find((x) => x.d.id === id); if (!i) return; const u = i.mat.uniforms, k = i.next; i.next = (k + 1) % HOLES; INV.invert(i.d.xf); const a = INV.point(p.x, p.y, p.z), d = INV.dir(dir.x, dir.y, dir.z); (u.uHole!.value as THREE.Vector4[])[k]!.set(a[0]!, a[1]!, a[2]!, radius); (u.uHoleD!.value as THREE.Vector4[])[k]!.set(d[0]!, d[1]!, d[2]!, 0);
   }
+  /** All of them whole. */
+  clear(): void { for (const i of this.items) this.mend(i.d.id); }
   /** Fresh sacks for the next round. */
   mend(id: number): void { const i = this.items.find((x) => x.d.id === id); if (i) { i.next = 0; for (const h of i.mat.uniforms.uHole!.value as THREE.Vector4[]) h.w = 0; } }
   dispose(): void { for (const i of this.items) { this.g.dynamic.remove(i.body, i.base); i.mat.dispose(); } this.g.scene.remove(this.still); for (const x of this.geo) x.dispose(); }

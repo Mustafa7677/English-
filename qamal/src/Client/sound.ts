@@ -1,16 +1,17 @@
 /** Lets the session be heard. Silent until the first click, as browsers demand. */
 import { STARTERS } from '../Audio/bank.ts';
-import { caseCue, cuesOf, handCue, roomAt, type Cue } from '../Audio/cues.ts';
+import { caseCue, cuesOf, handCue, handCueAt, roomAt, type Cue } from '../Audio/cues.ts';
 import { Mixer, Shelf, type Levels, type Loop } from '../Audio/mixer.ts';
 import type { AmbienceKind } from '../Audio/synth.ts';
 import type { CaseKind } from '../Effects/cases.ts';
-import type { GameEvent, Practice } from '../Game/practice.ts';
+import type { GameEvent, Session, Stage } from '../Game/session.ts';
 import { forwardVec, type V3 } from '../Physics/vec.ts';
 import type { CameraState } from '../Rendering/renderer.ts';
 
 export class Sound {
-  mixer: Mixer | null = null; readonly shelf = new Shelf(); private game: Practice; private cam: CameraState; private hrtf: boolean; private volume: Levels = { master: 0.8, effects: 1, ambience: 0.7 }; private loops: { l: Loop; p: V3 }[] = []; private wind: Loop | null = null; private since = 1; private turn = 0; private mute = false;
-  constructor(game: Practice, cam: CameraState, hrtf: boolean) { this.game = game; this.cam = cam; this.hrtf = hrtf; this.shelf.prepare(STARTERS(game.arms.items.map((i) => i.w.id))); }
+  mixer: Mixer | null = null; readonly shelf = new Shelf(); private stage: Stage; private cam: CameraState; private hrtf: boolean; private volume: Levels = { master: 0.8, effects: 1, ambience: 0.7 }; private loops: { l: Loop; p: V3 }[] = []; private wind: Loop | null = null; private since = 1; private turn = 0; private mute = false;
+  constructor(stage: Stage, cam: CameraState, hrtf: boolean) { this.stage = stage; this.cam = cam; this.hrtf = hrtf; this.shelf.prepare(STARTERS(stage.game.arms.items.map((i) => i.w.id))); }
+  private get game(): Session { return this.stage.game; }
   /** Call from a click or key press. */
   start(): void {
     if (this.mute || typeof AudioContext === 'undefined') return; if (this.mixer) { void this.mixer.ctx.resume().catch(() => {}); return; } this.safe(() => this.open());
@@ -28,6 +29,8 @@ export class Sound {
   on(e: GameEvent): void { if (this.mixer) for (const c of cuesOf(e, this.cam)) this.play(c); }
   private play(c: Cue): void { const m = this.mixer; if (m) this.safe(() => m.play(c, c.at ? !this.game.world.visible(this.cam, { x: c.at.x + (this.cam.x - c.at.x) * 0.02, y: c.at.y + (this.cam.y - c.at.y) * 0.02, z: c.at.z + 1 + (this.cam.z - c.at.z) * 0.02 }) : false)); }
   hands(name: string): void { if (name !== 'case') this.play(handCue(name)); }
+  /** The hands of somebody else at work. */
+  handsAt(name: string, p: V3): void { const c = name === 'case' ? null : handCueAt(name, p, this.cam); if (c) this.play(c); }
   readonly case = (k: CaseKind, p: V3, speed: number, surface: number): void => this.play(caseCue(k, p, speed, surface));
   signal(key: 'press' | 'hover'): void { this.play({ key, gain: key === 'press' ? 0.4 : 0.2, signal: true }); }
   /** A weapon that is new in the hands. */

@@ -13,7 +13,7 @@ const ICON = {
 
 export class TouchPad {
   readonly root = el('div', 'pad'); private c: Controls;
-  constructor(c: Controls, deeds: { pause(): void; rack(): void }) {
+  constructor(c: Controls, deeds: { pause(): void; rack(): void; /** The score is touched: shows the table as long as the finger stays. */ table(on: boolean): void }) {
     this.c = c; const walk = el('div', 'zone walk'), look = el('div', 'zone look'), knob = el('i'), stick = el('div', 'stick', knob); let from = { x: 0, y: 0 }; const rest = (): void => { stick.classList.remove('on'); stick.style.left = 'calc(21vmin + var(--edge-l))'; stick.style.top = 'calc(100% - 23vmin - var(--edge-b))'; knob.style.transform = ''; };
     this.finger(walk, (e) => { from = { x: e.clientX, y: e.clientY }; stick.style.left = `${from.x}px`; stick.style.top = `${from.y}px`; knob.style.transform = ''; stick.classList.add('on'); }, (e) => { const r = Math.min(innerWidth, innerHeight) * 0.13, x = (e.clientX - from.x) / r, y = (e.clientY - from.y) / r, l = Math.max(1, Math.hypot(x, y)); knob.style.transform = `translate(${(x / l) * r}px, ${(y / l) * r}px)`; c.stick(x / l, -y / l); }, () => { rest(); c.stick(0, 0); });
     this.turning(look); this.root.append(walk, look, stick);
@@ -22,6 +22,7 @@ export class TouchPad {
     hold(put('fire', 'keyFire', '10vmin', '22vmin'), B.FIRE, true); hold(put('jump', 'keyJump', '34vmin', '12vmin'), B.JUMP); hold(put('aim', 'keyAim', '34vmin', '36vmin'), B.ALT, true); hold(put('reload', 'keyReload', '50vmin', '12vmin'), B.RELOAD);
     const duck = put('duck', 'keyDuck', '50vmin', '28vmin'); let low = false; duck.addEventListener('pointerdown', () => { low = !low; duck.classList.toggle('on', low); c.hold(B.DUCK, low); }); put('swap', 'keyWeapon', '66vmin', '12vmin').addEventListener('pointerdown', () => c.wheel(1));
     put('pause', 'keyPause', '3vmin').addEventListener('click', () => deeds.pause()); put('rack', 'rack', '19vmin').addEventListener('click', () => deeds.rack());
+    const table = button('b-table', () => {}); table.setAttribute('aria-label', say('keyTable')); table.addEventListener('pointerdown', () => deeds.table(true)); for (const t of ['pointerup', 'pointercancel'] as const) table.addEventListener(t, () => deeds.table(false)); this.root.append(table);
     this.reset = () => { low = false; duck.classList.remove('on'); rest(); this.root.querySelectorAll('.on').forEach((b) => b.classList.remove('on')); };
     this.reset();
   }

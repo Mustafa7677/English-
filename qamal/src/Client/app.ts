@@ -2,6 +2,7 @@
 import { BrowserInput } from '../Input/browser.ts';
 import { Controls } from '../Input/controls.ts';
 import { GameRenderer, QUALITY, type QualityName } from '../Rendering/renderer.ts';
+import { Match, type Mode } from '../Game/match.ts';
 import { SPOTS } from '../Game/spots.ts';
 import { calm, el } from '../UI/dom.ts';
 import { Hud } from '../UI/hud.ts';
@@ -20,21 +21,23 @@ const MAP = 'sarai';
 const DENSITY: Record<QualityName, number> = { low: 1, medium: 1.25, high: 1.5, ultra: 2 };
 /** Where the first screen looks from: up silk street to the gate of the bazaar, which stands right of the wall with the words. */
 const VIEW = { x: -350, y: -1560, z: 84, yaw: 108, pitch: -4, fov: 50 };
-type Mode = 'laying' | 'menu' | 'play' | 'pause' | 'trouble';
+type State = 'laying' | 'menu' | 'play' | 'pause' | 'trouble';
+/** Falls that win a round. */
+const GOAL: Record<Mode, number> = { free: 20, teams: 40, together: 40 };
 interface KeyboardLock { lock?(keys?: string[]): Promise<void>; unlock?(): void }
 
 /** Name of the graphics card as far as the browser gives it away; null when it cannot draw in three dimensions. */
 function graphics(): string | null { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return null; const e = gl.getExtension('WEBGL_debug_renderer_info'), name = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension('WEBGL_lose_context')?.loseContext(); return name; }
 
 export class App {
-  client: Client | null = null; mode: Mode = 'laying'; private turn = 0; readonly settings: Settings; readonly controls = new Controls(); readonly input: BrowserInput; readonly menu: Menu; readonly wall = new WallView(); hud: Hud | null = null; private memory = new Memory(() => localStorage); private pad: TouchPad | null = null; private stage = el('div', 'stage'); private view = el('canvas'); private pace = new Pace(); private quality: QualityName = 'medium'; private last = 0; private t = 0; private still = true; private touch = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0; private wish: QualityName | null; private card = ''; /** Frames in a row that failed. */ private falls = 0; /** The graphics card gave up once, so a quality that the game picks itself stays low. */ private weak = false;
+  client: Client | null = null; mode: State = 'laying'; private turn = 0; readonly settings: Settings; readonly controls = new Controls(); readonly input: BrowserInput; readonly menu: Menu; readonly wall = new WallView(); hud: Hud | null = null; private memory = new Memory(() => localStorage); private pad: TouchPad | null = null; private stage = el('div', 'stage'); private view = el('canvas'); private pace = new Pace(); private quality: QualityName = 'medium'; private last = 0; private t = 0; private still = true; private touch = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0; private wish: QualityName | null; private card = ''; /** Frames in a row that failed. */ private falls = 0; /** The graphics card gave up once, so a quality that the game picks itself stays low. */ private weak = false;
 
   constructor(root: HTMLElement, wish: QualityName | null) {
     this.settings = this.memory.load(); this.wish = wish; this.view.id = 'view'; this.stage.append(this.view); const s = this.settings;
     const deeds = {
-      play: () => void this.play(), again: () => { this.client?.game.restart(); void this.play(); }, take: (id: string) => this.take(id), change: (c: Partial<Settings>) => this.change(c), apply: () => void this.load(), reload: () => location.reload(), full: () => void this.full(), isFull: () => !!document.fullscreenElement, canFull: !!document.fullscreenEnabled && !this.touch, signal: (k: 'press' | 'hover') => this.client?.sound.signal(k), cover: (y: boolean) => void this.wall.uncover(!y),
+      play: () => void this.play(), practise: () => this.practise(), fight: () => this.fight(), leave: () => this.home(), goal: (m: Mode) => GOAL[m], now: () => (this.client?.match ? 'match' as const : 'practice' as const), again: () => { this.client?.game.restart(); void this.play(); }, take: (id: string) => this.take(id), change: (c: Partial<Settings>) => this.change(c), apply: () => void this.load(), reload: () => location.reload(), full: () => void this.full(), isFull: () => !!document.fullscreenElement, canFull: !!document.fullscreenEnabled && !this.touch, signal: (k: 'press' | 'hover') => this.client?.sound.signal(k), cover: (y: boolean, two: boolean) => { this.wall.sheets(two); void this.wall.uncover(!y); },
     };
-    this.menu = new Menu(s, deeds, this.touch, SPOTS[MAP]?.length ?? 0); this.input = new BrowserInput(window, document, this.stage, this.controls); this.input.onStop = () => this.pause(); this.input.onKey = (k) => { if (k !== 'KeyB') return false; this.rack(); return true; }; root.append(this.stage, this.wall.canvas, this.menu.root, this.menu.rack); this.change({});
+    this.menu = new Menu(s, deeds, this.touch, SPOTS[MAP]?.length ?? 0); this.input = new BrowserInput(window, document, this.stage, this.controls); this.input.onStop = () => this.pause(); this.input.onKey = (k) => { if (k !== 'KeyB') return false; this.rack(); return true; }; this.input.onTable = (on) => { if (this.hud) this.hud.match.table = on; }; root.append(this.stage, this.wall.canvas, this.menu.root, this.menu.rack); this.change({});
     this.wall.onResize = () => this.fit(); addEventListener('pointerdown', () => this.client?.sound.start(), true); addEventListener('keydown', () => this.client?.sound.start(), true); document.addEventListener('visibilitychange', () => this.client?.sound.sleep(document.hidden)); addEventListener('beforeunload', (e) => { if (this.mode === 'play' && !this.touch) e.preventDefault(); });
     document.addEventListener('fullscreenchange', () => { const k = (navigator as { keyboard?: KeyboardLock }).keyboard, on = !!document.fullscreenElement; this.input.keysLocked = false; if (on) k?.lock?.(['ControlLeft', 'KeyW', 'KeyS', 'KeyD', 'KeyR', 'KeyC', 'KeyF', 'KeyE', 'KeyA', 'KeyQ']).then(() => { this.input.keysLocked = true; }, () => {}); else k?.unlock?.(); if (this.menu.page === 'main' || this.menu.page === 'pause') this.menu.show(this.menu.page); });
   }
@@ -47,7 +50,7 @@ export class App {
     try {
       const g = new GameRenderer(this.view, { ...QUALITY[this.quality] }); const view = this.view; view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); gone = true; if (this.view === view && this.client && this.mode !== 'laying') this.lost(); }); this.pace.reset();
       const assets = await loadAssets(g, MAP, import.meta.env.BASE_URL, (k, n) => tell(k === 'ready' ? 'warm' : k, n)).catch((e: unknown) => { throw e instanceof TypeError || /\d{3}$/.test((e as Error).message) ? new Offline((e as Error).message) : e; });
-      tell('level', 0.88); await breathe(); const s = this.settings, c = (this.client = new Client(g, assets, this.controls, [s.primary, s.sidearm, 'qanjar'])); this.hud = new Hud(c, assets.baked.radar, this.touch); this.hud.root.hidden = true; this.stage.append(this.hud.root); if (this.touch) { this.pad = new TouchPad(this.controls, { pause: () => { this.input.stop(); this.pause(); }, rack: () => this.rack() }); this.pad.root.hidden = true; this.stage.append(this.pad.root); }
+      tell('level', 0.88); await breathe(); const s = this.settings, c = (this.client = new Client(g, assets, this.controls, [s.primary, s.sidearm, 'qanjar'])); this.hud = new Hud(c, assets.baked.radar, this.touch); this.hud.root.hidden = true; this.stage.append(this.hud.root); if (this.touch) { this.pad = new TouchPad(this.controls, { pause: () => { this.input.stop(); this.pause(); }, rack: () => this.rack(), table: (on) => { this.hud!.match.table = on; } }); this.pad.root.hidden = true; this.stage.append(this.pad.root); }
       c.onEvent = (e) => this.hud?.on(e); this.change({}); this.fit(); tell('warm', 0.92); await breathe(); c.scenery(VIEW, 0); await breathe(); c.warm(); tell('warm', 1); await breathe(); c.scenery(VIEW, 0);
     } catch (e) { console.error(e); if (gone) this.lost(); else this.trouble(e instanceof Offline ? 'noFiles' : 'broken', e); return; }
     if (gone) { this.lost(); return; } if (on()) { this.mode = 'menu'; this.menu.show('main'); }
@@ -68,6 +71,13 @@ export class App {
     document.documentElement.classList.add('playing'); (document.activeElement as HTMLElement | null)?.blur(); this.menu.hide(); this.wall.canvas.hidden = true; void this.wall.uncover(true, true); this.hud!.root.hidden = false; this.hud!.relabel(); if (this.pad) { this.pad.reset(); this.pad.root.hidden = false; }
     c.g.post.cut(); if (this.touch) { this.input.playing = true; if (!document.fullscreenElement) await this.full().catch(() => {}); } else await this.input.start();
   }
+  /** Targets, nobody else. */
+  private practise(): void { const c = this.client; if (!c) return; if (c.game !== c.practice) this.back(c); void this.play(); }
+  private back(c: Client): void { const s = this.settings; for (const id of [s.sidearm, s.primary]) c.practice.give(id); c.begin(c.practice); this.still = true; }
+  /** A match with bots, as it was chosen. */
+  private fight(): void { const c = this.client, s = this.settings; if (!c) return; c.begin(new Match(c.arena, [s.primary, s.sidearm, 'qanjar'], { mode: s.mode, bots: s.bots, level: s.level, goal: GOAL[s.mode] }, (Date.now() & 0xffffff) + 1, c.nav, s.name)); this.still = true; void this.play(); }
+  /** Back to the first page. */
+  private home(): void { const c = this.client; if (!c || this.mode !== 'pause') return; if (c.match) this.back(c); this.still = true; this.mode = 'menu'; this.menu.show('main'); }
   private leavePlay(): void { this.mode = 'pause'; this.client!.paused = true; this.controls.clear(); document.documentElement.classList.remove('playing'); this.wall.canvas.hidden = false; this.hud!.root.hidden = true; if (this.pad) this.pad.root.hidden = true; }
   private pause(): void { if (this.mode !== 'play') return; this.leavePlay(); this.menu.show('pause'); }
   private rack(): void { if (this.mode !== 'play') return; this.input.stop(); this.leavePlay(); this.menu.show('pause'); this.menu.show('rack'); }

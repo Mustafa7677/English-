@@ -5,7 +5,7 @@
 import { CAM, DT } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import { TEAM, type MapData } from '../Maps/types.ts';
-import { ma, v3, type V3 } from '../Physics/vec.ts';
+import { v3, type V3 } from '../Physics/vec.ts';
 import type { CollisionWorld } from '../Physics/world.ts';
 import { Brain, LEVELS } from '../Bots/brain.ts';
 import type { NavMesh } from '../Bots/navmesh.ts';
@@ -16,6 +16,7 @@ import type { Flight, HitGroup } from '../Weapons/ballistics.ts';
 import type { WeaponDef } from '../Weapons/defs.ts';
 import { Arena, equip } from './arena.ts';
 import { foes, newFighter, roomOf, stanceOf, stepFighter, type Fighter } from './fighter.ts';
+import { BOT_NAMES } from './names.ts';
 import type { Command, GameEvent, Session } from './session.ts';
 
 /** Everybody for themselves, two sides, or all people together against the bots. */
@@ -27,7 +28,6 @@ export interface Rules { mode: Mode; bots: number; /** Strength of the bots, 0..
 export const AGAIN = 3, SAFE = 1.6, RESULT = 9;
 /** Seconds until healing begins, health per second. */
 const HEAL_AFTER = 5, HEAL = 14;
-const NAMES = ['Алтай', 'Барыс', 'Ертіс', 'Жорға', 'Көкбөрі', 'Қыран', 'Мерген', 'Найзағай', 'Отырар', 'Сайгүлік', 'Сарыарқа', 'Тұлпар', 'Ұлытау', 'Шапқын', 'Шоқан', 'Тайбурыл'];
 /** What bots like to carry; the more often a name stands here, the more often it is seen. */
 const TASTE = ['qasqyr', 'qasqyr', 'qasqyr', 'sunqar', 'sunqar', 'sunqar', 'tarlan', 'tarpan', 'tarpan', 'saryshaian', 'saryshaian', 'ara', 'ayu', 'jebe'];
 const REST: Command = { buttons: 0, pressed: 0, yaw: 0, pitch: 0, select: null };
@@ -55,7 +55,7 @@ export class Match implements Session {
   fill(): void {
     const mine = this.people.filter((f) => f.kind === 'bot'); for (const f of mine.splice(this.rules.bots)) this.drop(f);
     for (let n = mine.length; n < this.rules.bots; n++) {
-      const used = new Set(this.all.map((f) => f.name)), name = this.rng.pick(NAMES.filter((x) => !used.has(x))) ?? `Бот ${n + 1}`, team = this.rules.mode === 'free' ? 0 : this.rules.mode === 'together' ? 2 : this.smaller(), look = team ? (team === 1 ? 'att' : 'def') : n % 3 === 1 ? 'att' : 'def';
+      const used = new Set(this.all.map((f) => f.name)), name = this.rng.pick(BOT_NAMES.filter((x) => !used.has(x))) ?? `Бот ${n + 1}`, team = this.rules.mode === 'free' ? 0 : this.rules.mode === 'together' ? 2 : this.smaller(), look = team ? (team === 1 ? 'att' : 'def') : n % 3 === 1 ? 'att' : 'def';
       const f = newFighter({ id: this.newId(), name, team, look, kind: 'bot' }, [this.rng.pick(TASTE), this.rng.pick(['tulki', 'torgai', 'susar', 'aibalta']), 'qanjar']); this.people.push(f); if (this.nav) this.brains.set(f, new Brain(f, this, this.rng.int(1, 1e9)));
     }
   }
@@ -82,7 +82,7 @@ export class Match implements Session {
   private step(f: Fighter, c: Command): void {
     if (f.dead > 0) { f.dead -= DT; if (f.dead <= 0) { f.dead = 0; this.place(f); } return; }
     const p = f.player.pos, out = this.voice(f), bodies = []; for (const o of this.all) if (o.dead <= 0 && foes(f, o) && Math.abs(o.player.pos.x - p.x) < 120 && Math.abs(o.player.pos.y - p.y) < 120) bodies.push(roomOf(o));
-    f.safe = Math.max(0, f.safe - DT); stepFighter(f, c, { world: this.world, bodies, rng: this.rng, frozen: this.phase === 'end', emit: (e) => { out(e); if (e.type === 'falldamage') this.hurt(f, e.amount, null, 'leg', null, v3(0, 0, -1)); else if (e.type === 'fire' || e.type === 'strike') this.arms_(f, e); else if (e.type === 'footstep' && e.loud) this.noise(f, 650); } });
+    f.safe = Math.max(0, f.safe - DT); stepFighter(f, c, { world: this.world, bodies, rng: this.rng, frozen: this.phase === 'end', emit: (e) => { out(e); if (e.type === 'falldamage') this.hurt(f, e.amount, null, 'leg', null, v3(0, 0, -1)); else if (e.type === 'fire' || e.type === 'strike') this.use(f, e); else if (e.type === 'footstep' && e.loud) this.noise(f, 650); } });
     if (f.player.pos.z < this.map.bounds.z0) this.hurt(f, 1000, null, 'leg', null, v3(0, 0, -1)); if (f.dead <= 0 && f.hp < 100 && this.time - f.hurtAt > HEAL_AFTER) f.hp = Math.min(100, f.hp + HEAL * DT);
   }
   /** Where the events of somebody go. */
@@ -90,7 +90,8 @@ export class Match implements Session {
   /** Bots prick up their ears. */
   noise(f: Fighter, reach: number): void { for (const [o, b] of this.brains) if (foes(f, o)) b.hear(f, reach); }
 
-  private arms_(f: Fighter, e: Extract<ArmsEvent, { type: 'fire' | 'strike' }>): void {
+  /** A weapon goes off or a blade reaches out. */
+  private use(f: Fighter, e: Extract<ArmsEvent, { type: 'fire' | 'strike' }>): void {
     f.safe = 0; const others = this.all.filter((o) => o !== f && o.dead <= 0); this.noise(f, e.type === 'fire' ? 2600 : 200);
     if (e.type === 'fire') { const flights = this.arena.volley(eyePos(f.player), e.dirs, e.w, others); this.voice(f)({ type: 'shot', w: e.w, flights, tracer: e.tracer || (f !== this.me && f.arms.shots % 2 === 0) }); this.land(f, flights, e.w); return; }
     const b = this.arena.slash(eyePos(f.player), f.yaw, f.pitch, e.w, e.stab, others, this.voice(f)); if (b && foes(f, b.body)) this.strike(f, b.body, b.damage, 'chest', e.w, b.dir, b.p);
@@ -112,6 +113,4 @@ export class Match implements Session {
   private fell(o: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean, dir: V3): void { o.dead = AGAIN; o.deaths++; if (by && by !== o) by.kills++; this.emit({ type: 'kill', who: o, by, w, head, dir }); if (o === this.me) this.emit({ type: 'died' }); if (by) this.judge(by); }
   /** Has somebody reached the goal? */
   private judge(by: Fighter): void { const n = by.team ? this.sides[by.team - 1]! : by.kills; if (n < this.rules.goal || this.phase === 'end') return; this.phase = 'end'; this.left = RESULT; this.winner = by.team || by; this.emit({ type: 'round', phase: 'end' }); }
-  /** A point in front of somebody's eyes. */
-  ahead(f: Fighter, dir: V3, d: number): V3 { return ma(eyePos(f.player), dir, d); }
 }

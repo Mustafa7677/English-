@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compose, STARTERS, variants } from '../Audio/bank.ts';
-import { caseCue, cuesOf, handCue, roomAt, type Cue } from '../Audio/cues.ts';
+import { caseCue, cuesOf, handCue, handCueAt, roomAt, type Cue } from '../Audio/cues.ts';
+import { newFighter, type Fighter } from '../Game/fighter.ts';
 import type { GameEvent } from '../Game/practice.ts';
 import { loadMap } from '../Maps/registry.ts';
 import { surfaceId } from '../Physics/surfaces.ts';
@@ -36,3 +37,14 @@ describe('the bank', () => {
 });
 
 describe('the room around the listener', () => { it('is found on the map', () => { const m = loadMap('sarai'); expect(roomAt(m, v3(-240, -200, 96))).toBe('hall'); expect(roomAt(m, v3(-1500, 0, 100))).toBe('tunnel'); expect(roomAt(m, v3(-60, -1575, 64))).toBe('court'); }); });
+
+describe('other people', () => {
+  const who = (x: number): Fighter => { const f = newFighter({ id: 5, name: 'A', team: 0, look: 'def', kind: 'bot' }, ['qasqyr', 'tulki', 'qanjar']); f.player.pos = v3(x, 0, 0); return f; }, does = (x: number, e: GameEvent): Cue[] => cuesOf({ type: 'person', who: who(x), e }, EAR), step = (loud: boolean): GameEvent => ({ type: 'footstep', left: true, loud, surface: surfaceId('stone') });
+  it('are heard from where they stand, and later the farther they are', () => {
+    const shot = (x: number): Cue => does(x, { type: 'shot', w: weapon('qasqyr'), flights: [], tracer: false })[0]!; expect(shot(900).key).toBe('shot:qasqyr'); expect(shot(900).at!.x).toBe(900); expect(shot(900).at!.z).toBeGreaterThan(30); expect(shot(1800).delay!).toBeGreaterThan(shot(900).delay! + 0.05); expect(shot(900).near!).toBeGreaterThan(200);
+  });
+  it('walk loudly near by and are not heard far away or on tiptoe', () => { expect(does(200, step(true))[0]!.at!.x).toBe(200); expect(does(3000, step(true))).toEqual([]); expect(does(500, step(false))).toEqual([]); });
+  it('keep to themselves what only they should hear', () => { for (const e of [{ type: 'hurt', amount: 20 }, { type: 'died' }, { type: 'spawn' }, { type: 'hit', id: 1, group: 'head', damage: 9, killed: false, p: v3() }] as GameEvent[]) expect(does(100, e)).toEqual([]); });
+  it('fall with a thud', () => { const f = who(300), c = cuesOf({ type: 'kill', who: f, by: null, w: null, head: false, dir: v3(1, 0, 0) }, EAR); expect(c.length).toBeGreaterThan(0); for (const x of c) expect(x.at!.x).toBe(300); f.kind = 'me'; expect(cuesOf({ type: 'kill', who: f, by: null, w: null, head: false, dir: v3(1, 0, 0) }, EAR)).toEqual([]); });
+  it('work their weapons audibly from near', () => { expect(handCueAt('magOut', v3(120, 0, 50), EAR)!.at!.x).toBe(120); expect(handCueAt('magOut', v3(1500, 0, 50), EAR)).toBeNull(); });
+});

@@ -98,6 +98,8 @@ export class GameRenderer {
     return t;
   }
 
+  /** Width of the picture over its height. */
+  get aspect(): number { return this.width / this.height; }
   setSize(w: number, h: number): void {
     this.width = Math.max(1, Math.round(w)); this.height = Math.max(1, Math.round(h));
     this.r.setSize(this.width, this.height, false);

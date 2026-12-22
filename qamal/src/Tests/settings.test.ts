@@ -10,6 +10,9 @@ describe('settings', () => {
     expect(repair(null)).toEqual(DEFAULTS); expect(repair('hello')).toEqual(DEFAULTS); expect(repair([])).toEqual(DEFAULTS);
     expect(repair({ sensitivity: 'fast', master: NaN, effects: 7, brightness: -3, language: 'de', quality: 'best', primary: 'tulki', sidearm: 'laser', invertY: 1 })).toEqual({ ...DEFAULTS, effects: 1, brightness: 0.6 });
   });
+  it('remember the match that was chosen last, within its limits', () => {
+    expect(repair({ mode: 'teams', bots: 5, level: 3, name: '  Мадина\n ' })).toEqual({ ...DEFAULTS, mode: 'teams', bots: 5, level: 3, name: 'Мадина' }); expect(repair({ mode: 'war', bots: 99, level: -4, name: 7 })).toEqual({ ...DEFAULTS, bots: 9, level: 0 }); expect(repair({ bots: 2.6, level: 1.2 })).toEqual({ ...DEFAULTS, bots: 3, level: 1 }); expect([...repair({ name: 'ғ'.repeat(90) }).name].length).toBe(16);
+  });
   it('are kept in the browser, and live without it where storing is forbidden', () => {
     const box = new Map<string, string>(), m = new Memory(() => ({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => { box.set(k, v); } })); m.save({ ...DEFAULTS, master: 0.25 }); expect(m.load().master).toBe(0.25); box.forEach((_, k) => box.set(k, '{broken')); expect(m.load()).toEqual(DEFAULTS);
     const no = new Memory(() => { throw new Error('SecurityError'); }); expect(no.load()).toEqual(DEFAULTS); expect(() => no.save(DEFAULTS)).not.toThrow();
@@ -34,6 +37,6 @@ describe('pace', () => {
 describe('texts', () => {
   it('exist in all three languages', () => { for (const [k, t] of Object.entries(TEXT)) for (const l of ['kk', 'ru', 'en'] as const) expect(t[l]?.trim().length, `${k}.${l}`).toBeGreaterThan(0); });
   it('are written in the letters of their language', () => { for (const [k, t] of Object.entries(TEXT)) { expect(t.en, k).not.toMatch(/[Ѐ-ӿ]/); expect(t.ru, k).not.toMatch(/[әғқңөұүһі]/i); expect(t.kk, `${k} has the Latin "i" or another letter that only looks right`).not.toMatch(/[Ѐ-ӿ][a-z]|[a-z][Ѐ-ӿ]/i); } });
-  it('speak the chosen language', () => { setLanguage('kk'); expect(say('play')).toBe('Ойнау'); setLanguage('en'); expect(say('play')).toBe('Play'); expect(say({ kk: 'а', ru: 'б', en: 'c' })).toBe('c'); setLanguage('kk'); });
-  it('fill in numbers', () => { setLanguage('en'); expect(say('mission', 24)).toContain('24'); expect(say('mission', 24)).not.toContain('{'); setLanguage('kk'); });
+  it('speak the chosen language', () => { setLanguage('kk'); expect(say('begin')).toBe('Бастау'); setLanguage('en'); expect(say('begin')).toBe('Start'); expect(say({ kk: 'а', ru: 'б', en: 'c' })).toBe('c'); setLanguage('kk'); });
+  it('fill in numbers', () => { setLanguage('en'); expect(say('freeRule', 24)).toContain('24'); expect(say('freeRule', 24)).not.toContain('{'); setLanguage('kk'); });
 });
