@@ -211,6 +211,21 @@ export class CollisionWorld {
     return c;
   }
 
+  /** Does the whole straight way from a to b lead through solid? Brushes that touch count as one. */
+  covered(a: V3, b: V3, mask: number): boolean {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, gap = 1e-3 / Math.max(1e-3, Math.hypot(dx, dy, dz)), parts: [number, number][] = [];
+    this.query(v3(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.min(a.z, b.z)), v3(Math.max(a.x, b.x), Math.max(a.y, b.y), Math.max(a.z, b.z)), (q) => {
+      if (!(q.contents & mask)) return; const pl = q.planes; let t0 = 0, t1 = 1;
+      for (let i = 0; i < q.faceCount; i++) {
+        const o = i * 4, d = pl[o]! * a.x + pl[o + 1]! * a.y + pl[o + 2]! * a.z - pl[o + 3]!, e = pl[o]! * dx + pl[o + 1]! * dy + pl[o + 2]! * dz;
+        if (Math.abs(e) < 1e-9) { if (d > 0) return; } else if (e > 0) t1 = Math.min(t1, -d / e); else t0 = Math.max(t0, -d / e);
+        if (t0 > t1) return;
+      }
+      parts.push([t0, t1]);
+    });
+    let at = 0; for (const [t0, t1] of parts.sort((p, q) => p[0] - q[0])) { if (t0 > at + gap) return false; at = Math.max(at, t1); } return parts.length > 0 && at >= 1 - gap;
+  }
+
   query(mins: V3, maxs: V3, cb: (b: Brush) => void): void {
     if (this.nodeCount === 0) return;
     const nb = this.nodeBounds, nm = this.nodeMeta, st: number[] = [0];

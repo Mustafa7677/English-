@@ -1,10 +1,12 @@
 /** Converts modelled meshes and architecture faces into compact GPU buffers. */
 import * as THREE from 'three';
-import type { Face } from '../Maps/types.ts';
+import type { Face, MapData } from '../Maps/types.ts';
 import { rgbe } from '../Maps/lightData.ts';
 import { faceFrame } from '../Maps/lightmap.ts';
 import type { MeshKit } from '../Models/meshKit.ts';
-import { dot } from '../Physics/vec.ts';
+import { C } from '../Physics/surfaces.ts';
+import { cross, dot, norm, sub, v3, type V3 } from '../Physics/vec.ts';
+import { CollisionWorld } from '../Physics/world.ts';
 
 export type LayerOf = (mat: string) => number;
 const u8 = (x: number): number => Math.max(0, Math.min(255, Math.round(x)));
@@ -36,20 +38,39 @@ function fallbackLight(kit: MeshKit): Uint8Array {
   return o;
 }
 
-/** `envOf` gives the reflection capture of a face; lmH = 0 means there is no baked light. */
-export function faceGeometry(faces: Face[], layer: LayerOf, lmW: number, lmH: number, envOf: (f: Face) => number): THREE.BufferGeometry {
+/** Faces reach a hair over their edges, HU: where walls are split differently side by side the rasteriser would leave pin holes. */
+const OVER = 0.02;
+/** An edge that ends within another wall stays this far short of it, HU. Drawn level with that wall's face it would shimmer through. */
+const UNDER = 0.75;
+/** How far the edge from corner `i` moves outwards; `o` points that way. It only draws back where the strip it gives up is out of sight. */
+function reach(f: Face, i: number, o: V3, walls: CollisionWorld): number {
+  const a = f.p[i]!, b = f.p[(i + 1) % f.p.length]!, n = f.n, back = Math.min(UNDER, Math.max(...f.p.map((q) => -dot(sub(q, a), o))) / 4), at = (p: V3, d: number): V3 => v3(p.x - o.x * d + n.x * 0.5, p.y - o.y * d + n.y * 0.5, p.z - o.z * d + n.z * 0.5);
+  return [0.05, back + 0.05].every((d) => walls.covered(at(a, d), at(b, d), C.SOLID)) ? -back : OVER;
+}
+/** The corners of a face as they are drawn: every edge moved within the plane of the face. */
+function drawn(f: Face, walls: CollisionWorld): V3[] {
+  const k = f.p.length, out = f.p.map((a, i) => norm(cross(sub(f.p[(i + 1) % k]!, a), f.n))), by = out.map((o, i) => reach(f, i, o, walls));
+  return f.p.map((p, i) => {
+    const h = (i + k - 1) % k, a = out[h]!, b = out[i]!, x = by[h]!, y = by[i]!, c = dot(a, b), straight = c > 0.98, q = straight ? 1 + c : 1 - c * c, s = straight ? Math.max(x, y) / q : (x - c * y) / q, t = straight ? s : (y - c * x) / q;
+    const d = v3(a.x * s + b.x * t, a.y * s + b.y * t, a.z * s + b.z * t), m = Math.min(1, (4 * Math.max(Math.abs(x), Math.abs(y))) / Math.max(1e-9, Math.hypot(d.x, d.y, d.z))); return v3(p.x + d.x * m, p.y + d.y * m, p.z + d.z * m);
+  });
+}
+/** Only the walls of a map. Props are left out: they are drawn slimmer than the boxes they stop bullets with. */
+export const wallsOf = (map: Pick<MapData, 'brushes' | 'objects'>): CollisionWorld => new CollisionWorld(map.brushes.filter((b) => b.contents & C.SOLID && !map.objects[b.owner]?.kind.startsWith('prop.')));
+/** `envOf` gives the reflection capture of a face, `walls` comes from `wallsOf`; lmH = 0 means there is no baked light. */
+export function faceGeometry(faces: Face[], layer: LayerOf, lmW: number, lmH: number, envOf: (f: Face) => number, walls: CollisionWorld): THREE.BufferGeometry {
   let n = 0, t = 0;
   for (const f of faces) { n += f.p.length; t += f.p.length - 2; }
   const pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), tan = new Int8Array(n * 4), uv = new Float32Array(n * 2), lm = new Float32Array(n * 2), edge = new Float32Array(n * 4), info = new Uint8Array(n * 4), tint = new Uint8Array(n * 4), con = new Float32Array(n), idx = new Uint32Array(t * 3);
   let v = 0, q = 0;
   for (const f of faces) {
     const { t: T, b: B } = faceFrame(f), lA = layer(f.mat), lB = layer(f.mat2), base = v, rot = ((f.uvRot % 360) + 360) % 360;
-    const k = f.p.length, probe = envOf(f);
+    const k = f.p.length, probe = envOf(f), corners = drawn(f, walls);
     f.p.forEach((p, i) => {
-      pos[v * 3] = p.x; pos[v * 3 + 1] = p.y; pos[v * 3 + 2] = p.z;
+      const at = corners[i]!; pos[v * 3] = at.x; pos[v * 3 + 1] = at.y; pos[v * 3 + 2] = at.z;
       nor[v * 4] = i8(f.n.x); nor[v * 4 + 1] = i8(f.n.y); nor[v * 4 + 2] = i8(f.n.z); nor[v * 4 + 3] = probe;
       tan[v * 4] = i8(T.x); tan[v * 4 + 1] = i8(T.y); tan[v * 4 + 2] = i8(T.z); tan[v * 4 + 3] = 127;
-      uv[v * 2] = dot(p, T) * f.uvScale; uv[v * 2 + 1] = dot(p, B) * f.uvScale;
+      uv[v * 2] = dot(at, T) * f.uvScale; uv[v * 2 + 1] = dot(at, B) * f.uvScale;
       if (f.lm && lmH > 0) { lm[v * 2] = (f.lm.x + 0.5 + ((dot(p, f.u) - f.s0) / Math.max(1e-6, f.w)) * (f.lm.w - 1)) / lmW; lm[v * 2 + 1] = (f.lm.y + 0.5 + ((dot(p, f.v) - f.t0) / Math.max(1e-6, f.h)) * (f.lm.h - 1)) / lmH; }
       const e = f.edge.slice(i * 4, i * 4 + 4) as [number, number, number, number];
       edge.set(rot === 90 ? [e[2], e[3], e[1], e[0]] : rot === 180 ? [e[1], e[0], e[3], e[2]] : rot === 270 ? [e[3], e[2], e[0], e[1]] : e, v * 4);

@@ -8,7 +8,7 @@ import { chunkKey, layoutLightmap } from '../Maps/lightmap.ts';
 import { mapHash, type BakedMap } from '../Maps/lightData.ts';
 import type { Face, MapData } from '../Maps/types.ts';
 import { MeshKit } from '../Models/meshKit.ts';
-import { faceGeometry, kitGeometry, type LayerOf } from './meshBuffers.ts';
+import { faceGeometry, kitGeometry, wallsOf, type LayerOf } from './meshBuffers.ts';
 import type { MaterialSet } from './materials.ts';
 
 const TEXELS = 7;
@@ -41,7 +41,7 @@ export class WorldView {
     mats.setLightmap(this.lightmaps[0] ?? null, this.lightmaps[1] ?? null);
 
     // ---- architecture and trim, one pair of meshes per chunk
-    const by = new Map<string, Face[]>(), index = new Map(map.faces.map((f, i) => [f, i])), envOf = (f: Face): number => b?.faceEnv[index.get(f)!] ?? 0;
+    const by = new Map<string, Face[]>(), index = new Map(map.faces.map((f, i) => [f, i])), envOf = (f: Face): number => b?.faceEnv[index.get(f)!] ?? 0, walls = wallsOf(map);
     for (const f of map.faces) {
       let x = 0, y = 0;
       for (const p of f.p) { x += p.x; y += p.y; }
@@ -55,7 +55,7 @@ export class WorldView {
       if (!c) { c = { key: k, column: column(k), meshes: [], sphere: new THREE.Sphere() }; chunks.set(k, c); this.chunks.push(c); }
       return c;
     };
-    for (const [k, faces] of by) this.add(new THREE.Mesh(faceGeometry(faces, layer, layout.w, b ? layout.h : 0, envOf), mats.face), mats.faceDepth, chunk(k));
+    for (const [k, faces] of by) this.add(new THREE.Mesh(faceGeometry(faces, layer, layout.w, b ? layout.h : 0, envOf, walls), mats.face), mats.faceDepth, chunk(k));
     let at = 0;
     for (const d of map.details) {
       const n = d.kit.pos.length / 3;
