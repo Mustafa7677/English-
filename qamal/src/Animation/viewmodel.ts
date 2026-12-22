@@ -1,7 +1,7 @@
 /** Plays first-person clips and adds the living layers: recoil, sway, bob, breathing, jumps and landings. */
 import graspData from '../Config/grasp.json' with { type: 'json' };
 import { blendPose, FIST, newPose, OPEN, PINCH, POINT, RELAX, type HandPose } from '../Models/hand.ts';
-import { HOLDS, type HandAt } from '../Models/weapons/holds.ts';
+import { EXTRA_HOLDS, HOLDS, type HandAt } from '../Models/weapons/holds.ts';
 import { weaponModel } from '../Models/weapons/index.ts';
 import { idleClip, type Clip, type HandKey, type Key } from './clips.ts';
 import { damp, euler, smooth01, Xf } from './xf.ts';
@@ -9,10 +9,8 @@ import { damp, euler, smooth01, Xf } from './xf.ts';
 const GRASP = graspData as unknown as Record<string, Record<string, HandPose>>, NAMED: Record<string, HandPose> = { open: OPEN, relax: RELAX, point: POINT, pinch: PINCH, fist: FIST };
 /** Places that do not depend on the weapon, in view space, for the left hand unless noted. */
 const PLACES: Record<string, HandAt> = {
-  low: { on: '', p: [3.5, 8.2, -17], r: [-100, -34, -20], pose: 'relax' },
-  steady: { on: '', p: [9.5, 6.4, -9.4], r: [-140, -6, -30], pose: 'relax' },
-};
-const EXTRA = EXTRA_HOLDS;
+  low: { on: '', p: [3.5, 8.2, -17], q: euler(-100, -34, -20), pose: 'relax' },
+  steady: { on: '', p: [9.5, 6.4, -9.4], q: euler(-140, -6, -30), pose: 'relax' },
 };
 export interface Kick { back: number; up: number; roll: number; side: number }
 export interface ViewInput {
@@ -105,8 +103,8 @@ export class ViewModel {
     if (a.at !== b.at) { const arc = Math.sin(u * Math.PI); h.xf.z -= arc * 0.7; h.xf.x -= arc * 0.5; blendPose(PA, PB, u, h.pose); const o = arc * 0.45; if (a.at !== 'low' && b.at !== 'low') blendPose(h.pose, RELAX, o, h.pose); } else blendPose(PA, PB, u, h.pose);
   }
   private place(k: HandKey, out: Xf, pose: HandPose): void {
-    const H = HOLDS[this.id]!, own = k.at === 'shell' ? H.mag : k.at === 'keys' || k.at === 'belt' ? EXTRA[this.id]?.[k.at] : (H as unknown as Record<string, HandAt | null | undefined>)[k.at], h = own ?? PLACES[k.at] ?? PLACES.low!;
-    out.pos(h.p[0], h.p[1], h.p[2]).rot(euler(h.r[0], h.r[1], h.r[2])); if (k.v) { out.x += k.v[0]; out.y += k.v[1]; out.z += k.v[2]; }
+    const H = HOLDS[this.id]!, own = k.at === 'shell' ? H.mag : k.at === 'keys' || k.at === 'belt' ? EXTRA_HOLDS[this.id]?.[k.at] : (H as unknown as Record<string, HandAt | null | undefined>)[k.at], h = own ?? PLACES[k.at] ?? PLACES.low!;
+    out.pos(h.p[0], h.p[1], h.p[2]).rot(h.q); if (k.v) { out.x += k.v[0]; out.y += k.v[1]; out.z += k.v[2]; }
     if (h.on) { const p = this.parts.get(h.on); if (p && (h.on !== 'slide' || this.clip.parts.slide)) out.mul(p.xf, out); out.mul(this.gun, out); }
     copyPose(k.pose ? NAMED[k.pose]! : h.pose ? NAMED[h.pose]! : (GRASP[this.id]?.[k.at === 'shell' ? 'mag' : k.at] ?? RELAX), pose);
   }

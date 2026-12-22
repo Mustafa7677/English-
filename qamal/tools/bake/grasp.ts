@@ -3,7 +3,7 @@
  * Joints turn one after the other, as in a real grip, until a finger segment touches the surface.
  */
 import { writeFileSync } from 'node:fs';
-import { euler, Xf } from '../../src/Animation/xf.ts';
+import { Xf } from '../../src/Animation/xf.ts';
 import { FINGERS, fingerJoints, FIST, mirror, newPose, OPEN, PINCH, POINT, RELAX, type HandPose } from '../../src/Models/hand.ts';
 import { HOLDS, type HandAt } from '../../src/Models/weapons/holds.ts';
 import { weaponModel } from '../../src/Models/weapons/index.ts';
@@ -28,11 +28,11 @@ function dist(p: T3, tris: Tri[], max: number): number { let d = max; for (const
 const J = Array.from({ length: 15 }, () => new Xf()), W = new Xf();
 type Cap = { a: T3; b: T3; r: number };
 /** Finger segments of a posed hand, as obstacles for the other hand. */
-function caps(h: HandAt, pose: HandPose): Cap[] { const hand = new Xf(...h.p).rot(euler(...h.r)), o: Cap[] = []; fingerJoints(pose, J); for (let f = 0; f < 5; f++) for (let j = 0; j < 3; j++) { W.mul(hand, J[f * 3 + j]!); o.push({ a: [W.x, W.y, W.z], b: W.point(FINGERS[f]!.len[j]!, 0, 0) as T3, r: FINGERS[f]!.r[j]! * 0.9 }); } return o; }
+function caps(h: HandAt, pose: HandPose): Cap[] { const hand = new Xf(...h.p).rot(h.q), o: Cap[] = []; fingerJoints(pose, J); for (let f = 0; f < 5; f++) for (let j = 0; j < 3; j++) { W.mul(hand, J[f * 3 + j]!); o.push({ a: [W.x, W.y, W.z], b: W.point(FINGERS[f]!.len[j]!, 0, 0) as T3, r: FINGERS[f]!.r[j]! * 0.9 }); } return o; }
 const capDist = (p: T3, c: Cap): number => { const d = sub(c.b, c.a), t = Math.max(0, Math.min(1, dot(sub(p, c.a), d) / dot(d, d))); return Math.hypot(p[0] - c.a[0] - d[0] * t, p[1] - c.a[1] - d[1] * t, p[2] - c.a[2] - d[2] * t) - c.r; };
 function close(id: string, h: HandAt, left: boolean, block: Cap[] = []): HandPose {
   const named = { open: OPEN, relax: RELAX, point: POINT, pinch: PINCH, fist: FIST }; if (h.pose) return newPose(named[h.pose]);
-  const hand = new Xf(...h.p).rot(euler(...h.r)), all = trisOf(id), near = all.filter((t) => Math.hypot(Math.max(t.lo[0] - hand.x, 0, hand.x - t.hi[0]), Math.max(t.lo[1] - hand.y, 0, hand.y - t.hi[1]), Math.max(t.lo[2] - hand.z, 0, hand.z - t.hi[2])) < 9), pose = newPose(OPEN); pose.s = [0, 1, 0, -1, -2];
+  const hand = new Xf(...h.p).rot(h.q), all = trisOf(id), near = all.filter((t) => Math.hypot(Math.max(t.lo[0] - hand.x, 0, hand.x - t.hi[0]), Math.max(t.lo[1] - hand.y, 0, hand.y - t.hi[1]), Math.max(t.lo[2] - hand.z, 0, hand.z - t.hi[2])) < 9), pose = newPose(OPEN); pose.s = [0, 1, 0, -1, -2];
   const touches = (f: number, from: number): boolean => {
     fingerJoints(pose, J); const F = FINGERS[f]!;
     for (let j = from; j < 3; j++) { const b = J[f * 3 + j]!.clone(); if (left) mirror(b); W.mul(hand, b); for (const s of j === 2 ? [0.3, 0.65, 1] : [0.35, 0.7, 1]) { const p = W.point(F.len[j]! * s, 0, 0) as T3, r = (F.r[j]! + (F.r[j + 1]! - F.r[j]!) * s) * 0.86; if (dist(p, near, r + 0.02) < r || block.some((c) => capDist(p, c) < r)) return true; } }

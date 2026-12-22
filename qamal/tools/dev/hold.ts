@@ -32,7 +32,7 @@ const show = (s: string): void => {
   if (s.startsWith('clip:')) { showClip(s.slice(5)); return; }
   const [id = 'qasqyr', tm = 'att', turn, tilt, dist, ox = '0', oy = '0', oz = '0', hold = 'fore'] = s.split(','), H = HOLDS[id]!, P = (grasp as unknown as Record<string, Record<string, HandPose>>)[id]!; if (tm !== team) { rig.setArms(files[tm as 'att']); team = tm; } rig.setWeapon(id);
   const W = turn === undefined ? new Xf(H.rest[0], H.rest[1], H.rest[2]).rot(euler(H.rest[3], H.rest[4], H.rest[5])) : new Xf().mul(new Xf(Number(dist), 0, 0).rot(euler(0, Number(tilt), Number(turn))), new Xf(-Number(ox), -Number(oy), -Number(oz)));
-  const place = (h: HandAt): Xf => new Xf().mul(W, new Xf(...h.p).rot(euler(...h.r))), l = H[hold as 'fore'];
+  const place = (h: HandAt): Xf => new Xf().mul(W, new Xf(...h.p).rot(h.q)), l = H[hold as 'fore'];
   g.lightObject(rig.gloveMat, at[0], at[1], at[2]); g.lightObject(rig.gunMat, at[0], at[1], at[2]);
   rig.draw(new Xf(at[0], at[1], at[2]).rot(euler(0, at[4], at[3])), { r: { xf: place(H.main), pose: newPose(P.main), show: true }, l: { xf: l ? place(l) : new Xf(), pose: newPose(P[hold]), show: !!l } }, (_n, o) => { o.copy(W); return true; });
   g.post.cut(); for (let i = 0; i < 2; i++) g.render({ x: at[0], y: at[1], z: at[2], yaw: at[3], pitch: at[4], roll: 0, fov: 73.74, viewFov: turn === undefined ? Number(q.get('vf') ?? 54) : 40 }, 0.5, true);
