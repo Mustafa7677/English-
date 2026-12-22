@@ -1,0 +1,15 @@
+{
+  "meta": { "description": "Practice dummies (қарақшы): health, swaying, falling and standing up again.", "gameVersion": "own" },
+  "params": {
+    "health": { "value": 100, "unit": "HP", "source": "own", "confidence": "DESIGN" },
+    "stiffness": { "value": 95, "unit": "1/s^2", "source": "own", "confidence": "DESIGN", "note": "Of the post that holds the dummy upright." },
+    "damping": { "value": 5.5, "unit": "1/s", "source": "own", "confidence": "DESIGN" },
+    "push": { "value": 0.017, "unit": "rad/s per HP", "source": "own", "confidence": "DESIGN", "note": "Sway given by one point of damage." },
+    "fall": { "value": 9.5, "unit": "1/s^2", "source": "own", "confidence": "DESIGN", "note": "Gravity over the length of the post." },
+    "fallStart": { "value": 1.7, "unit": "rad/s", "source": "own", "confidence": "DESIGN" },
+    "bounce": { "value": 0.24, "unit": "x", "source": "own", "confidence": "DESIGN" },
+    "downTime": { "value": 3.2, "unit": "s", "source": "own", "confidence": "DESIGN" },
+    "riseTime": { "value": 0.7, "unit": "s", "source": "own", "confidence": "DESIGN" },
+    "clearance": { "value": 56, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "The player must be this far away before it stands up." }
+  }
+}
