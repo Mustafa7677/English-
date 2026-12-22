@@ -24,6 +24,12 @@ describe('keyboard and mouse of the browser', () => {
     stage.refuse = 9; expect(await i.start()).toBe(false); expect(i.playing).toBe(true); const y = c.yaw; send(win, 'mousemove', { movementX: 40, movementY: 0, clientX: 500, clientY: 300 }); expect(c.yaw).toBeLessThan(y); const z = c.yaw; i.frame(0.1); expect(c.yaw).toBe(z);
     send(win, 'mousemove', { movementX: 0, movementY: 0, clientX: 998, clientY: 300 }); i.frame(0.1); expect(c.yaw).toBeLessThan(z); send(win, 'keydown', { code: 'Escape' }); expect(stops).toBe(1); expect(i.playing).toBe(false);
   });
+  it('does not take a finger for a mouse: after a tap browsers report a mouse at its place as well', async () => {
+    i.playing = true; const y = c.yaw, touch = { pointerType: 'touch' }; for (const x of [990, 40, 995]) { send(win, 'pointerdown', touch); send(win, 'pointerup', touch); send(win, 'mousemove', { clientX: x, clientY: 300, movementX: 300, movementY: 20 }); send(win, 'mousedown', { button: 0, clientX: x, clientY: 300 }); send(win, 'mouseup', { button: 0 }); for (let n = 0; n < 10; n++) i.frame(0.1); }
+    expect(c.yaw, 'nothing turns by itself').toBe(y); expect(c.pitch).toBe(0); expect(c.take(), 'a tap anywhere is no shot').toEqual({ buttons: 0, pressed: 0, select: null }); expect(stage.asked).toBe(0);
+    // a mouse that is really moved counts again
+    send(win, 'pointermove', { pointerType: 'mouse' }); send(win, 'mousemove', { movementX: 50, movementY: 0, clientX: 500, clientY: 300 }); expect(c.yaw).toBeLessThan(y); send(win, 'mousedown', { button: 0 }); expect(c.take().pressed).toBe(B.FIRE);
+  });
   it('asks for the pointer again with the next click when it was refused before', async () => { stage.refuse = 3; expect(await i.start()).toBe(false); expect(i.locked).toBe(false); send(win, 'mousedown', { button: 0 }); await Promise.resolve(); expect(i.locked).toBe(true); expect(i.playing).toBe(true); expect(c.take().pressed).toBe(B.FIRE); });
   it('gives keys of the interface away first', async () => { await i.start(); send(win, 'keydown', { code: 'KeyB' }); expect(keys).toContain('KeyB'); expect(send(win, 'keydown', { code: 'KeyB' }).defaultPrevented).toBe(true); });
   it('crouches with Ctrl only in full screen, because Ctrl+W closes the page', async () => { await i.start(); send(win, 'keydown', { code: 'ControlLeft' }); expect(c.take().buttons).toBe(0); send(win, 'keyup', { code: 'ControlLeft' }); doc.fullscreenElement = stage; i.keysLocked = true; send(win, 'keydown', { code: 'ControlLeft' }); expect(c.take().buttons).toBe(B.DUCK); });

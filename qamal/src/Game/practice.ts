@@ -48,7 +48,7 @@ export class Practice implements Session {
     stepPlayer(s, { world: this.world, bodies: near, maxSpeed: speedOf(this.arms), buttons: c.buttons, pressed: c.pressed, yaw: c.yaw, pitch: c.pitch, autoBhop: false, noclip: false, frozen: false, emit: (e) => { this.emit(e); if (e.type === 'falldamage') this.hurt(e.amount); } });
     if (s.pos.z < this.map.bounds.z0) this.hurt(1000); if (this.dead > 0) return;
     stepArms(this.arms, {
-      buttons: c.buttons, pressed: c.pressed, select: c.select, yaw: c.yaw, pitch: c.pitch, rng: this.rng, infinite: this.infinite, emit: (e) => this.onArms(e),
+      buttons: c.buttons, pressed: c.pressed, select: c.select, yaw: c.yaw, pitch: c.pitch, sure: c.sure ?? null, rng: this.rng, infinite: this.infinite, emit: (e) => this.onArms(e),
       stance: this.stance,
     });
     if (this.hp < 100 && this.time - this.hurtAt > HEAL_AFTER) this.hp = Math.min(100, this.hp + HEAL * DT);

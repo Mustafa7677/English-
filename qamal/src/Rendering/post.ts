@@ -120,7 +120,7 @@ void main(){
 }`;
 const COPY_FS = 'uniform sampler2D uTex; void main(){ o=vec4(textureLod(uTex,vUv,0.).rgb,1.); }';
 
-export interface PostSettings { ao: boolean; shafts: boolean; bloom: boolean; fxaa: boolean; sharpen: number }
+export interface PostSettings { ao: boolean; shafts: boolean; bloom: boolean; fxaa: boolean }
 export interface Grade { exposure: number; saturation: number; warmth: number; contrast: number; brightness: number }
 
 const rt = (w: number, h: number, type: THREE.TextureDataType, format: THREE.PixelFormat = THREE.RGBAFormat, filter: THREE.MagnificationTextureFilter = THREE.LinearFilter): THREE.WebGLRenderTarget => {
@@ -129,23 +129,16 @@ const rt = (w: number, h: number, type: THREE.TextureDataType, format: THREE.Pix
 };
 
 export class PostChain {
-  readonly hdr: THREE.WebGLRenderTarget;
-  private ldr: THREE.WebGLRenderTarget; private ao: THREE.WebGLRenderTarget[]; private shaft: THREE.WebGLRenderTarget[]; private bloom: THREE.WebGLRenderTarget[] = []; private up: THREE.WebGLRenderTarget[] = []; private expo: THREE.WebGLRenderTarget[];
+  hdr!: THREE.WebGLRenderTarget; w = 0; h = 0; /** How much the last pass sharpens. */ sharpen = 0.14;
+  private ldr!: THREE.WebGLRenderTarget; private ao: THREE.WebGLRenderTarget[] = []; private shaft: THREE.WebGLRenderTarget[] = []; private bloom: THREE.WebGLRenderTarget[] = []; private up: THREE.WebGLRenderTarget[] = []; private expo: THREE.WebGLRenderTarget[];
   private p: Record<'ao' | 'aoBlur' | 'shaft' | 'shaftBlur' | 'compose' | 'down' | 'upsample' | 'expose' | 'final' | 'fxaa' | 'copy', Pass>;
   private frame = 0; private reset = true;
   /** Screen effects driven by the game, 0..1. */
   readonly fx = { flash: 0, hurt: 0, desat: 0, vignette: 0.55, grain: 0.6 };
   readonly grade: Grade = { exposure: 1, saturation: 1, warmth: 0, contrast: 1, brightness: 1 };
   set: PostSettings;
-  readonly w: number; readonly h: number;
   constructor(w: number, h: number, set: PostSettings, shared: Uniforms, noise: THREE.Texture) {
-    this.w = w; this.h = h; this.set = set;
-    const H = THREE.HalfFloatType, hw = Math.ceil(w / 2), hh = Math.ceil(h / 2), qw = Math.ceil(w / 4), qh = Math.ceil(h / 4);
-    this.hdr = rt(w, h, H); this.ldr = rt(w, h, THREE.UnsignedByteType);
-    this.ao = set.ao ? [rt(hw, hh, H, THREE.RGFormat, THREE.NearestFilter), rt(hw, hh, H, THREE.RGFormat, THREE.NearestFilter)] : [];
-    this.shaft = set.shafts ? [rt(qw, qh, H), rt(qw, qh, H)] : [];
-    for (let i = 0, a = hw, b = hh; i < 6 && Math.min(a, b) >= 4; i++, a = Math.ceil(a / 2), b = Math.ceil(b / 2)) { this.bloom.push(rt(a, b, H)); this.up.push(rt(a, b, H)); }
-    this.expo = [rt(1, 1, H, THREE.RGBAFormat, THREE.NearestFilter), rt(1, 1, H, THREE.RGBAFormat, THREE.NearestFilter)];
+    this.set = set; this.resize(w, h); this.expo = [0, 1].map(() => rt(1, 1, THREE.HalfFloatType, THREE.RGBAFormat, THREE.NearestFilter));
     this.p = {
       ao: new Pass(AO_FS, { uDepth: T(), uPx: V2(), uProjP: { value: new THREE.Vector4() }, uRadius: F(46) }),
       aoBlur: new Pass(AO_BLUR_FS, { uTex: T(), uPx: V2(), uDir: V2() }),
@@ -158,6 +151,15 @@ export class PostChain {
       fxaa: new Pass(FXAA_FS, { uTex: T(), uPx: V2(), uSharp: F(0.12) }), copy: new Pass(COPY_FS, { uTex: T() }),
     };
   }
+  /** Pictures of another size. Programs, exposure and effects stay, so that it can be done while somebody plays. */
+  resize(w: number, h: number): void {
+    this.release(); this.w = w; this.h = h; const { set } = this, H = THREE.HalfFloatType, hw = Math.ceil(w / 2), hh = Math.ceil(h / 2), qw = Math.ceil(w / 4), qh = Math.ceil(h / 4);
+    this.hdr = rt(w, h, H); this.ldr = rt(w, h, THREE.UnsignedByteType);
+    this.ao = set.ao ? [rt(hw, hh, H, THREE.RGFormat, THREE.NearestFilter), rt(hw, hh, H, THREE.RGFormat, THREE.NearestFilter)] : [];
+    this.shaft = set.shafts ? [rt(qw, qh, H), rt(qw, qh, H)] : []; this.bloom = []; this.up = [];
+    for (let i = 0, a = hw, b = hh; i < 6 && Math.min(a, b) >= 4; i++, a = Math.ceil(a / 2), b = Math.ceil(b / 2)) { this.bloom.push(rt(a, b, H)); this.up.push(rt(a, b, H)); }
+  }
+  private release(): void { if (this.w) for (const t of [this.hdr, this.ldr, ...this.ao, ...this.shaft, ...this.bloom, ...this.up]) t.dispose(); }
   setAir(density: number, height: number, base: number, distance: number, ambient: THREE.Vector3): void { (this.p.shaft.mat.uniforms.uShaft!.value as THREE.Vector4).set(density, height, base, distance); (this.p.shaft.mat.uniforms.uAmb!.value as THREE.Vector3).copy(ambient); }
 
   /** Lighting-aware occlusion and shafts; the result is the scene that transparent things are drawn onto. */
@@ -192,9 +194,9 @@ export class PostChain {
     P.final.set('uColor', this.hdr.texture).set('uBloom', U[0]!.texture).set('uExpo', b.texture).set('uExposure', g.exposure).set('uBloomK', this.set.bloom ? 0.16 : 0).set('uVig', this.fx.vignette).set('uGrain', this.fx.grain).set('uDesat', this.fx.desat).set('uFlash', this.fx.flash).set('uHurt', this.fx.hurt);
     (u.uGrade!.value as THREE.Vector4).set(g.saturation, g.warmth, g.contrast, g.brightness);
     P.final.render(r, this.ldr);
-    if (this.set.fxaa) P.fxaa.set('uTex', this.ldr.texture).set('uPx', new THREE.Vector2(1 / this.w, 1 / this.h)).set('uSharp', this.set.sharpen).render(r, out);
+    if (this.set.fxaa) P.fxaa.set('uTex', this.ldr.texture).set('uPx', new THREE.Vector2(1 / this.w, 1 / this.h)).set('uSharp', this.sharpen).render(r, out);
     else P.copy.set('uTex', this.ldr.texture).render(r, out);
   }
   cut(): void { this.reset = true; }
-  dispose(): void { for (const t of [this.hdr, this.ldr, ...this.ao, ...this.shaft, ...this.bloom, ...this.up, ...this.expo]) t.dispose(); for (const p of Object.values(this.p)) p.dispose(); }
+  dispose(): void { this.release(); for (const t of this.expo) t.dispose(); for (const p of Object.values(this.p)) p.dispose(); }
 }

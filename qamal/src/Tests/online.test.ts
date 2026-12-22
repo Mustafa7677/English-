@@ -96,6 +96,12 @@ describe('a room with friends', () => {
     const f = (last.f as number[][]).map((p) => [...p.slice(0, 2), 0, 0, 0, ...p.slice(5)]), me = b.m.me.id, by = last.i as number; w.send({ ...last, k: 1, f, h: [[1, me, by, 5, 0, 500, 0, 0, 0]], d: [[1, me, by, 5, 0, 0, 0, 0]] }); r.wait(0.1); w.send({ ...last, t: (last.t as number) + 50, k: 1, f, h: [[2, me, by, 5, 0, 500, 0, 0, 0]], d: [[2, me, by, 5, 0, 0, 0, 0]] }); r.wait(0.5); expect(b.m.hp).toBe(100); expect(b.m.dead).toBe(0); near(b.who('Алия').player.pos, a.m.player.pos, 3); expect(b.of('kill')).toHaveLength(0); expect(a.m.keeper).toBe(true);
   });
 
+  it('lets those out who wait for each other, once one of them opens the room', () => {
+    // whoever had opened it has gone before anybody came, so nobody knows how this room is played
+    const r = new Room(), a = r.add('bbb', 'Алия'), b = r.add('ccc', 'Болат'); r.wait(12); expect([a.m.open, b.m.open]).toEqual([false, false]); expect(b.m.guests.map((g) => g.name)).toEqual(['Алия']);
+    r.drop(a); r.wait(1.2); const again = r.add('aaa', 'Алия', { mode: 'teams', bots: 2, goal: 40 }); r.wait(0.5); expect(b.m.open).toBe(true); expect(b.m.rules).toMatchObject({ mode: 'teams', bots: 2 }); again.m.enter(); b.m.enter(); r.wait(0.5); expect([again.m.keeper, b.m.keeper]).toEqual([true, false]); expect(b.m.people).toHaveLength(3);
+  });
+
   it('stays small enough for a room in the middle of a fight', () => { const r = new Room(), a = r.add('aaa', 'Ә'.repeat(16), { bots: 9, level: 3 }); a.m.asleep = false; const b = r.add('bbb', 'Болат'); r.wait(0.5); a.m.enter(); b.m.enter(); r.wait(25); expect(a.m.table[0]!.kills).toBeGreaterThan(0); expect(r.hall.most).toBeLessThanOrEqual(4096); expect(r.hall.most).toBeGreaterThan(700); });
 });
 

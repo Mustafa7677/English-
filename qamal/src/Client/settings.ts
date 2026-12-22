@@ -1,6 +1,7 @@
 /** What the player may change, how it is kept between visits, and a first guess for the machine. */
 import { MODES, type Mode } from '../Game/match.ts';
 import { tidy } from '../Game/names.ts';
+import { isCode } from '../Net/link.ts';
 import type { QualityName } from '../Rendering/renderer.ts';
 import { clamp } from '../Physics/vec.ts';
 import { isWeapon, weapon } from '../Weapons/defs.ts';
@@ -34,6 +35,15 @@ export class Memory {
   constructor(box: () => Pick<Storage, 'getItem' | 'setItem'>) { this.box = box; }
   load(): Settings { try { return repair(JSON.parse(this.box().getItem(this.key) ?? 'null')); } catch { return repair(null); } }
   save(s: Settings): void { try { this.box().setItem(this.key, JSON.stringify(s)); } catch { /* nothing to be done */ } }
+}
+
+/** Remembers the room that one is in as long as the browser's page is there, so that one finds back after it was loaded anew. */
+export class Way {
+  private box: () => Pick<Storage, 'getItem' | 'setItem'>; private key = 'qamal.room';
+  constructor(box: () => Pick<Storage, 'getItem' | 'setItem'>) { this.box = box; }
+  /** `mine`: this page has opened the room. */
+  keep(code: string, mine: boolean): void { try { this.box().setItem(this.key, code && JSON.stringify([code, mine])); } catch { /* nothing to be done */ } }
+  last(): { code: string; mine: boolean } | null { try { const [code, mine] = JSON.parse(this.box().getItem(this.key) || '[]') as unknown[]; return typeof code === 'string' && isCode(code) ? { code, mine: mine === true } : null; } catch { return null; } }
 }
 
 export interface Machine { /** Name of the graphics card as far as the browser tells it. */ gpu: string; /** Played with fingers. */ touch: boolean; cores: number }

@@ -1,6 +1,6 @@
 /** Somebody in a match: body, weapons and health. The same for the player, for bots and for friends elsewhere. */
 import { carry, wayOf } from '../Animation/carry.ts';
-import { Figure, type Posture } from '../Animation/figure.ts';
+import { BONE, Figure, type Posture } from '../Animation/figure.ts';
 import { DT } from '../Config/index.ts';
 import type { Rng } from '../Engine/random.ts';
 import type { Look } from '../Models/person.ts';
@@ -20,17 +20,18 @@ export type Kind = 'me' | 'bot' | 'far';
 export interface Fighter extends Shootable {
   id: number; name: string; /** 0: on nobody's side. */ team: number; look: Look; kind: Kind; player: MoveState; arms: ArmsState; yaw: number; pitch: number;
   hp: number; /** Seconds until the next life, 0 while alive. */ dead: number; /** Seconds for which nothing hurts. */ safe: number; /** When health was lost last, seconds of the session. */ hurtAt: number;
-  kills: number; deaths: number; /** Lives so far; another number means another place. */ life: number;
+  /** The middle of the head as everybody sees it. */ head(): V3; kills: number; deaths: number; /** Lives so far; another number means another place. */ life: number;
 }
 
 export function newFighter(o: Pick<Fighter, 'id' | 'name' | 'team' | 'look' | 'kind'>, loadout: readonly string[]): Fighter {
   const figure = new Figure(), body = { ...o, surface: surfaceId('flesh'), player: newMoveState(), arms: newArms(loadout.map(weapon)), yaw: 90, pitch: 0, hp: 100, dead: 0, safe: 0, hurtAt: -99, kills: 0, deaths: 0, life: 0 };
-  let posed = ''; const f: Fighter = Object.assign(body, {
+  let posed = ''; const pose = (): void => { const p = f.player.pos, key = `${p.x},${p.y},${p.z},${f.yaw},${f.pitch},${f.player.duck},${f.player.gait},${inHand(f.arms).w.id}`; if (key !== posed) { posed = key; figure.solve(postureOf(f), carry(inHand(f.arms).w.id)); } };
+  const f: Fighter = Object.assign(body, {
+    head: (): V3 => { pose(); const p = f.player.pos, s = Math.sin(f.yaw * DEG), c = Math.cos(f.yaw * DEG), h = figure.bones[BONE.head]!.point(0.6, 0, 3.6); return v3(p.x + h[0]! * c - h[1]! * s, p.y + h[0]! * s + h[1]! * c, p.z + h[2]!); },
     hit: (a: V3, b: V3): ReturnType<Shootable['hit']> => {
       const p = f.player.pos; if (f.dead > 0 || beside(a, b, p)) return null;
       const s = Math.sin(f.yaw * DEG), c = Math.cos(f.yaw * DEG), into = (q: V3): V3 => { const x = q.x - p.x, y = q.y - p.y; return v3(x * c + y * s, -x * s + y * c, q.z - p.z); };
-      const key = `${p.x},${p.y},${p.z},${f.yaw},${f.pitch},${f.player.duck},${f.player.gait},${inHand(f.arms).w.id}`; if (key !== posed) { posed = key; figure.solve(postureOf(f), carry(inHand(f.arms).w.id)); }
-      const h = figure.hit(into(a), into(b)); if (h) h.n = v3(h.n.x * c - h.n.y * s, h.n.x * s + h.n.y * c, h.n.z); return h;
+      pose(); const h = figure.hit(into(a), into(b)); if (h) h.n = v3(h.n.x * c - h.n.y * s, h.n.x * s + h.n.y * c, h.n.z); return h;
     },
   }); return f;
 }
@@ -49,5 +50,5 @@ export interface StepContext { world: CollisionWorld; bodies: HullBody[]; rng: R
 export function stepFighter(f: Fighter, c: Command, x: StepContext): void {
   const buttons = x.frozen ? 0 : c.buttons, pressed = x.frozen ? 0 : c.pressed; f.yaw = c.yaw; f.pitch = c.pitch;
   stepPlayer(f.player, { world: x.world, bodies: x.bodies, maxSpeed: speedOf(f.arms), buttons, pressed, yaw: c.yaw, pitch: c.pitch, autoBhop: false, noclip: false, frozen: x.frozen, emit: x.emit });
-  if (f.dead <= 0) stepArms(f.arms, { buttons, pressed, select: c.select, yaw: c.yaw, pitch: c.pitch, rng: x.rng, infinite: true, emit: x.emit, stance: stanceOf(f) });
+  if (f.dead <= 0) stepArms(f.arms, { buttons, pressed, select: c.select, yaw: c.yaw, pitch: c.pitch, sure: c.sure ?? null, rng: x.rng, infinite: true, emit: x.emit, stance: stanceOf(f) });
 }

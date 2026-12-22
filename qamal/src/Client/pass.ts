@@ -2,7 +2,7 @@
 import { sha256, stretch } from './sha.ts';
 
 export interface Lock { salt: string; /** How often the sum is taken: every try costs a moment. */ rounds: number; mark: string }
-export const LOCK: Lock = { salt: 'eb181ab4bf679843066339917a12185c', rounds: 600000, mark: '1ea3612f8f962fb57f52d6d73d7ea0f213df6f3cb637579741345477fa5364a4' };
+export const LOCK: Lock = { salt: '583a1b8fb8c2c04a9c07aea233c1c0b0', rounds: 600000, mark: '8af37ef3fc745fd21ed8359e6063cd67969266dad4ef8f75e43f48013f560ea3' };
 
 const bytes = (s: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(s), hex = (b: ArrayBuffer | Uint8Array): string => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 /** The sums of the browser, or nothing on a page that did not come through https. */

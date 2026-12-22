@@ -11,7 +11,9 @@ import type { Dummy, DummyEvent } from './dummies.ts';
 import type { Fighter } from './fighter.ts';
 
 /** What the player asks for in one tick. */
-export interface Command { buttons: number; /** Went down since the last tick. */ pressed: number; yaw: number; pitch: number; /** Weapon slot. */ select: number | null }
+export interface Command { buttons: number; /** Went down since the last tick. */ pressed: number; yaw: number; pitch: number; /** Weapon slot. */ select: number | null; /** Where a bullet goes, wherever view and weapon point; asked only when one is fired. */ sure?: (() => Aim) | null }
+/** Degrees; pitch grows downward. */
+export interface Aim { yaw: number; pitch: number }
 /** The blade met something. */
 export type CutEvent = { type: 'cut'; p: V3; n: V3; surface: number; body: boolean };
 export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent

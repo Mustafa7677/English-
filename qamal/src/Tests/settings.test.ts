@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, guessQuality, Memory, repair } from '../Client/settings.ts';
-import { Pace } from '../Client/pace.ts';
+import { DEFAULTS, guessQuality, Memory, repair, Way } from '../Client/settings.ts';
+import { finest, Pace } from '../Client/pace.ts';
 import { say, setLanguage, TEXT } from '../UI/text.ts';
 
 describe('settings', () => {
@@ -25,15 +25,38 @@ describe('settings', () => {
   });
 });
 
+describe('the way back into a room', () => {
+  it('is known after the page was loaded anew, until one leaves the room', () => {
+    const box = new Map<string, string>(), way = (): Way => new Way(() => ({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => { box.set(k, v); } })); expect(way().last()).toBe(null); way().keep('48213', true); expect(way().last()).toEqual({ code: '48213', mine: true }); way().keep('10001', false); expect(way().last()).toEqual({ code: '10001', mine: false }); way().keep('', false); expect(way().last()).toBe(null);
+  });
+  it('leads nowhere when something else is stored there, or nothing may be', () => {
+    for (const bad of ['{broken', 'null', '5', '{}', '[]', '["12",true]', '[48213,true]', '"48213"']) expect(new Way(() => ({ getItem: () => bad, setItem: () => {} })).last(), bad).toBe(null);
+    const no = new Way(() => { throw new Error('SecurityError'); }); expect(no.last()).toBe(null); expect(() => no.keep('48213', true)).not.toThrow();
+  });
+});
+
 describe('pace', () => {
   /** Plays on a machine whose frames take as long as the function says. Returns how often the size of the picture changed. */
   const play = (p: Pace, ms: (scale: number) => number, frames: number): number => { let n = 0; for (let i = 0; i < frames; i++) if (p.push(ms(p.scale) / 1000)) n++; return n; };
   it('leaves a fluent picture alone', () => { const p = new Pace(); expect(play(p, () => 16.7, 600)).toBe(0); expect(p.scale).toBe(1); });
-  it('draws fewer pixels until the graphics card keeps up', () => { const p = new Pace(), card = (s: number): number => Math.max(16.7, 3 + 26 * s * s); play(p, card, 600); expect(card(p.scale)).toBeLessThan(21); expect(p.scale).toBeGreaterThan(0.6); });
+  it('draws fewer pixels until the graphics card keeps up, and not fewer than that', () => { const p = new Pace(), card = (s: number): number => Math.max(16.7, 3 + 30 * s * s); play(p, card, 900); expect(card(p.scale)).toBeLessThan(24); expect(p.scale).toBeGreaterThan(0.7); });
   it('has a limit, so that the picture stays readable', () => { const p = new Pace(); play(p, (s) => 5 + 90 * s * s, 3000); expect(p.scale).toBe(0.5); });
-  it('gives the pixels back when they are not what takes the time', () => { const p = new Pace(), n = play(p, () => 33.3, 6000); expect(p.scale).toBe(1); expect(n).toBeLessThan(14); });
-  it('is not impressed by a single hitch', () => { const p = new Pace(); play(p, () => 16.7, 100); p.push(0.4); play(p, () => 16.7, 100); expect(p.scale).toBe(1); });
-  it('comes back when there is time again, but does not swing', () => { const p = new Pace(); play(p, (s) => 34 * s * s, 90); const low = p.scale; expect(low).toBeLessThan(1); play(p, () => 16.7, 2500); expect(p.scale).toBeGreaterThan(low); expect(play(p, (s) => (s > 0.9 ? 24 : 16.7), 6000)).toBeLessThan(12); });
+  it('sees at once when it is not the pixels that take the time, and draws all of them', () => {
+    // a processor that is too slow, and a phone that saves power and shows only thirty pictures a second
+    for (const ms of [33.3, 28, 41]) { const p = new Pace(0.5, 1), low: number[] = []; let n = 0; for (let i = 0; i < 6000; i++) { if (p.push(ms / 1000)) n++; low.push(p.scale); } expect(p.scale, `${ms} ms`).toBe(1); expect(n).toBeLessThan(14); expect(Math.min(...low), 'never far below').toBeGreaterThan(0.8); expect(low.filter((s) => s < 1).length, 'and only for a moment').toBeLessThan(300); }
+    const p = new Pace(0.5, 1, 0.7); play(p, () => 33.3, 2400); expect(p.scale, 'also from a cautious beginning').toBe(1);
+  });
+  it('is not impressed by a few hitches', () => { const p = new Pace(); let n = 0; for (let i = 0; i < 900; i++) if (p.push(i % 40 < 2 ? 0.12 : 0.0167)) n++; expect(n).toBe(0); });
+  it('begins with a middling picture where it is told to and gets finer when there is time', () => { const p = new Pace(1.2, 2, 1.6); expect(p.scale).toBe(1.6); play(p, (s) => Math.max(16.7, 2 + 3 * s * s), 1500); expect(p.scale).toBe(2); p.reset(); expect(p.scale).toBe(1.6); });
+  it('stops getting finer where it would be too slow', () => { const p = new Pace(1, 2, 1.2), card = (s: number): number => Math.max(16.7, 1 + 9 * s * s); play(p, card, 1500); expect(card(p.scale)).toBeLessThan(24); expect(p.scale).toBeGreaterThan(1.3); expect(play(p, card, 3000)).toBeLessThan(10); });
+  it('comes back when there is time again, but does not swing', () => { const p = new Pace(); play(p, (s) => 34 * s * s, 90); const low = p.scale; expect(low).toBeLessThan(1); play(p, () => 16.7, 2500); expect(p.scale).toBeGreaterThan(low); expect(play(p, (s) => (s > 0.9 ? 25 : 16.7), 6000)).toBeLessThan(13); });
+  it('takes new limits when the window changes', () => { const p = new Pace(1, 2, 1.6); expect(p.range(1.1, 1.4)).toBe(true); expect(p.scale).toBe(1.4); expect(p.range(1.1, 1.8)).toBe(false); expect(p.scale).toBe(1.4); });
+});
+
+describe('how fine the picture is', () => {
+  it('uses the small pixels of a phone, also with the simplest quality', () => { const [least, most] = finest('low', 825, 319, 2.6); expect(most).toBeGreaterThan(1.9); expect(most).toBeLessThanOrEqual(2.6); expect(least, 'never fewer than the page has').toBeGreaterThan(1.05); expect(finest('high', 825, 319, 2.6)[1]).toBe(2.6); });
+  it('draws no more than the screen shows', () => { expect(finest('ultra', 1280, 720, 1)[1]).toBe(1); expect(finest('medium', 1920, 1080, 1)[1]).toBeGreaterThan(0.99); expect(finest('high', 1512, 982, 2)[1]).toBeCloseTo(1.58, 1); });
+  it('spares simple computers with big screens', () => { const [least, most] = finest('low', 1920, 1080, 1); expect(most).toBeGreaterThan(0.7); expect(most).toBeLessThan(0.8); expect(least).toBeGreaterThan(0.35); expect(least).toBeLessThan(most); });
 });
 
 describe('texts', () => {

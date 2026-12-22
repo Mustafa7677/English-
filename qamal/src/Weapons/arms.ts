@@ -36,6 +36,7 @@ export type ArmsEvent =
   | { type: 'inspect'; w: WeaponDef; dur: number };
 export interface ArmsContext {
   buttons: number; pressed: number; /** Slot asked for in this tick. */ select: number | null; yaw: number; pitch: number;
+  /** Where a bullet goes, without spread or recoil, if somebody knows it better than the view. */ sure?: (() => { yaw: number; pitch: number }) | null;
   stance: Omit<Stance, 'scoped'>; rng: Rng; /** The reserve never runs out. */ infinite: boolean; emit: (e: ArmsEvent) => void;
 }
 
@@ -116,9 +117,9 @@ function gun(s: ArmsState, g: Carried, c: ArmsContext, hit: (b: number) => boole
   if (!want || busy || s.wait > 1e-9) { if (hit(B.INSPECT) && !busy && s.wait <= 0 && !s.zoom) { s.inspect = w.time.inspect; c.emit({ type: 'inspect', w, dur: w.time.inspect }); } return; }
   // a weapon at rest starts its clock now, a firing one keeps the exact rate although shots fall on ticks
   s.wait = Math.max(s.wait, s.sinceShot > w.interval + DT * 1.5 ? 0 : -DT) + w.interval; s.click = Infinity; s.inspect = 0; g.mag--; s.shots++;
-  const cone = coneOf(w, { ...c.stance, scoped: s.zoom > 0 }, s.heat), j = w.recoil.jitter; recoilAt(w, s.spray, R); const up = R[0] + c.rng.range(-j, j), left = R[1] + c.rng.range(-j, j), one = scatter(c.yaw, c.pitch, up, left, cone, c.rng), dirs = [one];
+  const sure = c.sure?.(), cone = coneOf(w, { ...c.stance, scoped: s.zoom > 0 }, s.heat), j = w.recoil.jitter; recoilAt(w, s.spray, R); const up = R[0] + c.rng.range(-j, j), left = R[1] + c.rng.range(-j, j), one = sure ? scatter(sure.yaw, sure.pitch, 0, 0, 0, c.rng) : scatter(c.yaw, c.pitch, up, left, cone, c.rng), dirs = [one];
   // pellets spread around the shot itself
-  if (w.pellets > 1) { const p = -Math.asin(Math.max(-1, Math.min(1, one.z))) / DEG, y = Math.atan2(one.y, one.x) / DEG; dirs.length = 0; for (let i = 0; i < w.pellets; i++) dirs.push(scatter(y, p, 0, 0, w.spread.pellet ?? 0, c.rng)); }
+  if (w.pellets > 1) { const p = -Math.asin(Math.max(-1, Math.min(1, one.z))) / DEG, y = Math.atan2(one.y, one.x) / DEG; dirs.length = 0; for (let i = 0; i < w.pellets; i++) dirs.push(scatter(y, p, 0, 0, (w.spread.pellet ?? 0) * (sure ? 0.4 : 1), c.rng)); }
   s.spray += 1; s.sinceShot = 0; s.heat += w.spread.shot; if (w.time.cycle && (g.mag > 0 || w.anim.reload === 'shells')) s.cycleIn = Math.max(DT, w.interval - w.time.cycle);
   c.emit({ type: 'fire', w, dirs, last: g.mag === 0, tracer: w.fx.tracer > 0 && s.shots % w.fx.tracer === 0 });
 }

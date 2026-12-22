@@ -17,15 +17,15 @@ import { Sky } from './sky.ts';
 import { WorldView } from './worldView.ts';
 
 export interface VideoQuality {
-  scale: number; msaa: number; shadow: number; shadowTaps: number; dynShadow: number;
+  msaa: number; shadow: number; shadowTaps: number; dynShadow: number;
   ao: boolean; shafts: boolean; bloom: boolean; fxaa: boolean; parallax: boolean; texture: number; lod: number; env: number; particles: number;
 }
 export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
 export const QUALITY: Record<QualityName, VideoQuality> = {
-  low: { scale: 0.75, msaa: 0, shadow: 2048, shadowTaps: 4, dynShadow: 0, ao: false, shafts: false, bloom: true, fxaa: true, parallax: false, texture: 256, lod: 0.6, env: 64, particles: 0.4 },
-  medium: { scale: 1, msaa: 2, shadow: 4096, shadowTaps: 6, dynShadow: 1024, ao: true, shafts: false, bloom: true, fxaa: true, parallax: false, texture: 512, lod: 0.8, env: 64, particles: 0.7 },
-  high: { scale: 1, msaa: 4, shadow: 4096, shadowTaps: 12, dynShadow: 2048, ao: true, shafts: true, bloom: true, fxaa: true, parallax: true, texture: 512, lod: 1, env: 128, particles: 1 },
-  ultra: { scale: 1, msaa: 4, shadow: 4096, shadowTaps: 16, dynShadow: 2048, ao: true, shafts: true, bloom: true, fxaa: true, parallax: true, texture: 1024, lod: 1.4, env: 128, particles: 1 },
+  low: { msaa: 0, shadow: 2048, shadowTaps: 4, dynShadow: 0, ao: false, shafts: false, bloom: true, fxaa: true, parallax: false, texture: 256, lod: 0.6, env: 64, particles: 0.4 },
+  medium: { msaa: 2, shadow: 4096, shadowTaps: 6, dynShadow: 1024, ao: true, shafts: false, bloom: true, fxaa: true, parallax: false, texture: 512, lod: 0.8, env: 64, particles: 0.7 },
+  high: { msaa: 4, shadow: 4096, shadowTaps: 12, dynShadow: 2048, ao: true, shafts: true, bloom: true, fxaa: true, parallax: true, texture: 512, lod: 1, env: 128, particles: 1 },
+  ultra: { msaa: 4, shadow: 4096, shadowTaps: 16, dynShadow: 2048, ao: true, shafts: true, bloom: true, fxaa: true, parallax: true, texture: 1024, lod: 1.4, env: 128, particles: 1 },
 };
 
 export interface CameraState { x: number; y: number; z: number; /** Degrees; pitch grows downward. */ yaw: number; pitch: number; roll: number; /** Vertical, degrees. */ fov: number; viewFov: number }
@@ -58,7 +58,7 @@ export class GameRenderer {
   post!: PostChain;
   mats!: MaterialSet;
   world: WorldView | null = null; sky: Sky | null = null; reflections: Reflections | null = null;
-  width = 1; height = 1;
+  width = 1; height = 1; /** How far the screen stretches the picture; what is stretched gets sharpened more. */ stretch = 1;
   private main!: THREE.WebGLRenderTarget;
   private noise: THREE.WebGLRenderTarget;
   private sun: SunShadow; private dyn: SunShadow | null;
@@ -103,15 +103,12 @@ export class GameRenderer {
   setSize(w: number, h: number): void {
     this.width = Math.max(1, Math.round(w)); this.height = Math.max(1, Math.round(h));
     this.r.setSize(this.width, this.height, false);
-    const rw = Math.max(16, Math.round(w * this.q.scale)), rh = Math.max(16, Math.round(h * this.q.scale));
-    if (this.post && this.post.w === rw && this.post.h === rh) return;
-    this.main?.depthTexture?.dispose(); this.main?.dispose(); const old = this.post; old?.dispose();
+    const rw = Math.max(16, this.width), rh = Math.max(16, this.height); if (this.post && this.post.w === rw && this.post.h === rh) return;
+    this.main?.depthTexture?.dispose(); this.main?.dispose();
     const d = new THREE.DepthTexture(rw, rh, THREE.UnsignedIntType); d.minFilter = d.magFilter = THREE.NearestFilter;
     this.main = new THREE.WebGLRenderTarget(rw, rh, { samples: this.q.msaa, type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthTexture: d, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.main.texture.colorSpace = THREE.NoColorSpace;
-    this.post = new PostChain(rw, rh, { ao: this.q.ao, shafts: this.q.shafts, bloom: this.q.bloom, fxaa: this.q.fxaa, sharpen: 0.14 }, this.shared, this.noise.texture);
-    if (old) { Object.assign(this.post.fx, old.fx); Object.assign(this.post.grade, old.grade); }
-    if (this.world) this.applyEnv(this.world.map);
+    if (this.post) this.post.resize(rw, rh); else this.post = new PostChain(rw, rh, { ao: this.q.ao, shafts: this.q.shafts, bloom: this.q.bloom, fxaa: this.q.fxaa }, this.shared, this.noise.texture);
     this.shared.uDepthTex!.value = d;
   }
   setBrightness(b: number): void { this.brightness = b; this.post.grade.brightness = b; }
@@ -195,7 +192,7 @@ export class GameRenderer {
     r.render(this.scene, c);
     const out = this.post.compose(r, this.main.texture, this.main.depthTexture!, c);
     r.setRenderTarget(out); r.render(this.overlay, c);
-    this.post.finish(r, dt, null);
+    this.post.sharpen = 0.14 + 0.3 * Math.min(1, Math.max(0, this.stretch - 1)); this.post.finish(r, dt, null);
     this.info.calls = r.info.render.calls; this.info.triangles = r.info.render.triangles;
   }
 
