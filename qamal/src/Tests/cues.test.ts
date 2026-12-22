@@ -15,6 +15,7 @@ describe('what is heard', () => {
     const c = of({ type: 'shot', w: weapon('qasqyr'), flights: [flight(impact(400))], tracer: false }), far = of({ type: 'shot', w: weapon('qasqyr'), flights: [flight(impact(2700))], tracer: false });
     expect(keys(c)).toEqual(['shot:qasqyr', 'strike:stone']); expect(c[0]!.at).toBeUndefined(); expect(c[1]!.at).toEqual(v3(400, 0, 60)); expect(far[1]!.delay! - c[1]!.delay!).toBeGreaterThan(0.1); expect(far[1]!.delay).toBeLessThan(0.35);
   });
+  it('a bullet that goes into water, but not what it meets below', () => { const c = keys(of({ type: 'shot', w: weapon('qasqyr'), flights: [flight(impact(300, { kind: 'water', surface: surfaceId('water') }), impact(340, { surface: surfaceId('tile'), wet: true }))], tracer: false })); expect(c).toEqual(['shot:qasqyr', 'strike:water']); });
   it('few of many pellets, the nearest ones', () => { const c = of({ type: 'shot', w: weapon('ayu'), flights: Array.from({ length: 9 }, (_, i) => flight(impact(900 - i * 50))), tracer: false }); expect(c.length).toBeLessThanOrEqual(4); expect(Math.min(...c.slice(1).map((x) => x.at!.x))).toBe(500); });
   it('straw when a dummy is hit, a signal for the hit and another for the fall', () => {
     expect(keys(of({ type: 'shot', w: weapon('tulki'), flights: [flight(impact(300, { kind: 'body', body: 2, group: 'chest', surface: surfaceId('fabric') }))], tracer: false }))).toContain('strike:fabric');

@@ -27,7 +27,9 @@ export class Client {
       case 'glass': this.fx.pane(e.pane, e.p, e.dir); break;
       case 'thud': this.fx.puff(e.p, 2, Math.min(1.4, e.speed / 3)); break;
       case 'rise': this.dummies.mend(e.id); break;
-      case 'land': this.first.onLand(e.speed); if (e.speed > 320) this.fx.puff(this.game.player.pos, e.surface, e.speed / 520); break;
+      case 'splash': this.fx.wade(Math.min(2.2, e.speed / 200)); break;
+      case 'footstep': if (this.game.player.water) this.fx.wade(e.loud ? 0.4 : 0.15); break;
+      case 'land': this.first.onLand(e.speed); if (e.speed > 320 && !this.game.player.water) this.fx.puff(this.game.player.pos, e.surface, e.speed / 520); break;
       case 'restart': this.fx.clear(); break;
       case 'spawn': this.controls.yaw = this.game.spawnYaw; this.controls.pitch = 0; this.first.reset(); break;
       default:

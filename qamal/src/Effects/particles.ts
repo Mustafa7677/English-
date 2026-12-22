@@ -4,7 +4,8 @@ import { v3, type V3 } from '../Physics/vec.ts';
 
 /** Soft cloud, glowing line, burst of a muzzle, round glow, solid splinter. */
 export const KIND = { PUFF: 0, STREAK: 1, FLASH: 2, GLOW: 3, CHIP: 4 } as const;
-const GRAVITY = 800;
+/** HU/s². */
+export const GRAVITY = 800;
 
 export interface Grain {
   kind: number; p: V3; v: V3; /** Radius (width of a streak), HU, and its growth per second. */ size: number; grow: number; life: number;

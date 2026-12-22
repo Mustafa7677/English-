@@ -10,6 +10,7 @@
     "wallEntry": { "value": 0.14, "unit": "x of damage", "source": "own", "confidence": "DESIGN", "note": "Lost on entering any solid, before thickness counts." },
     "wallMax": { "value": 4, "unit": "count", "source": "own", "confidence": "DESIGN" },
     "glassLoss": { "value": 0.06, "unit": "x of damage", "source": "own", "confidence": "DESIGN" },
+    "waterReach": { "value": 90, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Way under water after which a bullet has no force left." },
     "clickBuffer": { "value": 0.1, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "A click this long before the weapon is ready still fires." },
     "patternHold": { "value": 1.35, "unit": "x of interval", "source": "own", "confidence": "DESIGN", "note": "The spray pattern starts to reset after this pause." },
     "punchFollow": { "value": 22, "unit": "1/s", "source": "own", "confidence": "DESIGN", "note": "How fast the camera follows the recoil." },

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { boxBrush } from '../Physics/brush.ts';
 import { rayCapsule } from '../Physics/capsule.ts';
-import { C, surfaceId, type SurfaceName } from '../Physics/surfaces.ts';
+import { C, surfaceId, surfaceName, type SurfaceName } from '../Physics/surfaces.ts';
 import { v3, type V3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
-import { damageTo, fly, type Shootable } from '../Weapons/ballistics.ts';
+import { damageTo, fly, type Impact, type Shootable } from '../Weapons/ballistics.ts';
 import { weapon } from '../Weapons/defs.ts';
 
 const rifle = weapon('qasqyr'), pistol = weapon('torgai');
@@ -106,4 +106,18 @@ describe('flight of a bullet', () => {
     const f = shoot(rifle, Array.from({ length: 12 }, (_, i) => wall(100 + i * 10, 1, 'fabric')));
     expect(f.impacts.filter((i) => i.kind === 'wall').length).toBeLessThanOrEqual(5);
   });
+});
+
+describe('water', () => {
+  // the surface lies at z = 0; the shots come down at 45 degrees and reach it at x = 0
+  const D = Math.SQRT1_2, down = v3(D, 0, -D), from = v3(-50, 0, 50), pool = (deep: number, contents: number = C.WATER) => [boxBrush(-900, -200, -deep, 900, 200, 0, contents, surfaceId('stone')), boxBrush(-900, -200, -deep - 60, 900, 200, -deep, C.SOLID, surfaceId('tile'))], AIR = 0;
+  const leg: Shootable = { id: 7, surface: surfaceId('fabric'), hit: (a, b) => { const h = rayCapsule(a, b, v3(20, 0, -60), v3(20, 0, -10), 6); return h ? { ...h, group: 'leg' } : null; } };
+  it('is hit where the bullet goes in; what lies below is hit under water', () => {
+    const [a, b] = shoot(rifle, pool(28), [], from, down).impacts as [Impact, Impact]; expect([a.kind, surfaceName(a.surface), a.wet ?? false]).toEqual(['water', 'water', false]); expect([b.kind, surfaceName(b.surface), b.wet]).toEqual(['wall', 'tile', true]);
+    expect(a.p.x).toBeCloseTo(0, 1); expect(a.p.z).toBeCloseTo(0, 1); expect(a.n).toEqual(v3(0, 0, 1)); expect(a.dist).toBeCloseTo(50 / D, 1); expect(b.p.z).toBeCloseTo(-28, 1); expect(b.dist).toBeCloseTo(78 / D, 1);
+  });
+  it('takes force from the bullet', () => { const wet = shoot(rifle, pool(80), [leg], from, down).impacts.at(-1)!, dry = shoot(rifle, pool(80, AIR), [leg], from, down).impacts.at(-1)!; expect([wet.kind, dry.kind]).toEqual(['body', 'body']); expect(wet.wet).toBe(true); expect(dry.wet ?? false).toBe(false); expect(wet.damage).toBeLessThan(dry.damage * 0.95); expect(wet.damage).toBeGreaterThan(0); });
+  it('swallows a bullet that has a long way to the bottom', () => { const f = shoot(rifle, pool(600), [], from, down); expect(f.impacts.map((i) => i.kind)).toEqual(['water']); expect(f.end.z).toBeLessThan(-20); expect(f.end.z).toBeGreaterThan(-200); });
+  it('is left alone by a level shot above it and by one from below', () => { expect(shoot(rifle, pool(28), [], v3(-50, 0, 5)).impacts).toEqual([]); expect(shoot(rifle, pool(600), [], v3(0, 0, -40), v3(0, 0, 1)).impacts).toEqual([]); });
+  it('surrounds a bullet that comes through the rim below the surface', () => { const rim = boxBrush(-5, -200, -28, 1, 200, 8, C.SOLID, surfaceId('fabric')), f = shoot(rifle, [boxBrush(1, -200, -28, 900, 200, 0, C.WATER, 0), rim, boxBrush(-900, -200, -90, 900, 200, -28, C.SOLID, surfaceId('tile'))], [], from, down); expect(f.impacts.map((i) => `${i.kind}${i.wet ? ' wet' : ''}`).slice(0, 3)).toEqual(['wall', 'exit wet', 'wall wet']); });
 });

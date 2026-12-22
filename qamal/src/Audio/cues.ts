@@ -14,7 +14,7 @@ const SOUND = 13500, dist = (a: V3, b: V3): number => Math.hypot(a.x - b.x, a.y 
 export function cuesOf(e: GameEvent, ear: V3): Cue[] {
   switch (e.type) {
     case 'shot': {
-      const hits = e.flights.flatMap((f) => f.impacts.slice(0, 2)).filter((i) => i.kind !== 'exit' || dist(i.p, ear) < 500).sort((a, b) => a.dist - b.dist).slice(0, e.flights.length > 1 ? 3 : 2), many = e.flights.length > 1 ? 0.6 : 1;
+      const hits = e.flights.flatMap((f) => f.impacts.slice(0, 2)).filter((i) => !i.wet && (i.kind !== 'exit' || dist(i.p, ear) < 500)).sort((a, b) => a.dist - b.dist).slice(0, e.flights.length > 1 ? 3 : 2), many = e.flights.length > 1 ? 0.6 : 1;
       return [{ key: `shot:${e.w.id}`, gain: e.w.sound.loud, send: 0.3 }, ...hits.map((i): Cue => ({ key: `strike:${i.kind === 'body' ? 'fabric' : i.kind === 'glass' ? 'glass' : surfaceName(i.surface)}`, gain: (i.kind === 'exit' ? 0.4 : 0.85) * many, at: i.p, near: 130, send: 0.35, delay: far(i.p, ear) }))];
     }
     case 'dry': return [{ key: 'dry', gain: 0.55, send: 0.1 }];

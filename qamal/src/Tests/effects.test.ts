@@ -3,7 +3,8 @@ import { Rng } from '../Engine/random.ts';
 import { Cases } from '../Effects/cases.ts';
 import { Marks, MARK } from '../Effects/marks.ts';
 import { KIND, Particles } from '../Effects/particles.ts';
-import { breakPane, hitDust, Loose, markOf } from '../Effects/recipes.ts';
+import { breakPane, hitDust, Loose, markOf, splash } from '../Effects/recipes.ts';
+import { Ripples } from '../Effects/ripples.ts';
 import { SURFACES, surfaceId } from '../Physics/surfaces.ts';
 import { clamp, dot, v3, type V3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
@@ -49,4 +50,14 @@ describe('spent cases', () => {
   it('do not go through walls', () => { const w = new CollisionWorld([floor(), box(-100, -40, 0, 100, -30, 200)]), c = new Cases(w, 8, () => {}); for (let i = 0; i < 8; i++) c.eject('pistol', v3(0, -14, 60), v3(0, -1, 0.3), v3(), new Rng(i)); for (let i = 0; i < 200; i++) c.step(1 / 60); for (const e of c.list) expect(e.xf.y).toBeGreaterThan(-30.1); });
   it('are taken away after a while, the oldest first', () => { const c = new Cases(new CollisionWorld([floor()]), 3, () => {}); for (let i = 0; i < 5; i++) c.eject('shell', v3(i * 50, 0, 40), v3(0, 1, 0), v3(), new Rng(i)); expect(c.list.filter((x) => x.live)).toHaveLength(3); for (let i = 0; i < 60 * 30; i++) c.step(1 / 60); expect(c.list.filter((x) => x.live)).toHaveLength(0); });
   it('come from every weapon that throws one', () => { const c = new Cases(new CollisionWorld([floor()]), 3, () => {}); c.eject('none', v3(), v3(0, 1, 0), v3(), new Rng(1)); expect(c.list.filter((x) => x.live)).toHaveLength(0); });
+});
+
+describe('water that is hit', () => {
+  const Z = 66, P = v3(10, 20, Z), rise = (power: number, much = 1): { top: number; low: number; n: number; late: number } => { const p = new Particles(900), o = { top: 0, low: 0, n: 0, late: 0 }; splash(P, LIGHT, new Rng(3), much, power, p.add); o.n = p.write(); for (let t = 0; t < 1.6; t += 1 / 60) { p.step(1 / 60); const n = p.write(); for (let i = 0; i < n; i++) { const h = p.a[i * 4 + 2]! - Z; o.top = Math.max(o.top, h); o.low = Math.min(o.low, h); } o.late = n; } return o; };
+  it('throws up drops that fall back and are gone where they meet the surface', () => { const s = rise(1); expect(s.n).toBeGreaterThan(12); expect(s.top).toBeGreaterThan(14); expect(s.top).toBeLessThan(70); expect(s.low).toBeGreaterThan(-5); /* one picture's fall */ expect(s.late).toBe(0); });
+  it('jumps higher when it is hit harder, and is less on weak machines', () => { expect(rise(1.8).top).toBeGreaterThan(rise(0.6).top * 1.3); expect(rise(1, 0.4).n).toBeLessThan(rise(1).n); });
+  it('carries rings that widen and die away; the oldest gives way', () => {
+    const r = new Ripples(3), of = (i: number): number[] => [...r.data.slice(i * 4, i * 4 + 4)]; r.add(1, 2, 0.5); expect(of(0)).toEqual([1, 2, 0, 0.5]); r.step(0.5); expect(of(0)[2]).toBeCloseTo(0.5, 5); expect(of(0)[3]).toBe(0.5);
+    r.step(Ripples.LIFE); expect(of(0)[3]).toBe(0); r.add(5, 5, 1); r.step(0.1); r.add(6, 6, 1); r.add(7, 7, 1); r.add(8, 8, 1); const xs = [0, 1, 2].map((i) => of(i)[0]); expect(xs.sort()).toEqual([6, 7, 8]); r.clear(); expect(Math.max(...[0, 1, 2].map((i) => of(i)[3]!))).toBe(0);
+  });
 });

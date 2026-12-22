@@ -4,7 +4,7 @@ import type { RGB } from '../Models/meshKit.ts';
 import { surfaceName, type SurfaceName } from '../Physics/surfaces.ts';
 import { cross, dot, norm, v3, type V3 } from '../Physics/vec.ts';
 import { MARK } from './marks.ts';
-import { KIND, type Grain } from './particles.ts';
+import { GRAVITY, KIND, type Grain } from './particles.ts';
 
 type Add = (g: Partial<Grain>) => void;
 /** Seconds until a wall is dusty again. */
@@ -52,6 +52,14 @@ export function hitDust(surface: number, p: V3, n: V3, dir: V3, light: RGB, r: R
   for (let i = some(q.chips); i > 0; i--) add({ kind: KIND.CHIP, p: at, v: away(around(out, 0.85, r), r.range(50, 210)), size: r.range(0.16, 0.5) * (0.6 + q.size * 0.4), life: r.range(0.7, 1.8), color: times(q.bits, light, r.range(0.7, 1.15)), alpha: 1, gravity: 1, drag: 0.6, spin: r.range(-18, 18), rise: 0, floor });
   for (let i = some(q.sparks); i > 0; i--) add({ kind: KIND.STREAK, p: at, v: away(around(back, 0.7, r), r.range(160, 620)), size: r.range(0.07, 0.15), life: r.range(0.12, 0.4), color: times([1, 0.62, 0.26], [1, 1, 1], r.range(9, 26)), alpha: 0, gravity: 0.8, drag: 2, trail: 0.024, rise: 0 });
   if (q.sparks > 5) add({ kind: KIND.GLOW, p: at, size: 3.2, grow: 10, life: 0.07, color: [9, 5.6, 2.6], alpha: 0, rise: 0 });
+}
+
+/** Water that jumps up where something goes in; `power` 1 is a rifle bullet. Every drop is gone when it meets the surface again. */
+export function splash(p: V3, light: RGB, r: Rng, much: number, power: number, add: Add): void {
+  const UP = v3(0, 0, 1), hard = Math.sqrt(power), fling = (wide: number, lo: number, hi: number): { p: V3; v: V3; gravity: number; life: number } => { const d = around(UP, wide, r), s = r.range(lo, hi) * hard; return { p, v: v3(d.x * s, d.y * s, d.z * s), gravity: 1, life: (2 * d.z * s) / GRAVITY }; }, some = (k: number): number => Math.max(1, Math.round(k * much));
+  for (let n = some(15), i = n; i > 0; i--) { const k = (i - r.next()) / n; add({ ...fling(0.08, 40 + 235 * k, 50 + 235 * k), size: r.range(1.6, 2.1) * (1 - 0.55 * k) * hard, grow: r.range(1, 4), color: times([0.86, 0.95, 0.97], light, r.range(0.95, 1.2)), alpha: r.range(0.5, 0.75), rise: 0.02, spin: r.range(-2, 2) }); } // a jet: broad below, thin at the top
+  for (let i = some(22); i > 0; i--) add({ kind: KIND.CHIP, ...fling(0.55, 90, 260), size: r.range(0.13, 0.32), color: times([0.82, 0.95, 1], light, r.range(1, 1.5)), alpha: 0.9, rise: 0, spin: r.range(-9, 9) });
+  for (let i = some(3); i > 0; i--) { const a = r.range(0, Math.PI * 2); add({ p: v3(p.x, p.y, p.z + 0.5), v: v3(Math.cos(a) * 14, Math.sin(a) * 14, 0), size: 1.6 * hard, grow: 10, drag: 2, life: r.range(0.35, 0.6), color: times([0.86, 0.94, 0.95], light), alpha: 0.28, rise: 0.05 }); }
 }
 
 /** A pane bursts: pieces from all over it, thrown along the shot, and fine dust. */
