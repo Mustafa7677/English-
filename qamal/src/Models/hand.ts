@@ -18,6 +18,13 @@ export const FINGERS: readonly Finger[] = [
   { base: [3.3, -1.12, 0], dir: dirZ(-4), dorsal: [0, 0, 1], len: [1.32, 0.78, 0.72], r: [0.375, 0.33, 0.3, 0.265], bindSpread: -13 },
 ];
 export const FOREARM = 10.6;
+/** How far behind the wrist the sleeve is sculpted, and how far it goes on in the picture: an arm stretched far out must not show where it was cut. */
+export const SLEEVE_CUT = 12.4, SLEEVE = 24;
+/** Draws the end of a sculpted sleeve out to its full length; the cloth keeps the scale of its pattern. */
+export function longSleeve(d: { pos: Float32Array; uv: Float32Array }): void {
+  const from = 1.4 - SLEEVE_CUT, k = (SLEEVE + from) / 1.4;
+  for (let i = 0; i < d.pos.length; i += 3) { const x = d.pos[i]!; if (x > from) continue; const to = from + (x - from) * k; d.pos[i] = to; d.uv[(i / 3) * 2]! *= to / x; }
+}
 /** 0 forearm at the elbow, 1 forearm at the wrist, 2 hand, 3.. three bones per finger. */
 export const ARM_BONES = 18;
 
@@ -105,7 +112,7 @@ export function sculptArm(team: 'att' | 'def', side: 'r' | 'l', fine: number): S
   add((x, y, z) => roundBox(x, Math.hypot(y, z * 1.28), 0, [-0.95, 1.28, 0], [0.62, 0.12, 1], 0.09) + wobble(x * 2, y * 2, z * 2) * 0.012, [-1.8, -1.7, -1.4], [-0.1, 1.7, 1.4], 0.085, 700, A ? 'leather' : 'nylon', A ? [0.4, 0.27, 0.18] : [0.28, 0.3, 0.32], 1, 0.3);
   add((x, y, z) => roundBox(x, y, z, [-0.95, -0.35, 1.04], [0.42, 0.8, 0.1], 0.07), [-1.6, -1.4, 0.7], [-0.3, 0.7, 1.35], 0.07, 200, 'nylon', A ? [0.5, 0.38, 0.26] : [0.4, 0.55, 0.6], 1, 0.2);
   // sleeve with folds that bunch up toward the elbow
-  add((x, y, z) => { const r = Math.hypot(y, z * 1.1), a = Math.atan2(z, y), t = Math.max(0, Math.min(1, (-x - 1.3) / 10)), fold = Math.sin(x * 2.3 + Math.sin(a * 2 + x * 0.6) * 1.5) * (0.04 + 0.11 * t) + wobble(x * 0.9, y * 0.8, z * 0.8) * 0.09; return smax((r - sleeveR(x) - fold) * 0.8, Math.max(-12.4 - x, x + 1.25), 0.12); }, [-12.6, -2.9, -2.8], [-1, 2.9, 2.8], 0.17, 3400, 'camo', sleeve, 1, 0);
+  add((x, y, z) => { const r = Math.hypot(y, z * 1.1), a = Math.atan2(z, y), t = Math.max(0, Math.min(1, (-x - 1.3) / 10)), fold = Math.sin(x * 2.3 + Math.sin(a * 2 + x * 0.6) * 1.5) * (0.04 + 0.11 * t) + wobble(x * 0.9, y * 0.8, z * 0.8) * 0.09; return smax((r - sleeveR(x) - fold) * 0.8, Math.max(-SLEEVE_CUT - x, x + 1.25), 0.12); }, [-12.6, -2.9, -2.8], [-1, 2.9, 2.8], 0.17, 3400, 'camo', sleeve, 1, 0);
   return out;
 }
 

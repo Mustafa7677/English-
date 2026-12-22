@@ -38,7 +38,7 @@ export function reloadClip(id: string, style: AnimStyle, dur: number, empty: boo
   if (style.reload === 'pistol') {
     const lock = empty ? [k(0, -tr, 0, 0, 0, 0, 0, true), k(e ? 0.775 : 0.7, -tr, 0, 0, 0, 0, 0, true), k(e ? 0.795 : 0.72, -tr * 1.04), k((e ? 0.835 : 0.74) + 0.012, 0, 0, 0, 0, 0, 0, true)] : [k(0)];
     return clip(dur, {
-      gun: [k(0), k(0.09, -0.6, 1.0, 1.7, 14, -12, 6), k(0.18, -0.8, 1.7, 2.7, 27, -18, 10), k(0.3, -0.9, 1.8, 2.9, 30, -19, 12), k(0.46, -0.7, 1.6, 2.6, 25, -17, 10), k(0.545 * q, -0.4, 1.5, 2.6, 24, -20, 9), k(0.585 * q, -0.4, 1.4, 3.5, 25, -23, 9), k(0.66 * q, -0.6, 1.2, 2.3, 17, -11, 7), ...(e ? [k(0.72, 0.2, 0.8, 1.5, -10, -8, 1), k(0.8, -0.6, 0.7, 1.7, -13, -10, 3), k(0.85, 0.6, 0.4, 0.7, -5, -3, 0)] : []), k(0.93, 0.15, 0, -0.1, -1, 0.8, 0), end(1)],
+      gun: [k(0), k(0.09, -0.6, 1.0, 1.7, 14, -12, 6), k(0.18, -0.8, 1.7, 2.7, 27, -18, 10), k(0.3, -0.9, 1.8, 2.9, 30, -19, 12), k(0.46, -0.7, 1.6, 2.6, 25, -17, 10), k(0.545 * q, -0.4, 1.5, 2.6, 24, -20, 9), k(0.585 * q, -0.4, 1.4, 3.5, 25, -23, 9), k(0.66 * q, -0.6, 1.2, 2.3, 17, -11, 7), ...(e ? [k(0.72, 0.2, 0.8, -1.5, -10, -8, 1), k(0.8, -0.6, 0.7, -1.3, -13, -10, 3), k(0.85, 0.6, 0.4, -0.9, -5, -3, 0)] : []), k(0.93, 0.15, 0, -0.1, -1, 0.8, 0), end(1)],
       parts: { mag: [k(0), k(0.12, 0, 0, 0, 0, 0, 0, true), { t: 0.17, v: away(1.5) }, { t: 0.25, v: away(9, -1, 0, -2) }, { t: 0.27, v: away(13, -1, 0, -3), show: false, s: true }, { t: 0.3, v: away(9, -5, 6, -5, 34), show: false, s: true }, { t: 0.36, v: away(8, -4, 4, -3, 26), show: true }, { t: 0.48 * q, v: away(4.4, -0.8, 0.7, 0, 8) }, { t: 0.53 * q, v: away(3.6), s: true }, { t: 0.575 * q, v: Z, s: true }], slide: lock },
       lh: [{ t: 0, at: 'fore' }, { t: 0.06, at: 'fore' }, { t: 0.24, at: 'low' }, { t: 0.3, at: 'mag' }, { t: 0.61 * q, at: 'mag' }, ...(e ? chargeHand : [{ t: 0.86, at: 'fore' }])],
       ev: [[0.12, 'magOut'], [0.36, 'cloth'], [0.565 * q, 'magIn'], ...(empty && !e ? ([[0.74, 'boltForward']] as [number, string][]) : []), ...ev],
@@ -46,35 +46,36 @@ export function reloadClip(id: string, style: AnimStyle, dur: number, empty: boo
   }
   if (style.reload === 'belt') {
     return clip(dur, {
-      gun: [k(0), k(0.07, -0.4, 1.5, 2.4, 9, -8, 7), k(0.16, -0.6, 2.2, 3.4, 16, -11, 10, true), k(0.3, -0.6, 2.3, 4.3, 21, -11, 11), k(0.42, -0.6, 2.2, 3.7, 20, -9, 10), k(0.53, -0.5, 2.2, 3.9, 19, -12, 10), k(0.56, -0.5, 2.2, 4.6, 20, -13, 10), k(0.66, -0.7, 2.2, 3.5, 13, -10, 9), k(0.75, -0.8, 2.0, 3.0, 12, -8, 9), k(0.775, -0.8, 2.0, 2.4, 12, -6, 9), k(0.86, 0.1, 1.1, 2.3, -16, -8, 1), k(0.9, -0.7, 0.9, 2.3, -18, -8, 2), k(0.945, 0.3, 0.2, 0.4, -4, -1, 0), end(1)],
+      // down and away while the hand is on the cover, up to show the box
+      gun: [k(0), k(0.07, 2, 1.5, -0.3, 9, -8, 7), k(0.16, 3.4, 2.2, -1.1, 16, -11, 10, true), k(0.3, 1.6, 2.3, 1.8, 21, -11, 11), k(0.42, 1.6, 2.2, 1.2, 20, -9, 10), k(0.53, 1.7, 2.2, 1.4, 19, -12, 10), k(0.56, 1.7, 2.2, 2.1, 20, -13, 10), k(0.66, 3.3, 2.2, -1, 13, -10, 9), k(0.75, 3.2, 2.0, -1.5, 12, -8, 9), k(0.775, 3.2, 2.0, -2.1, 12, -6, 9), k(0.86, 3.1, 1.1, -1.6, -16, -8, 1), k(0.9, 2.3, 0.9, -1.6, -18, -8, 2), k(0.945, 0.6, 0.2, -0.3, -4, -1, 0), end(1)],
       parts: {
-        cover: [k(0), k(0.115, 0, 0, 0, 0, 0, 0, true), k(0.185, 0, 0, 0, 0, 66), k(0.21, 0, 0, 0, 0, 61, 0, true), k(0.72, 0, 0, 0, 0, 61, 0, true), k(0.77, 0, 0, 0, 0, 0, 0, true)],
+        cover: [k(0), k(0.115, 0, 0, 0, 0, 0, 0, true), k(0.185, 0, 0, 0, 0, 56), k(0.21, 0, 0, 0, 0, 52, 0, true), k(0.72, 0, 0, 0, 0, 52, 0, true), k(0.77, 0, 0, 0, 0, 0, 0, true)],
         mag: [k(0), k(0.25, 0, 0, 0, 0, 0, 0, true), { t: 0.29, v: [0, 0.6, -2.2, 0, 0, 0] }, { t: 0.36, v: [-3, 5, -13, 12, 10, 0], s: true }, { t: 0.38, v: [-4, 6, -14, 12, 10, 0], show: false, s: true }, { t: 0.42, v: [-4, 6, -13, 12, 10, 0], show: true }, { t: 0.505, v: [-0.4, 1, -3, 3, 2, 0] }, { t: 0.545, v: Z, s: true }],
         belt: [{ t: 0, v: Z, show: !empty }, { t: 0.24, v: Z, show: !empty, s: true }, { t: 0.255, v: [0, 0.4, -1, 0, 0, 0], show: false, s: true }, { t: 0.42, v: [0, 1.4, -2.6, 24, 0, 0], show: false, s: true }, { t: 0.56, v: [0, 1.6, -2.4, 30, 0, 0], show: true, s: true }, { t: 0.655, v: Z, s: true }],
         bolt: [k(0), k(0.855, 0, 0, 0, 0, 0, 0, true), k(0.89, -tr, 0, 0, 0, 0, 0, true), k(0.915, -tr, 0, 0, 0, 0, 0, true), k(0.93, 0, 0, 0, 0, 0, 0, true)],
       },
-      lh: [{ t: 0, at: 'fore' }, { t: 0.03, at: 'fore' }, { t: 0.105, at: 'cover' }, { t: 0.2, at: 'cover' }, { t: 0.26, at: 'mag' }, { t: 0.55, at: 'mag' }, { t: 0.595, at: 'belt' }, { t: 0.665, at: 'belt' }, { t: 0.72, at: 'cover' }, { t: 0.78, at: 'cover' }, { t: 0.85, at: 'bolt' }, { t: 0.92, at: 'bolt' }, { t: 0.98, at: 'fore' }],
+      lh: [{ t: 0, at: 'fore' }, { t: 0.03, at: 'fore' }, { t: 0.105, at: 'cover' }, { t: 0.165, at: 'cover' }, { t: 0.25, at: 'mag' }, { t: 0.55, at: 'mag' }, { t: 0.595, at: 'belt' }, { t: 0.665, at: 'belt' }, { t: 0.72, at: 'cover' }, { t: 0.78, at: 'cover' }, { t: 0.85, at: 'bolt' }, { t: 0.92, at: 'bolt' }, { t: 0.98, at: 'fore' }],
       ev: [[0.12, 'coverOpen'], [0.255, 'magOut'], [0.42, 'cloth'], [0.545, 'magIn'], [0.6, 'belt'], [0.765, 'coverClose'], [0.88, 'boltBack'], [0.925, 'boltForward']],
     });
   }
-  const bull = style.reload === 'bullpup', rock = style.reload === 'rock' ? 15 : 0, sx = bull ? 5.2 : 0;
-  const boltClose: Key[] = style.charge === 'bolt' && style.reload === 'bolt' ? [] : bolt;
+  const bull = style.reload === 'bullpup', rock = style.reload === 'rock' ? 15 : 0, sx = bull ? 5.2 : 0, turn = style.reload === 'bolt', home = [0.25, 0.05, -0.18 * h, -1.6, 0.9, 0] as const;
+  const boltClose: Key[] = style.charge === 'bolt' && turn ? [] : bolt;
   const c = clip(dur, {
-    gun: [k(0), k(0.09, -0.3 + sx * 0.4, 1.1, 1.7, 11, -6, 5), k(0.175, -0.5 + sx, 2.3, 3.7, 27 / Math.sqrt(h), -13, 10), k(0.225, -0.5 + sx, 2.5, 3.3, 31 / Math.sqrt(h), -10, 12), k(0.27, -0.6 + sx, 2.5, 4.1, 33 / Math.sqrt(h), -13, 12), k(0.4, -0.7 + sx, 2.2, 3.6, 25, -12, 10), k(0.535 * q, -0.5 + sx, 2.3, 3.7, 28, -14, 10), k(0.585 * q, -0.4 + sx, 2.3, 4.6, 30, -17 / h, 10), k(0.66 * q, -0.7 + sx * 0.9, 2.1, 3.5, 23, -11, 9), ...(e ? (cp === 'handle' ? [k(0.72, 0.2, 1.7, 2.6, 24, -9, 6), k(0.795, -0.9, 1.6, 2.3, 27, -11, 9), k(0.845, 0.7, 1.2, 1.4, 14, -4, 3)] : [k(0.72, 0.2, 1.3, 2.8, -20, -10, 0), k(0.795, -0.8, 1.2, 2.9, -25, -12, 3), k(0.845, 0.7, 0.9, 1.5, -12, -4, -1)]) : []), k(0.92, 0.25, 0.05, -0.18 * h, -1.6, 0.9, 0), end(1)],
+    gun: [k(0), k(0.09, -0.3 + sx * 0.4, 1.1, 1.7, 11, -6, 5), k(0.175, -0.5 + sx, 2.3, 3.7, 27 / Math.sqrt(h), -13, 10), k(0.225, -0.5 + sx, 2.5, 3.3, 31 / Math.sqrt(h), -10, 12), k(0.27, -0.6 + sx, 2.5, 4.1, 33 / Math.sqrt(h), -13, 12), k(0.4, -0.7 + sx, 2.2, 3.6, 25, -12, 10), k(0.535 * q, -0.5 + sx, 2.3, 3.7, 28, -14, 10), k(0.585 * q, -0.4 + sx, 2.3, 4.6, 30, -17 / h, 10), k(0.66 * q, -0.7 + sx * 0.9, 2.1, 3.5, 23, -11, 9), ...(!e ? [k(0.92, ...home)] : turn ? [k(0.73, 5.5, 0.5, -3, -12, -6.5, 8), k(0.8, 5.2, 0.5, -3.2, -14, -7, 9), k(0.875, 5.8, 0.4, -2.8, -11, -5.6, 6), k(0.95, 1.2, 0.1, -0.7, -3, -1.2, 1)] : cp === 'handle' ? [k(0.72, 0.2, 1.7, -0.4, 24, -9, 6), k(0.795, -0.9, 1.6, -0.7, 27, -11, 9), k(0.845, 0.7, 1.2, -0.5, 14, -4, 3), k(0.92, ...home)] : [k(0.72, 0.2, 1.3, -0.2, -20, -10, 0), k(0.795, -0.8, 1.2, -0.1, -25, -12, 3), k(0.845, 0.7, 0.9, -0.4, -12, -4, -1), k(0.92, ...home)]), end(1)],
     parts: { mag: [k(0), k(0.215, 0, 0, 0, 0, 0, 0, true), { t: 0.25, v: [m[0] * 0.7, 0, m[2] * 0.7, 0, -rock, 0] }, { t: 0.31, v: away(4.6, 0.4, 0.8, 0, -rock * 0.8) }, { t: 0.385, v: away(11, -1.5, 6, -3, 10), s: true }, { t: 0.4, v: away(12, -2, 7, -4, 12), show: false, s: true }, { t: 0.42, v: away(12, -2, 7, -4, 12), show: true }, { t: 0.515 * q, v: away(3.2, 0.3, 0.6, 0, -rock * 0.9) }, { t: 0.555 * q, v: [m[0] * 1.1, 0, m[2] * 1.1, 0, -rock, 0] }, { t: 0.588 * q, v: Z, s: true }], ...(boltClose.length ? { [cp]: boltClose } : {}) },
-    lh: [{ t: 0, at: 'fore' }, { t: 0.03, at: 'fore' }, { t: 0.185, at: 'mag' }, { t: 0.625 * q, at: 'mag' }, ...(style.reload === 'bolt' ? [{ t: 0.82, at: 'fore' }] : e ? chargeHand : [{ t: 0.86, at: 'fore' }])],
+    lh: [{ t: 0, at: 'fore' }, { t: 0.03, at: 'fore' }, { t: 0.185, at: 'mag' }, { t: 0.625 * q, at: 'mag' }, ...(turn ? [{ t: 0.82, at: 'fore' }] : e ? chargeHand : [{ t: 0.86, at: 'fore' }])],
     ev: [[0.225, 'magOut'], [0.41, 'cloth'], [0.585 * q, 'magIn'], ...(boltClose.length ? ev : [])],
   });
-  if (e && style.reload === 'bolt') { c.rh = [{ t: 0, at: 'main' }, { t: 0.655, at: 'main' }, { t: 0.735, at: 'bolt' }, { t: 0.885, at: 'bolt' }, { t: 0.965, at: 'main' }]; c.parts.bolt = boltKeys(0.74, 0.88, tr); c.ev.push([0.75, 'boltUp'], [0.79, 'boltBack'], [0.84, 'boltForward'], [0.87, 'boltDown']); c.ev.sort((a, b) => a[0] - b[0]); }
+  if (e && turn) { c.rh = [{ t: 0, at: 'main' }, { t: 0.655, at: 'main' }, { t: 0.735, at: 'bolt' }, { t: 0.885, at: 'bolt' }, { t: 0.965, at: 'main' }]; c.parts.bolt = boltKeys(0.74, 0.88, tr); c.ev.push([0.75, 'boltUp'], [0.79, 'boltBack'], [0.84, 'boltForward'], [0.87, 'boltDown']); c.ev.sort((a, b) => a[0] - b[0]); }
   return c;
 }
 /** Turn-pull-push-turn of a bolt between two moments. */
 function boltKeys(a: number, b: number, tr: number): Key[] { const d = b - a, up = -58; return [k(0), k(a, 0, 0, 0, 0, 0, 0, true), k(a + d * 0.2, 0, 0, 0, up, 0, 0, true), k(a + d * 0.45, -tr, 0, 0, up, 0, 0, true), k(a + d * 0.52, -tr, 0, 0, up, 0, 0, true), k(a + d * 0.8, 0, 0, 0, up, 0, 0, true), k(b, 0, 0, 0, 0, 0, 0, true)]; }
 
-/** Working the bolt after a shot. */
-export function boltCycleClip(id: string, style: AnimStyle, dur: number): Clip {
-  const tr = HOLDS[id]!.travel, h = style.heft;
-  return clip(dur, { gun: [k(0), k(0.2, -0.2, 0.7, 0.9, -7, -3, 1), k(0.36, -0.9 * h, 1.2, 1.5, -15, -6, 3), k(0.52, -1.3 * h, 1.3, 1.6, -17, -6.5, 4), k(0.68, 0.3, 1.0, 1.1, -13, -4, 1.5), k(0.8, 0, 0.4, 0.3, -5, -0.6, 0.6), end(1)], rh: [{ t: 0, at: 'main' }, { t: 0.12, at: 'main' }, { t: 0.26, at: 'bolt' }, { t: 0.78, at: 'bolt' }, { t: 0.95, at: 'main' }], parts: { bolt: boltKeys(0.27, 0.77, tr) }, ev: [[0.29, 'boltUp'], [0.42, 'boltBack'], [0.45, 'case'], [0.62, 'boltForward'], [0.74, 'boltDown']] });
+/** Working the bolt after a shot. The rifle goes forward and down: the hand stays in the lower corner and the target in sight. */
+export function boltCycleClip(id: string, dur: number): Clip {
+  const tr = HOLDS[id]!.travel;
+  return clip(dur, { gun: [k(0), k(0.2, 3, 0.3, -1.6, -6, -3.5, 3), k(0.34, 6, 0.45, -3.2, -12, -6.5, 8), k(0.52, 5.5, 0.5, -3.2, -14, -7, 9), k(0.68, 6, 0.4, -2.8, -11, -5.6, 6), k(0.82, 2, 0.1, -1, -4, -2, 2), end(1)], rh: [{ t: 0, at: 'main' }, { t: 0.12, at: 'main' }, { t: 0.26, at: 'bolt' }, { t: 0.78, at: 'bolt' }, { t: 0.95, at: 'main' }], parts: { bolt: boltKeys(0.27, 0.77, tr) }, ev: [[0.29, 'boltUp'], [0.42, 'boltBack'], [0.45, 'case'], [0.62, 'boltForward'], [0.74, 'boltDown']] });
 }
 export function pumpClip(id: string, dur: number): Clip {
   const tr = HOLDS[id]!.travel;

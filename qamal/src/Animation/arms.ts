@@ -4,6 +4,8 @@ import { basis, twoBone, unit, Xf, type N3 } from './xf.ts';
 
 export const UPPER_ARM = 11.4;
 export type Side = 'r' | 'l';
+/** First-person arms, in view space: where they start and where the elbows point. */
+export const SHOULDER: Readonly<Record<Side, N3>> = { r: [-3.4, -8.2, -9.6], l: [-2.2, 8.4, -10.2] }, POLE: Readonly<Record<Side, N3>> = { r: [-0.35, -0.75, -0.8], l: [-0.25, 0.7, -0.9] };
 const FINGER_TMP = Array.from({ length: 15 }, () => new Xf());
 
 /** Skinning bones of one arm. Index 0 and 1 are the forearm (at the elbow and near the wrist), 2 the hand, then the fingers. */

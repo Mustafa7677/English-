@@ -1,8 +1,8 @@
 /** First-person arms and weapon on the GPU. The animation side decides where everything is; this only draws it. */
 import * as THREE from 'three';
-import { ArmRig } from '../Animation/arms.ts';
-import { Xf, type N3 } from '../Animation/xf.ts';
-import { ARM_BONES, type HandPose } from '../Models/hand.ts';
+import { ArmRig, POLE, SHOULDER } from '../Animation/arms.ts';
+import { Xf } from '../Animation/xf.ts';
+import { ARM_BONES, longSleeve, type HandPose } from '../Models/hand.ts';
 import { skinFromFile, type ModelFile, type SkinMeshData } from '../Models/modelFile.ts';
 import { weaponModel } from '../Models/weapons/index.ts';
 import type { LayerOf } from './meshBuffers.ts';
@@ -11,7 +11,7 @@ import { partGeometry, PartMeshes, rawMesh, type PartGeometry } from './partMesh
 import { BoneTexture, skinGeometry, skinMaterial } from './skinned.ts';
 
 export interface HandState { xf: Xf; pose: HandPose; show: boolean }
-const IDENT = new Xf(), SHOULDER: Record<'r' | 'l', N3> = { r: [-3.4, -8.2, -9.6], l: [-2.2, 8.4, -10.2] }, POLE: Record<'r' | 'l', N3> = { r: [-0.35, -0.75, -0.8], l: [-0.25, 0.7, -0.9] };
+const IDENT = new Xf();
 
 export class ViewRig {
   readonly group = new THREE.Group();
@@ -28,7 +28,7 @@ export class ViewRig {
   setArms(file: ModelFile): void {
     for (const s of ['r', 'l'] as const) {
       const old = this.meshes[s]; if (old) { this.group.remove(old); old.geometry.dispose(); }
-      const d = skinFromFile(file.meta[s] as never, file.arrays, s) as SkinMeshData; if (s === 'l') { d.bone = d.bone.map((b, i) => (d.weight[i] ? b + ARM_BONES : 0)); }
+      const d = skinFromFile(file.meta[s] as never, file.arrays, s) as SkinMeshData; longSleeve(d); if (s === 'l') { d.bone = d.bone.map((b, i) => (d.weight[i] ? b + ARM_BONES : 0)); }
       this.group.add((this.meshes[s] = rawMesh(skinGeometry(d, this.layer, s === 'l'), this.gloveMat)));
     }
   }

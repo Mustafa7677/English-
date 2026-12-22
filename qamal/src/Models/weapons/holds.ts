@@ -34,7 +34,7 @@ const palmAt = (on: string, side: 1 | -1, p: N3, x: N3, z: N3, pose: Pose = 'rel
 const over = (p: N3): HandAt => pinchAt('bolt', -1, p, [0.32, -0.8, -0.5], [0.15, -0.45, 0.88]);
 const leftHandle = (p: N3): HandAt => pinchAt('handle', -1, p, [0.5, -0.66, -0.55], [-0.1, 0.5, 0.86]);
 /** Right hand on the knob of a turning bolt. */
-const knob = (p: N3): HandAt => pinchAt('bolt', 1, p, [0.72, 0.5, -0.48], [0.3, -0.35, 0.88]);
+const knob = (p: N3): HandAt => pinchAt('bolt', 1, p, [0.62, 0.72, 0.32], [0.55, -0.7, 0.45]);
 const rack = (z: number): HandAt => pinchAt('slide', -1, [-0.9, -0.1, z], [0.22, -0.88, -0.42], [0.05, -0.4, 0.9]);
 /** Left hand closed over the right one on a pistol. */
 const support = (dx = 0, w = 0): HandAt => ({ on: 'body', p: [-2.35 + dx, 2.55 + w, -1.15], q: euler(-80, 16, -29), set: { 0: [2, 8, 10, 10] } });
