@@ -51,7 +51,7 @@ export class Hud {
     this.belt.classList.toggle('shown', this.t < this.beltUntil); if (this.t > this.newsUntil) this.news.hidden = true;
     const scoped = first.scope > 0.6; this.lens.hidden = !scoped; const gap = Math.round(gapOf(g.cone, first.fov, innerHeight)) + 2, aim = scoped || g.dead > 0 ? 'none' : w.mag ? String(gap) : 'dot';
     if (aim !== was.aim) { was.aim = aim; this.aim.hidden = aim === 'none'; const i = this.aim.children as HTMLCollectionOf<HTMLElement>; for (let n = 0; n < 4; n++) i[n]!.hidden = aim === 'dot'; i[0]!.style.transform = `translateX(${-gap}px)`; i[1]!.style.transform = `translateX(${gap}px)`; i[2]!.style.transform = `translateY(${-gap}px)`; i[3]!.style.transform = `translateY(${gap}px)`; }
-    const hint = this.fingers ? '' : w.mag && now.mag === 0 && a.phase === 'ready' ? say('reloadHint', 'R') : ''; if (hint !== was.hint) { was.hint = hint; this.hint.hidden = !hint; this.hint.textContent = hint; } if (this.tips.hidden !== this.t > this.tipUntil) this.tips.hidden = !this.tips.hidden;
+    const hint = this.fingers ? '' : w.mag && now.mag === 0 && a.phase === 'ready' ? say('reloadHint', 'R') : ''; if (hint !== was.hint) { was.hint = hint; this.hint.hidden = !hint; this.hint.textContent = hint; } const told = this.t > this.tipUntil || !!hint; if (this.tips.hidden !== told) this.tips.hidden = told;
     if ((this.t * 30) % 1 < dt * 30) { const p = g.player.pos; this.radar.draw(p, this.c.controls.yaw, g.dummies); const n = placeAt(g.map, p), s = n ? say(n) : ''; if (s && s !== was.place) { was.place = s; this.place.textContent = s; } }
   }
 }
