@@ -30,13 +30,15 @@ export class MatchHud {
       case 'kill': this.line(e.who, e.by, e.w, e.head); if (e.who === m.me) this.by = { f: e.by, w: e.w }; else if (e.by === m.me) this.tell(say('downed', nameOf(e.who))); break;
       case 'hurt': if (e.from) this.wound(woundAt(this.c.controls.yaw, m.player.pos, e.from), e.amount); break;
       case 'spawn': this.by = null; break;
+      case 'visit': this.add('', el('b', this.side(e.who), say(e.here ? 'cameIn' : 'wentOut', nameOf(e.who)))); break;
       case 'restart': this.lines = []; this.feed.replaceChildren(); this.loud.clear(); break;
       default:
     }
   }
   private line(who: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean): void {
-    const mine = who.kind === 'me' || by?.kind === 'me', e = el('li', mine ? 'mine' : '', by && by !== who ? el('b', this.side(by), nameOf(by)) : null, el('span', head ? 'head' : '', w && by ? w.name : say('height')), el('b', this.side(who), nameOf(who))); this.feed.append(e); this.lines.push({ e, until: this.t + LINE }); while (this.lines.length > LINES) this.lines.shift()!.e.remove();
+    const mine = who.kind === 'me' || by?.kind === 'me'; this.add(mine ? 'mine' : '', by && by !== who ? el('b', this.side(by), nameOf(by)) : null, el('span', head ? 'head' : '', w && by ? w.name : say('height')), el('b', this.side(who), nameOf(who)));
   }
+  private add(kind: string, ...words: (HTMLElement | null)[]): void { const e = el('li', kind, ...words); this.feed.append(e); this.lines.push({ e, until: this.t + LINE }); while (this.lines.length > LINES) this.lines.shift()!.e.remove(); }
   private side(f: Fighter): string { const me = this.c.match?.me; return !me || !f.team ? (f === me ? 'mate' : '') : f.team === me.team ? 'mate' : 'foe'; }
   private tell(s: string): void { this.told.textContent = s; this.told.hidden = false; this.toldUntil = this.t + 1.7; }
   private wound(angle: number, amount: number): void { const i = el('i'); i.style.rotate = `${angle}deg`; i.style.setProperty('--w', String(Math.min(1.5, 0.7 + amount / 60))); this.wounds.append(i); i.animate([{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], 1100).finished.then(() => i.remove(), () => i.remove()); }

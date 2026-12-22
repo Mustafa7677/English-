@@ -11,19 +11,20 @@ export interface Settings {
   sensitivity: number; invertY: boolean;
   /** Loudness 0..1. */ master: number; effects: number; ambience: number;
   /** Weapons taken from the rack. */ primary: string; sidearm: string;
-  /** The match that was chosen last: how it is played, how many bots, how strong they are. */ mode: Mode; bots: number; level: number; /** How others call the player. */ name: string;
+  /** The match that was chosen last: how it is played, how many bots, how strong they are. */ mode: Mode; bots: number; level: number; /** The same for the room that was opened last. */ roomMode: Mode; roomBots: number; /** How others call the player. */ name: string; /** Kept from the last time somebody signed in, or empty. */ ticket: string;
 }
-export const DEFAULTS: Readonly<Settings> = { language: 'kk', quality: 'auto', brightness: 1, sensitivity: 2, invertY: false, master: 0.8, effects: 1, ambience: 0.7, primary: 'qasqyr', sidearm: 'tulki', mode: 'free', bots: 6, level: 0, name: '' };
-/** Lowest and highest value of each number. */
-export const RANGE = { brightness: [0.6, 1.6], sensitivity: [0.2, 8], master: [0, 1], effects: [0, 1], ambience: [0, 1], bots: [1, 9], level: [0, 3] } as const;
+export const DEFAULTS: Readonly<Settings> = { language: 'kk', quality: 'auto', brightness: 1, sensitivity: 2, invertY: false, master: 0.8, effects: 1, ambience: 0.7, primary: 'qasqyr', sidearm: 'tulki', mode: 'free', bots: 6, level: 0, roomMode: 'free', roomBots: 4, name: '', ticket: '' };
+/** Lowest and highest value of each number, and which of them are counted. */
+export const RANGE = { brightness: [0.6, 1.6], sensitivity: [0.2, 8], master: [0, 1], effects: [0, 1], ambience: [0, 1], bots: [1, 9], level: [0, 3], roomBots: [0, 9] } as const;
 export const LANGUAGES: Record<Language, string> = { kk: 'Қазақша', ru: 'Русский', en: 'English' };
+const WHOLE: readonly string[] = ['bots', 'level', 'roomBots'];
 const QUALITIES: readonly string[] = ['auto', 'low', 'medium', 'high', 'ultra'];
 
 /** Makes valid settings of whatever was stored. */
 export function repair(raw: unknown): Settings {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof Settings, unknown>>, s: Settings = { ...DEFAULTS };
-  for (const k of Object.keys(RANGE) as (keyof typeof RANGE)[]) { const v = r[k]; if (typeof v === 'number' && Number.isFinite(v)) s[k] = clamp(k === 'bots' || k === 'level' ? Math.round(v) : v, RANGE[k][0], RANGE[k][1]); }
-  if (typeof r.language === 'string' && r.language in LANGUAGES) s.language = r.language as Language; if (typeof r.quality === 'string' && QUALITIES.includes(r.quality)) s.quality = r.quality as Settings['quality']; if (typeof r.invertY === 'boolean') s.invertY = r.invertY; if (MODES.includes(r.mode as Mode)) s.mode = r.mode as Mode; if (typeof r.name === 'string') s.name = tidy(r.name);
+  for (const k of Object.keys(RANGE) as (keyof typeof RANGE)[]) { const v = r[k]; if (typeof v === 'number' && Number.isFinite(v)) s[k] = clamp(WHOLE.includes(k) ? Math.round(v) : v, RANGE[k][0], RANGE[k][1]); }
+  if (typeof r.language === 'string' && r.language in LANGUAGES) s.language = r.language as Language; if (typeof r.quality === 'string' && QUALITIES.includes(r.quality)) s.quality = r.quality as Settings['quality']; if (typeof r.invertY === 'boolean') s.invertY = r.invertY; for (const k of ['mode', 'roomMode'] as const) if (MODES.includes(r[k] as Mode) && (k === 'roomMode' || r[k] !== 'together')) s[k] = r[k] as Mode; if (typeof r.name === 'string') s.name = tidy(r.name); if (typeof r.ticket === 'string' && /^[0-9a-f]{64}$/.test(r.ticket)) s.ticket = r.ticket;
   const fits = (id: unknown, slot: number): id is string => typeof id === 'string' && isWeapon(id) && weapon(id).slot === slot; if (fits(r.primary, 1)) s.primary = r.primary; if (fits(r.sidearm, 2)) s.sidearm = r.sidearm; return s;
 }
 

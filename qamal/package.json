@@ -19,6 +19,7 @@
     "export:maps": "node tools/exportMaps.ts"
   },
   "dependencies": {
+    "peerjs": "^1.5.5",
     "three": "^0.188.0",
     "ws": "^8.23.4"
   },

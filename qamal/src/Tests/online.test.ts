@@ -19,6 +19,10 @@ describe('a room with friends', () => {
     expect([a.m.keeper, b.m.keeper]).toEqual([true, false]); expect(a.who('Болат').kind).toBe('far'); expect(b.who('Болат')).toBe(b.m.me); const n = [1, 2].map((t) => a.m.all.filter((f) => f.team === t).length); expect(Math.abs(n[0]! - n[1]!)).toBe(1); expect(a.of('visit').map((e) => [e.who.name, e.here])).toEqual([['Болат', true]]); expect(r.pages).toHaveLength(2);
   });
 
+  it('says when the line has been broken for longer than a moment, and when the room is closed for good', () => {
+    const { r, a } = two(); expect(a.m.trouble).toBe(null); a.wire.onLine(false); r.wait(1); expect(a.m.trouble, 'a moment is no matter').toBe(null); a.wire.onLine(false); r.wait(1.5); expect(a.m.trouble).toBe('lineLost'); a.wire.onLine(true); expect(a.m.trouble).toBe(null); a.wire.onEnd(); expect(a.m.trouble).toBe('roomShut');
+  });
+
   it('lets nobody see those who have not come in yet, and tells who waits at the door', () => {
     const r = new Room(), a = r.add('aaa', 'Алия', { bots: 1 }), b = r.add('bbb', 'Болат'); expect(b.m.open).toBe(false); r.wait(0.6); expect(a.m.people).toHaveLength(1); expect(b.m.people.map((f) => f.kind)).toEqual(['far']); expect(a.m.guests).toEqual([{ name: 'Болат', here: false }]); expect(b.m.guests).toEqual([{ name: 'Алия', here: false }]); expect(a.m.me.dead).toBeGreaterThan(0);
     a.m.enter(); r.wait(0.4); expect(b.m.guests).toEqual([{ name: 'Алия', here: true }]); expect(b.who('Алия').dead).toBe(0); expect(a.m.me.dead).toBe(0);

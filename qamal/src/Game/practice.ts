@@ -15,7 +15,7 @@ import type { Flight, HitGroup } from '../Weapons/ballistics.ts';
 import { weapon, type WeaponDef } from '../Weapons/defs.ts';
 import { Arena, equip } from './arena.ts';
 import { bodyOf, hurtDummy, newDummy, resetDummy, stepDummy, type Dummy } from './dummies.ts';
-import type { Command, GameEvent, Session } from './session.ts';
+import type { Command, GameEvent, Mark, Session } from './session.ts';
 import { SPOTS } from './spots.ts';
 
 export type { Command, GameEvent } from './session.ts';
@@ -39,6 +39,7 @@ export class Practice implements Session {
   /** Begins anew with the weapons at hand. */
   restart(): void { Object.assign(this.stats, { shots: 0, hits: 0, heads: 0, kills: 0 }); this.dummies.forEach(resetDummy); this.arena.mend(); this.arms = newArms(this.arms.items.map((i) => i.w)); this.emit({ type: 'restart' }); this.spawn(); }
   give(id: string): void { equip(this.arms, id); }
+  marks(): Mark[] { return this.dummies.filter((d) => d.state === 'up').map(({ id, pos: p }) => ({ id, head: v3(p.x, p.y, p.z + 64.7), chest: v3(p.x, p.y, p.z + 49.5) })); }
 
   tick(c: Command): void {
     this.time += DT; this.cmd = c; for (const d of this.dummies) stepDummy(d, this.world, this.player.pos, this.emit);

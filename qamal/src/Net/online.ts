@@ -24,6 +24,8 @@ import { pack, unpack, type Fall, type Hit, type News, type Person } from './wir
 
 /** Ticks between two messages; seconds after which a page that says nothing is taken out; seconds for which hits and falls are repeated. */
 const EVERY = 3, SILENT = 3, REPEAT = 1.2;
+/** A line that is broken for a shorter time is not worth a word, seconds. */
+const BLINK = 2;
 /** Seconds for which words of a page that has gone may still be on their way. */
 const ECHO = 1;
 /** What a page knows before it has heard from whoever keeps the room. */
@@ -38,15 +40,17 @@ interface Deeds { uses: number; stab: boolean; empty: boolean }
 export class Online extends Match {
   readonly link: Link; private now: () => number; private peers = new Map<string, Peer>(); /** When pages have gone. */ private gone = new Map<string, number>(); /** Everybody whom other pages move. */ private folk = new Map<number, Puppet>();
   /** How often the room has had a keeper, if this page is it; otherwise 0. */ private term = 0; /** Who keeps the room, if it is another page, and that page's term. */ private boss: string | null = null; private bossTerm = 0; /** Number of the round, 0 as long as nothing is known. */ private round = 0;
-  /** The player has not come in yet. */ absent = true; /** The player is not at the keys: once down, they stay down. */ away = false; private hits: (Hit & { at: number })[] = []; private falls: (Fall & { at: number })[] = []; private count = 0; private quiet = 0; private was: number; private deeds = new WeakMap<Fighter, Deeds>(); private struck: Extract<GameEvent, { type: 'hit' }> | null = null; /** Kills of people who have left. */ private past = new Map<number, { team: number; kills: number }>(); /** The same as the keeper of the room says. */ private told: [number, number] = [0, 0];
+  /** The player has not come in yet. */ absent = true; /** The player is not at the keys: once down, they stay down. */ away = false; /** Since when the line is broken, and whether for good. */ private cut: number | null = null; private shut = false; private hits: (Hit & { at: number })[] = []; private falls: (Fall & { at: number })[] = []; private count = 0; private quiet = 0; private was: number; private deeds = new WeakMap<Fighter, Deeds>(); private struck: Extract<GameEvent, { type: 'hit' }> | null = null; /** Kills of people who have left. */ private past = new Map<number, { team: number; kills: number }>(); /** The same as the keeper of the room says. */ private told: [number, number] = [0, 0];
 
   constructor(place: MapData | Arena, loadout: readonly string[], o: Entry) {
-    super(place, loadout, o.rules ?? NOTHING, o.seed, o.nav, o.name); this.link = o.link; this.now = o.now ?? ((): number => performance.now() / 1000); this.was = this.now(); this.me.dead = Infinity; if (o.rules) this.term = this.round = 1; o.link.onState = (from, x) => this.hear(from, x); o.link.onLeave = (who) => { this.gone.set(who, this.now()); this.lose(who); };
+    super(place, loadout, o.rules ?? NOTHING, o.seed, o.nav, o.name); this.link = o.link; this.now = o.now ?? ((): number => performance.now() / 1000); this.was = this.now(); this.me.dead = Infinity; if (o.rules) this.term = this.round = 1; o.link.onState = (from, x) => this.hear(from, x); o.link.onLeave = (who) => { this.gone.set(who, this.now()); this.lose(who); }; o.link.onLine = (good) => { this.cut = good ? null : this.cut ?? this.now(); }; o.link.onEnd = () => { this.shut = true; };
   }
   /** This page keeps the room. */
   get keeper(): boolean { return this.term > 0; }
   /** The rules are known, so one can come in. */
   get open(): boolean { return this.round > 0; }
+  /** What is wrong with the line to the others, as the key of a text. */
+  get trouble(): 'lineLost' | 'roomShut' | null { return this.shut ? 'roomShut' : this.cut !== null && this.now() - this.cut > BLINK ? 'lineLost' : null; }
   /** The other pages, and whether their player has come in. */
   get guests(): { name: string; here: boolean }[] { return [...this.peers.values()].filter((p) => p.here).map((p) => ({ name: p.last.name, here: p.last.people.some((x) => x.id === p.last.me) })); }
   override get sides(): [number, number] { const s = super.sides, p = this.before; return [s[0] + p[0], s[1] + p[1]]; }
@@ -57,7 +61,7 @@ export class Online extends Match {
   enter(): void {
     if (!this.absent || !this.open) return; const m = this.me, mode = this.rules.mode; this.absent = false; m.team = 0; m.team = mode === 'free' ? 0 : mode === 'together' ? 1 : this.smaller(); m.look = m.team ? (m.team === 1 ? 'att' : 'def') : [...this.folk.values()].filter((p) => !p.bot).length % 2 ? 'def' : 'att'; this.place(m, true); this.quiet = 0;
   }
-  leave(): void { this.link.onState = this.link.onLeave = this.link.onLine = () => {}; this.link.leave(); }
+  leave(): void { this.link.onState = this.link.onLeave = this.link.onLine = this.link.onEnd = () => {}; this.link.leave(); }
 
   // ---------------------------------------------------------------- one tick
   override tick(c: Command): void {

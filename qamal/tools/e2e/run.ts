@@ -1,7 +1,8 @@
 /**
- * Plays the built game in headless Chromium the way a person does: with keys and mouse, with fingers, against bots, and
- * where things go wrong, all at the same time. Usage: node tools/e2e/run.ts [folder for pictures] [keys | fingers |
- * bots | trouble]. Draws in software, so the picture is small and only what happens is judged, not the speed.
+ * Plays the built game in headless Chromium the way a person does: with keys and mouse, with fingers, against bots, with a
+ * friend, and where things go wrong, all at the same time. Usage: node tools/e2e/run.ts [folder for pictures] [keys |
+ * fingers | bots | friends | trouble]. Draws in software, so the picture is small and only what happens is judged, not the
+ * speed.
  */
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -14,11 +15,11 @@ interface Finger { x: number; y: number; id: number }
 interface Edges { left: number; top: number; right: number; bottom: number }
 interface Page {
   on(e: 'console', f: (m: { text(): string; type(): string }) => void): void; on(e: 'pageerror', f: (e: Error) => void): void; goto(u: string): Promise<unknown>; evaluate<T>(f: string): Promise<T>; waitForFunction(f: string, a: undefined, o: { timeout: number }): Promise<unknown>;
-  click(s: string): Promise<void>; textContent(s: string): Promise<string | null>; screenshot(o: { path: string }): Promise<unknown>; waitForTimeout(ms: number): Promise<void>; keyboard: { down(k: string): Promise<void>; up(k: string): Promise<void>; press(k: string): Promise<void> }; mouse: { down(o?: object): Promise<void>; up(o?: object): Promise<void> };
+  click(s: string): Promise<void>; fill(s: string, v: string): Promise<void>; inputValue(s: string): Promise<string>; textContent(s: string): Promise<string | null>; screenshot(o: { path: string }): Promise<unknown>; waitForTimeout(ms: number): Promise<void>; keyboard: { down(k: string): Promise<void>; up(k: string): Promise<void>; press(k: string): Promise<void>; type(s: string): Promise<void> }; mouse: { down(o?: object): Promise<void>; up(o?: object): Promise<void> };
   close(): Promise<void>; route(u: string, f: (r: { fulfill(o: { status: number; body: string }): Promise<void> }) => Promise<void>): Promise<void>; unroute(u: string): Promise<void>; addInitScript(f: string): Promise<void>;
   context(): { newCDPSession(p: Page): Promise<{ send(m: 'Input.dispatchTouchEvent', o: { type: 'touchStart' | 'touchMove' | 'touchEnd'; touchPoints: Finger[] }): Promise<unknown>; send(m: 'Emulation.setSafeAreaInsetsOverride', o: { insets: Edges }): Promise<unknown> }> };
 }
-interface Browser { newPage(o: object): Promise<Page>; close(): Promise<void> }
+interface Browser { newPage(o: object): Promise<Page>; newContext(o: object): Promise<{ newPage(): Promise<Page>; close(): Promise<void> }>; close(): Promise<void> }
 let chromium: { launch(o: object): Promise<Browser> }; try { ({ chromium } = require('playwright') as { chromium: typeof chromium }); } catch { console.error('This check needs Playwright: npm install --no-save playwright && npx playwright install chromium'); process.exit(2); }
 
 const [out, only] = process.argv.slice(2); if (out) mkdirSync(out, { recursive: true }); const begun = Date.now(), clock = (): string => `${((Date.now() - begun) / 1000).toFixed(0).padStart(3)} s`; let failed = 0;
@@ -34,7 +35,7 @@ class Visitor {
   /** Opens the game and waits for the first page. */
   async arrive(base: string): Promise<void> {
     await this.page.goto(`${base}/?test&quality=low`); await this.until('the wall says how far loading is, in Kazakh', "document.querySelector('.laying p')?.textContent.length > 3 && document.documentElement.lang === 'kk'"); await this.shot('1-loading');
-    await this.until('the town loads and the first page opens', "document.querySelector('.go')?.textContent === 'Боттармен ойнау'", 120); await this.page.waitForTimeout(1200); await this.shot('2-first-page');
+    await this.until('the town loads and the first page opens', "document.querySelector('.go')?.textContent === 'Боттармен ойнау'", 200); await this.page.waitForTimeout(1200); await this.shot('2-first-page');
     // a jump is over in 0.7 s, which may be less than two looks at a slow picture, so jumps are counted
     await this.ask('(() => { const g = qamal.game, emit = g.emit; window.jumps = 0; g.emit = (e) => { if (e.type === "jump") window.jumps++; emit(e); }; return 1; })()');
   }
@@ -82,8 +83,11 @@ async function keys(v: Visitor): Promise<void> {
   await page.mouse.down({ button: 'right' }); await page.mouse.up({ button: 'right' }); await v.until('the right button looks through the scope', "!document.querySelector('.lens').hidden"); await v.shot('6-scope'); await page.mouse.down(); await page.mouse.up(); await v.until('the rifle fires', 'qamal.game.arms.items[0].mag === 4');
 
   await v.ask('(document.exitPointerLock(), 1)'); await v.until('leaving the pointer pauses', "app.mode === 'pause' && app.menu.page === 'pause' && qamal.paused"); const t = await v.ask<number>('qamal.game.time'); await page.waitForTimeout(400); v.say((await v.ask<number>('qamal.game.time')) === t, 'time stands still in the pause'); await v.shot('7-pause');
-  await page.click('[data-to=settings]'); await page.click('.choice button:nth-child(3)'); await v.until('another language changes every word at once', "document.querySelector('.title h2').textContent === 'Settings' && document.documentElement.lang === 'en'"); await v.shot('8-settings'); await page.keyboard.press('Escape'); await v.until('Escape goes back', "app.menu.page === 'pause' && document.querySelector('.go').textContent === 'Continue'");
+  await page.click('[data-to=settings]'); await page.click('.choice button:nth-child(3)'); await v.until('another language changes every word at once', "document.querySelector('.title h2').textContent === 'Settings' && document.documentElement.lang === 'en'"); await v.shot('8-settings');
+  await page.click('[data-to=sign]'); await page.keyboard.type('Somebody'); await page.keyboard.press('Enter'); await page.keyboard.type('something'); await page.keyboard.press('Enter'); await v.until('whoever is not known cannot sign in', "document.querySelector('.menu [role=status]').textContent === 'Wrong login or password.' && !app.signed"); await v.shot('8-sign-in'); await page.keyboard.press('Escape'); await v.until('Escape leads back to the settings', "app.menu.page === 'settings' && document.activeElement.dataset.to === 'sign'"); await page.keyboard.press('Escape'); await v.until('Escape goes back', "app.menu.page === 'pause' && document.querySelector('.go').textContent === 'Continue'");
   v.say((await v.ask<string>("JSON.parse(localStorage.getItem('qamal.settings')).language + JSON.parse(localStorage.getItem('qamal.settings')).primary")) === 'ennaizagai', 'language and weapon are kept for the next visit'); await page.click('[data-to=again]'); await v.until('“Start over” clears the score', "app.mode === 'play' && qamal.game.stats.shots === 0");
+  // somebody who has signed in only has to look about in the right direction
+  await v.ask('(app.lend(true), 1)'); await aim(); await v.ask('(qamal.controls.yaw += 24, qamal.controls.pitch = 0, 1)'); await v.until('whoever has signed in is helped', 'qamal.game.stats.kills > 0', 30); await v.ask('(app.lend(false), 1)');
   const now = await v.ask<number>('qamal.g.r.info.programs.length'); v.say(now === programs, 'nothing had to be prepared for the graphics card while playing', `${now - programs} programs more: ${await v.ask<string>(`qamal.g.r.info.programs.slice(${programs}).map((p) => p.name || p.cacheKey.slice(0, 80)).join(' | ')`)}`);
 }
 
@@ -116,6 +120,29 @@ async function bots(v: Visitor): Promise<void> {
   await v.ask('(document.exitPointerLock(), 1)'); await v.until('leaving the pointer pauses', "app.mode === 'pause'"); await page.click('[data-to=leave]'); await v.until('the match can be left', "app.mode === 'menu' && app.menu.page === 'main' && !qamal.match"); await page.waitForTimeout(700); await v.shot('7-left'); await page.click('[data-to=practice]'); await v.until('and practice is as it was', "app.mode === 'play' && qamal.game === qamal.practice && qamal.game.dummies.some((d) => d.state === 'up')");
 }
 
+/** What the page around the game offers on claude.ai, for two pages of one browser: rooms in which everybody sees what the others show. */
+const AROUND = `(() => {
+  const label = 'p' + Math.random().toString(36).slice(2, 8), peer = (id, presence) => ({ peer: id, by: id, isMe: id === label, sameTab: id === label, kind: 'viewer', guest: false, presence, updatedAt: Date.now() });
+  window.claude = { use: async (what) => what !== 'room' ? null : { join: async (name) => {
+    const line = new BroadcastChannel(name), others = new Map(); let mine = {}, ears = []; const all = () => [peer(label, mine), ...others.values()], tell = (joined, left, updated) => ears.forEach((f) => f({ peers: all(), joined, left, updated })), say = (more) => line.postMessage({ from: label, presence: mine, ...more });
+    line.onmessage = ({ data: d }) => { const old = others.get(d.from); if (d.bye) { others.delete(d.from); if (old) tell([], [old], []); return; } const p = peer(d.from, d.presence); others.set(d.from, p); if (old) tell([], [], [p]); else { say(); tell([p], [], []); } }; say();
+    return { name, presence: async (patch) => { mine = { ...mine, ...patch }; say(); }, peers: all, onPeers: (f) => { ears.push(f); queueMicrotask(() => f({ peers: all(), joined: all(), left: [], updated: [] })); return () => { ears = ears.filter((x) => x !== f); }; }, connected: () => true, onConnection: (f) => { queueMicrotask(() => f(true)); return () => {}; }, leave: async () => { say({ bye: 1 }); line.close(); } };
+  } } };
+})()`;
+async function friends(v: Visitor, _: string, w: Visitor): Promise<void> {
+  const text = (s: string): string => `(document.querySelector('${s}')?.textContent ?? '')`, PEOPLE = 'JSON.stringify(qamal.match.all.map((f) => f.name).sort())'; await v.page.click('[data-to=friend]'); await v.page.fill('.field:not(.digits)', '  Алия '); await v.shot('3-friend'); await v.page.click('.go'); await v.until('“Бөлме ашу” opens a room and tells its code', "app.menu.page === 'room' && document.querySelectorAll('.code b').length === 5 && !document.querySelector('.go').hidden");
+  const code = await v.ask<string>(text('.code')); v.say(/^[1-9]\d{4}$/.test(code), 'the code has five digits', code); await v.shot('4-room'); await v.page.click('.go'); await v.until('whoever opened it can begin at once', "app.mode === 'play' && qamal.match.people.length === 4"); await v.ask('(qamal.match.asleep = true, 1)');
+  await w.page.click('[data-to=friend]'); await w.page.fill('.field:not(.digits)', 'Болат'); await w.page.click('.enter'); w.say(/бес цифр/.test(await w.ask<string>(text('.col:last-child [role=status]'))), 'a code that is too short is explained'); await w.page.fill('.digits', `${code.slice(0, 2)} ${code.slice(2)}`); w.say((await w.page.inputValue('.digits')) === code, 'gaps in a code are no matter'); await w.page.click('.enter');
+  await w.until('the friend comes into the room and sees who is there', `app.menu.page === 'room' && !document.querySelector('.go').hidden && /Алия.*ойнап жүр/.test(${text('.who')}) && /4 бот/.test(${text('.menu .col:last-child .lead')})`); await w.page.waitForTimeout(600); await w.shot('4-room'); await w.page.click('.go'); await w.until('and plays', "app.mode === 'play' && !document.querySelector('.hud').hidden && qamal.match.me.dead <= 0"); await v.until('the first one is told so', `/Болат кірді/.test(${text('.feed')})`);
+  await v.until('both have the same people around them', `${PEOPLE} === ${JSON.stringify(await w.ask<string>(PEOPLE))} && qamal.match.people.length === 5`);
+  // both stand still in the yard of the attackers; only this is done from outside
+  const stand = (o: Visitor, y: number, yaw: number): Promise<number> => o.ask<number>(`(() => { const q = qamal, p = q.match.player; Object.assign(p.pos, { x: -350, y: ${y}, z: 1 }); Object.assign(p.vel, { x: 0, y: 0, z: 0 }); q.match.me.safe = 0; q.controls.yaw = ${yaw}; q.controls.pitch = ${o === v ? 4.5 : 0}; q.first.reset(); return 1; })()`); await stand(v, -1640, 90); await stand(w, -1480, -90); await v.until('they see each other', "(() => { const f = qamal.match.people.find((x) => x.name === 'Болат'); return Math.hypot(f.player.pos.x + 350, f.player.pos.y + 1480) < 4 && f.safe <= 0; })()"); await v.shot('5-face-to-face');
+  await v.page.mouse.down(); await stand(v, -1640, 90); await w.until('the shots of one hurt the other', 'qamal.match.me.deaths === 1'); await v.page.mouse.up(); await v.until('and it counts for the one who fired', "qamal.match.me.kills === 1 && /Болат/.test(document.querySelector('.feed .mine')?.textContent ?? '')"); await w.until('the other one is told who it was', "/Алия/.test(document.querySelector('.board h2')?.textContent ?? '') || qamal.match.dead <= 0"); await w.shot('5-down');
+  await w.ask('(document.exitPointerLock(), 1)'); await w.until('leaving the pointer opens the pause', `app.mode === 'pause' && ${text('.menu .lead')}.includes('${code}') && !document.querySelector('[data-to=again]')`); const t = await w.ask<number>('qamal.game.time'); await w.page.waitForTimeout(500); w.say((await w.ask<number>('qamal.game.time')) > t + 0.2, 'but time goes on in a room'); await w.shot('6-pause'); await w.page.click('.go'); await w.until('and one can go on', "app.mode === 'play'");
+  await v.ask('(document.exitPointerLock(), 1)'); await v.until('the first one stops as well', "app.mode === 'pause' && !!document.querySelector('[data-to=again]')"); await v.page.click('[data-to=leave]'); await v.until('and leaves the room', "app.mode === 'menu' && app.menu.page === 'main' && qamal.game === qamal.practice"); await w.until('the other one is told so and keeps the room with its bots', `/Алия шықты/.test(${text('.feed')}) && qamal.match.keeper && qamal.match.people.length === 4 && qamal.match.people.every((f) => f.kind === 'bot')`);
+  await v.page.click('[data-to=friend]'); v.say((await v.page.inputValue('.field:not(.digits)')) === 'Алия', 'a name is kept'); await v.page.fill('.digits', code); await v.page.click('.enter'); await v.until('one can come back with the same code', `${text('.who')}.includes('Болат') && !document.querySelector('.go').hidden`); await v.page.click('.back'); await v.page.fill('.digits', '10001'); await v.page.click('.enter'); await v.until('an empty room is told as such', `/ешкім жоқ/.test(${text('.menu .lead')}) && document.querySelector('.go').hidden`); await v.shot('6-empty'); await v.page.click('.back'); v.say((await v.page.inputValue('.digits')) === '10001', 'and the code can be put right');
+}
+
 const ALERT = "document.querySelector('[role=alert]')?.textContent ?? ''", WHY = "document.querySelector('.why')?.textContent ?? ''";
 async function trouble(v: Visitor, base: string): Promise<void> {
   const { page } = v; await page.route('**/*.qmap', (r) => r.fulfill({ status: 404, body: '' })); await page.goto(`${base}/?test&quality=low`); await v.until('a missing file is told in Kazakh', `/файл/i.test(${ALERT}) && document.documentElement.lang === 'kk'`);
@@ -125,6 +152,17 @@ async function trouble(v: Visitor, base: string): Promise<void> {
 }
 
 await build({ logLevel: 'error' }); const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' }), base = server.resolvedUrls!.local[0]!.replace(/\/$/, ''), browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const parts = [{ name: 'trouble', run: trouble, screen: { viewport: { width: 640, height: 360 } } }, { name: 'keys', run: keys, screen: { viewport: { width: 640, height: 360 } } }, { name: 'bots', run: bots, screen: { viewport: { width: 640, height: 360 } } }, { name: 'fingers', run: fingers, screen: { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true } }].filter((p) => !only || p.name === only);
-await Promise.all(parts.map(async (p) => new Visitor(await browser.newPage({ ...p.screen, deviceScaleFactor: 1 }), p.name).play(async (v) => { if (p.run === fingers) await v.page.addInitScript(PHONE_SOUND); if (p.run === fingers) await (await v.page.context().newCDPSession(v.page)).send('Emulation.setSafeAreaInsetsOverride', { insets: EDGES }); if (p.run !== trouble) await v.arrive(base); await p.run(v, base); }, p.run !== trouble)));
+const parts = [{ name: 'trouble', run: trouble, screen: { viewport: { width: 640, height: 360 } } }, { name: 'keys', run: keys, screen: { viewport: { width: 640, height: 360 } } }, { name: 'bots', run: bots, screen: { viewport: { width: 640, height: 360 } } }, { name: 'fingers', run: fingers, screen: { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true } }, { name: 'friends', run: friends, screen: { viewport: { width: 640, height: 360 } } }].filter((p) => !only || p.name === only);
+const quick = parts.find((p) => p.run === trouble)?.name;
+/** Two pages of one browser; everything else is one page alone. */
+const together = async (screen: object): Promise<void> => {
+  const c = await browser.newContext({ ...screen, deviceScaleFactor: 1 }), [v, w] = [new Visitor(await c.newPage(), 'friends'), new Visitor(await c.newPage(), 'the other')]; for (const o of [v, w]) await o.page.addInitScript(AROUND);
+  await v.play(async () => { await w.play(async () => { await Promise.all([v.arrive(base), w.arrive(base)]); await friends(v, base, w); }, true); }, true); await c.close();
+};
+const one = async (p: (typeof parts)[number]): Promise<void> => {
+  if (p.run === friends) { await together(p.screen); return; } const run = p.run as (v: Visitor, base: string) => Promise<void>;
+  await new Visitor(await browser.newPage({ ...p.screen, deviceScaleFactor: 1 }), p.name).play(async (v) => { if (run === fingers) await v.page.addInitScript(PHONE_SOUND); if (run === fingers) await (await v.page.context().newCDPSession(v.page)).send('Emulation.setSafeAreaInsetsOverride', { insets: EDGES }); if (run !== trouble) await v.arrive(base); await run(v, base); }, run !== trouble);
+};
+// the friends take two pages, so they wait for the shortest part to be over
+const first = parts.filter((p) => p.name === quick).map(one); await Promise.all([...first, ...parts.filter((p) => p.name !== quick).map(async (p) => { if (p.run === friends) await Promise.all(first); await one(p); })]);
 await browser.close(); await server.close(); console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);

@@ -19,7 +19,7 @@ canvas { display: block; }
 #view, .wall { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; }
 .wall { pointer-events: none; }
 [hidden] { display: none !important; }
-p, h1, h2, dl, dd, dt, ol { margin: 0; padding: 0; }
+p, h1, h2, h3, dl, dd, dt, ol, ul { margin: 0; padding: 0; }
 button, input { font: inherit; color: inherit; }
 button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: max(2px, calc(var(--u) * .3)) solid var(--lapis); outline-offset: 3px; }
@@ -29,13 +29,13 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 /* ---------------------------------------------------------------- menus */
 .menu { position: fixed; left: calc(var(--u) * 5 - 6px + var(--aside)); padding: 6px; top: calc(var(--u) * 21 - 6px + var(--down)); bottom: calc(var(--u) * 5 + var(--edge-b)); width: calc(var(--u) * 56); display: flex; flex-direction: column; gap: calc(var(--u) * 2.5); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--lapis) transparent; touch-action: pan-y; }
 .col { flex: none; display: flex; flex-direction: column; gap: inherit; } .col:last-child { flex: 1 0 auto; } .col > * { flex: none; }
-.ways { display: flex; flex-direction: column; gap: max(8px, calc(var(--u) * 1.4)); }
+.ways { display: flex; flex-direction: column; gap: max(8px, calc(var(--u) * 1.4)); } .ways .go { min-height: max(44px, calc(var(--u) * 6.4)); }
 .menu h2 { font-size: var(--t3); font-weight: 700; line-height: 1.15; }
 .title { display: flex; justify-content: space-between; align-items: center; gap: calc(var(--u) * 2); }
 .back { flex: none; min-height: max(36px, calc(var(--u) * 4.5)); font-size: var(--t2); font-weight: 700; border-bottom: calc(var(--u) * .5) solid var(--lapis); }
 .back:hover { border-color: var(--firuza-dark); }
 .go.stay { position: sticky; bottom: 0; } .broad .pick { display: none; } .broad .go.stay { box-shadow: inset 0 max(1px, calc(var(--u) * .2)) #a9ebe2, 0 max(2px, calc(var(--u) * .4)) 0 var(--firuza-dark), 0 6px 0 5px var(--clay); }
-.lead { max-width: 34em; text-wrap: pretty; }
+.lead { max-width: 34em; text-wrap: pretty; } .lead:empty { display: none; }
 .why { max-width: 40em; font-size: 0.8em; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; opacity: 0.85; }
 .go { position: relative; display: flex; align-items: center; min-height: max(44px, calc(var(--u) * 7)); padding: 0 calc(var(--u) * 3); background: var(--firuza); font-size: var(--t3); font-weight: 700; box-shadow: inset 0 max(1px, calc(var(--u) * .2)) #a9ebe2, 0 max(2px, calc(var(--u) * .4)) 0 var(--firuza-dark); }
 .go:hover { background: #35c6bd; }
@@ -51,7 +51,7 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 .keys div { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
 .keys dd { white-space: nowrap; font-weight: 700; text-align: right; }
 .mouse { display: inline-block; vertical-align: middle; } .mouse svg { display: block; height: 1.35em; fill: currentColor; stroke: currentColor; } .mouse path { stroke: none; } .mouse.right { scale: -1 1; }
-.tongues { display: flex; gap: calc(var(--u) * 3); margin-top: auto; }
+.tongues { display: flex; gap: calc(var(--u) * 3); margin-top: auto; } .tongues .full { margin-left: auto; }
 .tongues button, .choice button { min-height: max(32px, calc(var(--u) * 4)); border-bottom: calc(var(--u) * .5) solid transparent; }
 .tongues button:hover, .choice button:hover { border-color: var(--lapis-light); }
 .tongues [aria-pressed=true], .choice [aria-pressed=true] { font-weight: 700; border-color: var(--firuza-dark); }
@@ -60,7 +60,7 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 .laying b { font-size: var(--t5); line-height: 1; font-variant-numeric: tabular-nums; }
 
 .settings { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--u) * 26); align-items: center; gap: calc(var(--u) * 1.6) calc(var(--u) * 2); }
-.settings .wide { grid-column: 1 / -1; }
+.settings .wide { grid-column: 1 / -1; } .settings + .rows { margin-top: calc(var(--u) * -2); }
 .choice { display: flex; flex-wrap: wrap; gap: 0 calc(var(--u) * 2.4); }
 .slide { display: grid; grid-template-columns: minmax(0, 1fr) 3em; align-items: center; gap: var(--u); }
 .slide output { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -70,6 +70,16 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: calc(var(--u)
 input[type=range]::-moz-range-thumb { width: calc(var(--u) * 1.2); height: calc(var(--u) * 2.8); border: 0; border-radius: 0; background: var(--lapis); }
 input[type=checkbox] { appearance: none; width: calc(var(--u) * 5); height: max(20px, calc(var(--u) * 2.4)); margin: 0; background: linear-gradient(90deg, var(--lapis) 50%, #b58c5f 0); cursor: pointer; }
 input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-dark) 50%, var(--lapis) 0); }
+
+/* ---------------------------------------------------------------- friends: words are written on plaster, the code of a room is laid of glazed bricks */
+.field { width: 100%; min-width: 0; height: max(40px, calc(var(--u) * 5)); padding: 0 calc(var(--u) * 1.6); border: 0; border-radius: 0; background: var(--ganch); font-size: max(16px, var(--t2)); font-weight: 700; box-shadow: inset 0 calc(var(--u) * -.5) 0 var(--lapis); -webkit-user-select: text; user-select: text; touch-action: manipulation; }
+.digits { letter-spacing: .3em; font-variant-numeric: tabular-nums; }
+.tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: max(2px, calc(var(--u) * .4)); }
+.tiles button, .code b { display: grid; place-items: center; background: var(--lapis); color: var(--ganch); font-size: var(--t3); font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: inset 0 max(1px, calc(var(--u) * .2)) #8fa8dc; }
+.tiles button { min-height: max(40px, calc(var(--u) * 5)); } .tiles button:active { background: var(--lapis-light); } .tiles .wipe { grid-column: span 2; } .wipe svg { height: 1em; }
+.menu .code { display: flex; gap: max(2px, calc(var(--u) * .4)); font-size: var(--t3); } .code b { width: 1.75em; height: 2em; }
+.menu h3 { font-size: var(--t2); font-weight: 700; line-height: 1.2; }
+.who { list-style: none; } .who li { display: flex; justify-content: space-between; gap: 1em; } .who .me b { color: #0b5f60; }
 
 /* ---------------------------------------------------------------- rack: the weapons hang on the wall, all at one scale */
 .rack { position: fixed; left: calc(var(--u) * 79 + var(--aside)); right: calc(var(--u) * 4 + var(--edge-r)); top: calc(var(--u) * 4 + var(--edge-t)); bottom: calc(var(--u) * 4 + var(--edge-b)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)) minmax(0, .8fr); gap: calc(var(--u) * 1.2) calc(var(--u) * 2); }

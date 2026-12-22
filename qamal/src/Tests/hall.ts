@@ -21,7 +21,7 @@ export class Hall {
   run(): void { const due = this.air.filter((m) => m.at <= this.now).sort((a, b) => a.at - b.at); if (!due.length) return; this.air = this.air.filter((m) => m.at > this.now); for (const m of due) if (this.wires.get(m.to.me) === m.to) m.to.onState(m.from, JSON.parse(m.text)); }
 }
 export class Wire implements Link {
-  readonly me: string; private hall: Hall; /** Nothing goes out. */ mute = false; onState: Link['onState'] = () => {}; onLeave: Link['onLeave'] = () => {}; onLine: Link['onLine'] = () => {};
+  readonly me: string; private hall: Hall; /** Nothing goes out. */ mute = false; onState: Link['onState'] = () => {}; onLeave: Link['onLeave'] = () => {}; onLine: Link['onLine'] = () => {}; onEnd: Link['onEnd'] = () => {};
   constructor(hall: Hall, me: string) { this.hall = hall; this.me = me; }
   send(s: Record<string, unknown>): void { if (!this.mute) this.hall.say(this.me, s); }
   leave(): void { if (!this.hall.wires.delete(this.me)) return; for (const w of this.hall.wires.values()) w.onLeave(this.me); }

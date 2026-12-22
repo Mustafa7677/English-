@@ -3,6 +3,7 @@ import type { Client } from '../Client/client.ts';
 import { placeAt } from '../Game/places.ts';
 import type { GameEvent } from '../Game/session.ts';
 import type { RadarImage } from '../Maps/lightData.ts';
+import { Online } from '../Net/online.ts';
 import { inHand } from '../Weapons/arms.ts';
 import { el } from './dom.ts';
 import { bricksOf, gapOf, roundsOf, share } from './hudMath.ts';
@@ -17,7 +18,7 @@ export class Hud {
   readonly root = el('div', 'hud'); readonly match: MatchHud; private c: Client; private radar: Radar; private fingers: boolean;
   private place = el('p'); private hp = el('b'); private standing = bits(10); private health: HTMLElement; private mag = el('b'); private name = el('span'); private rounds = el('span', 'rounds'); private ammo: HTMLElement; private score = el('dl', 'plate east score'); private belt = el('ol', 'plate east belt'); private endless = el('span', 'endless', '8');
   private aim = el('div', 'cross', ...bits(4), el('b')); private struck = el('div', 'struck', ...bits(4)); private dealt = el('span', 'dealt'); private hint = el('p', 'hint'); private tips = el('p', 'tips'); private news = el('p', 'news'); private lens = el('div', 'lens');
-  private was = { hp: -1, mag: -1, w: '', place: '', aim: '', hint: '' }; private t = 0; private beltUntil = 0; private newsUntil = 0; private tipUntil = -1;
+  private was = { hp: -1, mag: -1, w: '', place: '', aim: '', hint: '', line: '' }; private t = 0; private beltUntil = 0; private newsUntil = 0; private tipUntil = -1;
 
   constructor(c: Client, radar: RadarImage, fingers: boolean) {
     this.c = c; this.fingers = fingers; this.root.classList.toggle('fingers', fingers); this.radar = new Radar(radar); this.lens.innerHTML = LENS; this.lens.hidden = this.news.hidden = this.hint.hidden = this.tips.hidden = true; for (const e of [this.aim, this.struck, this.dealt]) e.setAttribute('aria-hidden', 'true');
@@ -25,7 +26,7 @@ export class Hud {
     this.root.append(this.lens, el('div', 'plate west map', this.radar.canvas, this.place), this.score, this.health, this.ammo, this.belt, this.aim, this.struck, this.dealt, this.hint, this.tips, this.news); this.match = new MatchHud(c, this.root); this.relabel();
   }
   /** Writes all words anew, after another language was chosen. */
-  relabel(): void { this.was = { hp: -1, mag: -1, w: '', place: '', aim: '', hint: '' }; this.match.clear(); this.news.hidden = true; this.count(); }
+  relabel(): void { this.was = { hp: -1, mag: -1, w: '', place: '', aim: '', hint: '', line: '' }; this.match.clear(); this.news.hidden = true; this.count(); }
   /** Shows for a while which keys lead out of the game, or what the two thumbs do. */
   tip(): void { this.tips.textContent = say(this.fingers ? 'touchHelp' : this.c.match ? 'matchHint' : 'rackHint'); this.tipUntil = this.t + 8; }
 
@@ -53,7 +54,7 @@ export class Hud {
     this.belt.classList.toggle('shown', this.t < this.beltUntil); if (this.t > this.newsUntil) this.news.hidden = true;
     const scoped = first.scope > 0.6; this.lens.hidden = !scoped; const gap = Math.round(gapOf(g.cone, first.fov, innerHeight)) + 2, aim = scoped || g.dead > 0 ? 'none' : w.mag ? String(gap) : 'dot';
     if (aim !== was.aim) { was.aim = aim; this.aim.hidden = aim === 'none'; const i = this.aim.children as HTMLCollectionOf<HTMLElement>; for (let n = 0; n < 4; n++) i[n]!.hidden = aim === 'dot'; i[0]!.style.transform = `translateX(${-gap}px)`; i[1]!.style.transform = `translateX(${gap}px)`; i[2]!.style.transform = `translateY(${-gap}px)`; i[3]!.style.transform = `translateY(${gap}px)`; }
-    const hint = this.fingers ? '' : w.mag && now.mag === 0 && a.phase === 'ready' ? say('reloadHint', 'R') : ''; if (hint !== was.hint) { was.hint = hint; this.hint.hidden = !hint; this.hint.textContent = hint; } const told = this.t > this.tipUntil || !!hint; if (this.tips.hidden !== told) this.tips.hidden = told;
+    const hint = this.fingers ? '' : w.mag && now.mag === 0 && a.phase === 'ready' ? say('reloadHint', 'R') : ''; if (hint !== was.hint) { was.hint = hint; this.hint.hidden = !hint; this.hint.textContent = hint; } const line = m instanceof Online ? m.trouble ?? '' : ''; if (line !== was.line) { was.line = line; this.tipUntil = -1; if (line) this.tips.textContent = say(line); } const told = !line && (this.t > this.tipUntil || !!hint); if (this.tips.hidden !== told) this.tips.hidden = told;
     if ((this.t * 30) % 1 < dt * 30) { const p = g.player.pos; this.radar.draw(p, this.c.controls.yaw, m ? this.match.marks(m) : g.dummies.flatMap((o) => (o.state === 'up' ? [{ x: o.pos.x, y: o.pos.y, kind: 'target' as const }] : []))); const n = placeAt(g.map, p), s = n ? say(n) : ''; if (s && s !== was.place) { was.place = s; this.place.textContent = s; } }
   }
 }

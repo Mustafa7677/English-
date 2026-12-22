@@ -14,10 +14,11 @@ import { coneOf } from '../Weapons/accuracy.ts';
 import { inHand, newArms, type ArmsEvent, type ArmsState } from '../Weapons/arms.ts';
 import type { Flight, HitGroup } from '../Weapons/ballistics.ts';
 import type { WeaponDef } from '../Weapons/defs.ts';
+import { chestOf, headOf } from './aim.ts';
 import { Arena, equip } from './arena.ts';
 import { foes, newFighter, roomOf, stanceOf, stepFighter, type Fighter } from './fighter.ts';
 import { BOT_NAMES } from './names.ts';
-import type { Command, GameEvent, Session } from './session.ts';
+import type { Command, GameEvent, Mark, Session } from './session.ts';
 
 /** Everybody for themselves, two sides, or all people together against the bots. */
 export type Mode = 'free' | 'teams' | 'together';
@@ -72,6 +73,7 @@ export class Match implements Session {
     f.player = newMoveState(v3(at.pos.x, at.pos.y, at.pos.z + 0.05)); f.yaw = at.yaw; f.pitch = 0; f.hp = 100; f.dead = 0; f.safe = SAFE; f.life++; f.arms = newArms(f.arms.items.map((i) => i.w)); this.brains.get(f)?.wake(); if (f === this.me) { this.spawnYaw = at.yaw; if (!first) this.emit({ type: 'spawn' }); } else if (!first) this.emit({ type: 'revive', who: f });
   }
   give(id: string): void { equip(this.me.arms, id); }
+  marks(): Mark[] { return this.phase === 'end' ? [] : this.people.filter((f) => f.dead <= 0 && f.safe <= 0 && foes(this.me, f)).map((f) => { const p = f.player.pos; return { id: f.id, head: v3(p.x, p.y, p.z + headOf(f)), chest: v3(p.x, p.y, p.z + chestOf(f)) }; }); }
   /** A new round with a clean table. */
   restart(): void { this.arena.mend(); this.phase = 'play'; this.winner = null; this.left = 0; for (const f of this.all) if (f.kind !== 'far') { f.kills = f.deaths = 0; f.dead = 1; } this.emit({ type: 'restart' }); for (const f of this.all) if (f.kind !== 'far') { this.place(f, true); this.emit(f === this.me ? { type: 'spawn' } : { type: 'revive', who: f }); } this.emit({ type: 'round', phase: 'play' }); }
 

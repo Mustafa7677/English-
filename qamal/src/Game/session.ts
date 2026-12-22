@@ -24,10 +24,13 @@ export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent
   | { type: 'revive'; who: Fighter } | { type: 'round'; phase: 'play' | 'end' }
   /** A friend comes into the match or leaves it. */ | { type: 'visit'; who: Fighter; here: boolean };
 
+/** Somebody whom the player may shoot at: where head and chest are. */
+export interface Mark { readonly id: number; readonly head: V3; readonly chest: V3 }
+
 export interface Session {
   readonly map: MapData; readonly world: CollisionWorld; readonly player: MoveState; readonly arms: ArmsState; readonly dummies: readonly Dummy[]; /** Everybody except the player. */ readonly people: readonly Fighter[];
   readonly hp: number; /** Seconds until the next life, 0 while alive. */ readonly dead: number; readonly spawnYaw: number; /** How far a shot fired now may stray, degrees. */ readonly cone: number;
-  emit: (e: GameEvent) => void;
+  emit: (e: GameEvent) => void; /** Everybody who stands and can be hurt, but nobody of the own side. */ marks(): Mark[];
   tick(c: Command): void; /** Takes a weapon into the hands. */ give(id: string): void; /** Begins anew with the weapons at hand. */ restart(): void;
 }
 /** Something in the session that others look into; it can be exchanged while the town stays. */

@@ -3,6 +3,7 @@ import { CAM } from '../Config/index.ts';
 import type { NavMesh } from '../Bots/navmesh.ts';
 import { Arena } from '../Game/arena.ts';
 import type { Fighter } from '../Game/fighter.ts';
+import type { Helper } from '../Game/helper.ts';
 import { Match } from '../Game/match.ts';
 import { Practice } from '../Game/practice.ts';
 import type { GameEvent, Session, Stage } from '../Game/session.ts';
@@ -21,7 +22,7 @@ import { Sound } from './sound.ts';
 import { Ticker } from './ticker.ts';
 
 export class Client implements Stage {
-  readonly g: GameRenderer; readonly arena: Arena; readonly nav: NavMesh; /** Goes on whenever no match is played. */ readonly practice: Practice; game: Session; readonly controls: Controls; readonly first: FirstPerson; readonly dummies: DummyView; readonly people: PeopleView; readonly crowd: Crowd; readonly fx: Effects; readonly sound: Sound; /** The interface listens here. */ onEvent: (e: GameEvent) => void = () => {}; paused = true;
+  readonly g: GameRenderer; readonly arena: Arena; readonly nav: NavMesh; /** Goes on whenever no match is played. */ readonly practice: Practice; game: Session; readonly controls: Controls; readonly first: FirstPerson; readonly dummies: DummyView; readonly people: PeopleView; readonly crowd: Crowd; readonly fx: Effects; readonly sound: Sound; /** The interface listens here. */ onEvent: (e: GameEvent) => void = () => {}; paused = true; /** A practised hand beside the player's own. */ helper: Helper | null = null;
   private ticker = new Ticker(); private since = 0;
   constructor(g: GameRenderer, assets: Assets, controls: Controls, loadout: readonly string[]) {
     this.g = g; this.controls = controls; this.nav = assets.nav; this.arena = new Arena(assets.map); this.game = this.practice = new Practice(this.arena, loadout, (Date.now() & 0xffff) + 1); const layer = assets.arrays.layer;
@@ -38,7 +39,7 @@ export class Client implements Stage {
   }
 
   private on(e: GameEvent): void {
-    this.sound.on(e); this.onEvent(e);
+    this.sound.on(e); this.onEvent(e); if (e.type === 'hurt' && e.from) this.helper?.feel(e.from);
     switch (e.type) {
       case 'draw': case 'fire': case 'dry': case 'cycle': case 'reload': case 'shellStart': case 'shell': case 'shellEnd': case 'break': case 'swing': case 'strike': case 'zoom': case 'inspect': this.first.onArms(e); break;
       case 'shot': this.fx.shot(e.w, e.flights, e.tracer); if (!e.w.time.cycle) this.fx.eject(e.w); break;
@@ -76,20 +77,21 @@ export class Client implements Stage {
 
   /** One step of the simulation with the input gathered so far. */
   tick(): void {
-    const c = this.controls, i = c.take(), a = this.game.arms; c.slots = a.items.map((x) => x.w.slot); this.game.tick({ ...i, yaw: c.yaw, pitch: c.pitch }); this.after();
+    const c = this.controls, i = c.take(), a = this.game.arms; c.slots = a.items.map((x) => x.w.slot); this.helper?.help(this.game, c, i, this.g.aspect); this.game.tick({ ...i, yaw: c.yaw, pitch: c.pitch }); this.after();
   }
   private after(): void { const c = this.controls, a = this.game.arms; c.slot = a.items[a.active]!.w.slot; c.lastSlot = a.items[a.previous]?.w.slot ?? c.slot; this.first.tick(); this.dummies.tick(); this.crowd.tick(); }
   /** Moves everything on by a part of a second; nothing is drawn. */
   advance(dt: number): void {
     if (!this.paused) for (let n = this.ticker.advance(dt); n > 0; n--) this.tick();
-    const c = this.controls, step = this.paused ? 0 : dt, cam = this.first.frame(c.yaw, c.pitch, this.ticker.alpha, step); c.zoom = Math.tan((cam.fov / 2) * DEG) / Math.tan((CAM.fovVertical / 2) * DEG); this.crowd.draw(cam, this.ticker.alpha, step, this.g.aspect); this.fx.frame(step); this.sound.frame(dt); this.since += step;
+    const c = this.controls, step = this.paused ? 0 : dt, v = this.helper?.shown(c, this.ticker.alpha) ?? c, cam = this.first.frame(v.yaw, v.pitch, this.ticker.alpha, step); c.zoom = Math.tan((cam.fov / 2) * DEG) / Math.tan((CAM.fovVertical / 2) * DEG); this.crowd.draw(cam, this.ticker.alpha, step, this.g.aspect); this.fx.frame(step); this.sound.frame(dt); this.since += step;
   }
   draw(): void { const cam = this.first.cam; this.first.draw(); this.dummies.update(cam, this.ticker.alpha); this.fx.draw(); this.g.render(cam, this.since, this.first.armsVisible); this.since = 0; }
   frame(dt: number): void { this.advance(dt); this.draw(); }
-  /** The town from any place, without the player; the session goes on with nobody at the keys. */
+  /** Time goes on with nobody at the keys, and nothing is drawn. */
+  pass(dt: number): void { for (let n = this.ticker.advance(dt); n > 0; n--) { this.controls.take(); this.game.tick({ buttons: 0, pressed: 0, select: null, yaw: this.controls.yaw, pitch: this.controls.pitch }); this.dummies.tick(); this.crowd.tick(); } this.sound.frame(dt); }
+  /** The town from any place, without the player, and whoever plays in it. */
   scenery(cam: Partial<CameraState>, dt: number): void {
-    for (let n = this.ticker.advance(dt); n > 0; n--) { this.controls.take(); this.game.tick({ buttons: 0, pressed: 0, select: null, yaw: this.controls.yaw, pitch: this.controls.pitch }); this.dummies.tick(); }
-    Object.assign(this.first.cam, { roll: 0, fov: CAM.fovVertical }, cam); this.sound.frame(dt); this.dummies.update(this.first.cam, this.ticker.alpha); this.fx.draw(); this.g.render(this.first.cam, dt, false);
+    this.pass(dt); Object.assign(this.first.cam, { roll: 0, fov: CAM.fovVertical }, cam); this.crowd.draw(this.first.cam, this.ticker.alpha, dt, this.g.aspect); this.fx.frame(dt); this.dummies.update(this.first.cam, this.ticker.alpha); this.fx.draw(); this.g.render(this.first.cam, dt, false);
   }
   /** Gives everything back to the graphics card. */
   dispose(): void { this.paused = true; this.sound.close(); this.fx.dispose(); this.dummies.dispose(); this.crowd.dispose(); this.first.rig.dispose(); this.g.dispose(); this.g.r.forceContextLoss(); }

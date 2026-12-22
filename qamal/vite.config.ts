@@ -2,16 +2,17 @@ import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
-/** The typeface is free to use as long as its licence goes with it; `build.license` does the same for the libraries. */
-const typefaceLicence: Plugin = {
-  name: 'typeface-licence',
-  generateBundle() { this.emitFile({ type: 'asset', fileName: 'licenses/rubik.txt', source: readFileSync(new URL('./src/UI/fonts/LICENSE.txt', import.meta.url)) }); },
+/** Licences that have to go with the game but are not found by `build.license`: the typeface, and a library that PeerJS carries inside its own file. */
+const LICENCES = { rubik: './src/UI/fonts/LICENSE.txt', eventemitter3: './node_modules/eventemitter3/LICENSE' };
+const otherLicences: Plugin = {
+  name: 'other-licences',
+  generateBundle() { for (const [name, file] of Object.entries(LICENCES)) this.emitFile({ type: 'asset', fileName: `licenses/${name}.txt`, source: readFileSync(new URL(file, import.meta.url)) }); },
 };
 
 // Relative base so the build can be hosted from any folder (static host, LAN server, itch-like embeds).
 export default defineConfig({
   base: './',
-  plugins: [typefaceLicence],
+  plugins: [otherLicences],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 4000,

@@ -1,26 +1,35 @@
-/** The pages on the wall: first screen, bots, pause, settings, weapon rack, and what is said when something goes wrong. */
+/** The pages on the wall: first screen, bots, friends, pause, settings, weapon rack, and what is said when something goes wrong. */
 import { LANGUAGES, RANGE, type Language, type Settings } from '../Client/settings.ts';
 import { HU_MM } from '../Config/index.ts';
-import type { Mode } from '../Game/match.ts';
+import { MODES, type Mode, type Rules } from '../Game/match.ts';
+import { NAME, tidy } from '../Game/names.ts';
+import { CODE, isCode } from '../Net/link.ts';
 import { weapon, WEAPONS } from '../Weapons/defs.ts';
 import { button, el } from './dom.ts';
 import { Gallery } from './gallery.ts';
 import { language, say, setLanguage, type TextKey } from './text.ts';
 
-export type Page = 'main' | 'pause' | 'settings' | 'rack' | 'bots';
+export type Page = 'main' | 'pause' | 'settings' | 'sign' | 'rack' | 'bots' | 'friend' | 'rules' | 'room';
+/** Pages that are reached from another one than the first. */
+const PARENT: Partial<Record<Page, Page>> = { rules: 'friend', sign: 'settings' };
+/** The room with friends, or the way there. */
+export interface Hall { code: string; /** This page has opened it. */ mine: boolean; state: 'going' | 'empty' | 'open' | 'failed'; /** What went wrong. */ why: TextKey | null; rules: Rules | null; people: { name: string; /** Plays already. */ here: boolean; me: boolean }[]; /** This page keeps the room, so it can begin a new round. */ keeper: boolean }
 /** What the pages can ask for. */
 export interface Deeds {
   /** Goes on with what was played. */ play(): void; practise(): void; /** Begins a match with bots. */ fight(): void; again(): void; /** Back to the first page; the match is over. */ leave(): void; /** Falls that win a round. */ goal(m: Mode): number;
   take(id: string): void; change(s: Partial<Settings>): void; /** Loads the town anew with another picture quality. */ apply(): void; reload(): void;
   full(): void; isFull(): boolean; canFull: boolean; signal(kind: 'press' | 'hover'): void; /** The wall has to cover everything; the page needs a second sheet. */ cover(yes: boolean, two: boolean): void; /** What is played. */ now(): 'practice' | 'match';
+  /** Opens a room, or enters the one with this code. */ meet(code: string | null): void; /** Goes out of the room before playing. */ part(): void; hall(): Hall | null; /** Sends a friend the address of the room; true if it was only copied. Nothing where friends cannot open it. */ share: (() => Promise<boolean>) | null;
+  signed(): boolean; /** True if name and word belong together. */ signIn(name: string, word: string): Promise<boolean>; signOut(): void;
 }
 const PRIMARIES = WEAPONS.filter((w) => w.slot === 1).map((w) => w.id), SIDEARMS = WEAPONS.filter((w) => w.slot === 2).map((w) => w.id);
 export const LEVEL_NAMES: readonly TextKey[] = ['easy', 'medium', 'hard', 'pro'];
+const RULE: Record<Mode, TextKey> = { free: 'freeRule', teams: 'teamRule', together: 'togetherRule' };
 
 export class Menu {
   readonly root = el('main', 'menu'); readonly rack = el('section', 'rack'); readonly gallery = new Gallery([...PRIMARIES, ...SIDEARMS]); page: Page | 'laying' | 'trouble' | null = null;
   /** Settings as they were when the town was loaded. */ loaded: Settings['quality'] = 'auto';
-  private s: Settings; private d: Deeds; private touch: boolean; private home: 'main' | 'pause' = 'main'; private shown = ''; private targets: number; private note: { key: TextKey; share: number } = { key: 'files', share: 0 };
+  private s: Settings; private d: Deeds; private touch: boolean; private home: 'main' | 'pause' | 'room' = 'main'; private shown = ''; /** The code that was typed last. */ code = ''; /** Looks again at what others change. */ look: () => void = () => {}; private targets: number; private note: { key: TextKey; share: number } = { key: 'files', share: 0 };
 
   constructor(settings: Settings, deeds: Deeds, touch: boolean, targets: number) {
     this.s = settings; this.d = deeds; this.touch = touch; this.targets = targets; this.rack.hidden = true;
@@ -29,13 +38,13 @@ export class Menu {
   }
   /** Escape goes back, arrows move between the buttons. */
   private key(e: KeyboardEvent): void {
-    if (!this.page || this.page === 'laying' || this.page === 'trouble') return; if (e.code === 'Escape' || (e.code === 'KeyB' && this.page === 'rack' && this.home === 'pause')) { e.preventDefault(); e.stopImmediatePropagation(); if (this.page === 'pause' || e.code === 'KeyB') this.d.play(); else if (this.page !== 'main') this.show(this.home); return; }
+    if (!this.page || this.page === 'laying' || this.page === 'trouble') return; if (e.code === 'Escape' || (e.code === 'KeyB' && this.page === 'rack' && this.home === 'pause')) { e.preventDefault(); e.stopImmediatePropagation(); if (this.page === 'pause' || e.code === 'KeyB') this.d.play(); else if (this.page !== this.home) this.show(PARENT[this.page] ?? this.home); return; }
     const way = e.code === 'ArrowDown' ? 1 : e.code === 'ArrowUp' ? -1 : 0; if (!way || (e.target as HTMLElement).matches?.('input')) return; const all = [...document.querySelectorAll<HTMLElement>('.menu button, .menu input, .rack button')], i = all.indexOf(document.activeElement as HTMLElement); e.preventDefault(); all[(i + way + all.length) % all.length]?.focus();
   }
 
   show(page: Page): void {
-    if (page === 'main' || page === 'pause') this.home = page; const back = this.page && this.page !== 'laying' && this.page !== 'trouble' && this.page !== this.home ? this.page : null; this.page = page; this.root.hidden = false; this.rack.hidden = page !== 'rack'; this.d.cover(page === 'rack', page !== 'rack'); document.documentElement.lang = this.s.language; setLanguage(this.s.language);
-    if (page === 'settings') this.settings(); else if (page === 'rack') this.weapons(); else if (page === 'bots') this.bots(); else this.first(); this.root.scrollTop = 0; const at = back && page === this.home ? this.root.querySelector<HTMLElement>(`[data-to=${back}]`) : this.root.querySelector<HTMLElement>('.go') ?? this.root.querySelector<HTMLElement>('button'); if (back || !this.touch) at?.focus({ preventScroll: true });
+    this.look = () => {}; if (page === 'main' || page === 'pause' || page === 'room') this.home = page; const back = this.page && this.page !== 'laying' && this.page !== 'trouble' && this.page !== this.home ? this.page : null; this.page = page; this.root.hidden = false; this.rack.hidden = page !== 'rack'; this.d.cover(page === 'rack', page !== 'rack'); document.documentElement.lang = this.s.language; setLanguage(this.s.language);
+    if (page === 'settings') this.settings(); else if (page === 'sign') this.sign(); else if (page === 'rack') this.weapons(); else if (page === 'bots' || page === 'rules') this.match(page === 'rules'); else if (page === 'friend') this.friend(); else if (page === 'room') this.room(); else this.first(); this.root.scrollTop = 0; const at = back && (page === this.home || PARENT[back] === page) ? this.root.querySelector<HTMLElement>(`[data-to=${back}]`) : this.root.querySelector<HTMLElement>('[data-start]') ?? this.root.querySelector<HTMLElement>('.go') ?? this.root.querySelector<HTMLElement>('button'); if (back || !this.touch) at?.focus({ preventScroll: true });
   }
   /** The longest weapon has to fit into its half of the rack. `u` is a course of the wall. */
   fit(u: number): void { const w = innerWidth > innerHeight ? innerWidth - 85 * u : innerWidth - 10 * u; this.gallery.fit(Math.min(u * 0.8, w / 2 / 52)); }
@@ -56,9 +65,9 @@ export class Menu {
   private sheets(first: (Node | null)[], second: (Node | null)[]): void { this.root.replaceChildren(el('div', 'col', ...first), el('div', 'col', ...second)); }
 
   private first(): void {
-    const start = this.home === 'main', full = this.d.canFull ? this.row(this.d.isFull() ? 'window' : 'full', () => { this.d.full(); }) : null, big = (key: TextKey, act: () => void, to = ''): HTMLButtonElement => { const b = button('go', act, say(key)); if (to) b.dataset.to = to; return b; }, more = [this.row('rack', () => this.show('rack'), `${weapon(this.s.primary).name}, ${weapon(this.s.sidearm).name}`, 'rack'), this.row('settings', () => this.show('settings'), '', 'settings'), full];
-    if (start) this.sheets([el('h1', 'unseen', 'ҚАМАЛ'), el('div', 'ways', big('withBots', () => this.show('bots'), 'bots'), big('practice', () => this.d.practise(), 'practice'))], [el('div', 'rows', ...more), ...(this.touch ? [] : [this.keys()]), this.tongues()]);
-    else this.sheets([el('h1', 'unseen', 'ҚАМАЛ'), el('p', 'lead', say('paused')), big('resume', () => this.d.play()), el('div', 'rows', this.row('again', () => this.d.again(), '', 'again'), this.row(this.d.now() === 'match' ? 'leaveMatch' : 'toFirst', () => this.d.leave(), '', 'leave'))], [el('div', 'rows', ...more), ...(this.touch ? [] : [this.keys()]), this.tongues()]);
+    const start = this.home === 'main', hall = this.d.hall(), last = this.tongues(), big = (key: TextKey, act: () => void, to = ''): HTMLButtonElement => { const b = button('go', act, say(key)); if (to) b.dataset.to = to; return b; }, more = [this.row('rack', () => this.show('rack'), `${weapon(this.s.primary).name}, ${weapon(this.s.sidearm).name}`, 'rack'), this.row('settings', () => this.show('settings'), '', 'settings')]; if (this.d.canFull) last.append(button('full', () => this.d.full(), say(this.d.isFull() ? 'window' : 'full')));
+    if (start) this.sheets([el('h1', 'unseen', 'ҚАМАЛ'), el('div', 'ways', big('withBots', () => this.show('bots'), 'bots'), big('withFriend', () => this.show('friend'), 'friend'), big('practice', () => this.d.practise(), 'practice'))], [el('div', 'rows', ...more), ...(this.touch ? [] : [this.keys()]), last]);
+    else this.sheets([el('h1', 'unseen', 'ҚАМАЛ'), el('p', 'lead', hall ? say('goesOn', hall.code) : say('paused')), big('resume', () => this.d.play()), el('div', 'rows', hall && !hall.keeper ? null : this.row('again', () => this.d.again(), '', 'again'), this.row(hall ? 'leaveRoom' : this.d.now() === 'match' ? 'leaveMatch' : 'toFirst', () => this.d.leave(), '', 'leave'))], [el('div', 'rows', ...more), ...(this.touch ? [] : [this.keys()]), last]);
   }
   private keys(): HTMLElement {
     const list: [TextKey, string | HTMLElement][] = [['keyMove', 'W A S D'], ['look', say('mouse')], ['keyFire', mouse('leftButton')], ['keyAim', mouse('rightButton')], ['keyJump', say('space')], ['keyReload', 'R'], ['keyDuck', 'C'], ['keyWeapon', '1 2 3'], ['keySlow', 'Shift'], ['keyLast', 'Q'], ['rack', 'B'], ['keyTable', 'Tab'], ['keyInspect', 'F'], ['keyPause', 'Esc']];
@@ -66,10 +75,10 @@ export class Menu {
   }
 
   // ---------------------------------------------------------------- pages with something to choose
-  private title(name: string): HTMLElement { return el('div', 'title', el('h2', '', name), button('back', () => this.show(this.home), say('back'))); }
+  private title(name: string | HTMLElement, back: () => void = () => this.show(this.home)): HTMLElement { return el('div', 'title', typeof name === 'string' ? el('h2', '', name) : name, button('back', back, say('back'))); }
   private line(box: HTMLElement, key: TextKey, control: HTMLElement, wide = false): void { const l = el('span', '', say(key)); l.id = `set-${key}`; control.setAttribute('aria-labelledby', l.id); if (wide) control.classList.add('wide'); box.append(l, control); }
-  private slide(box: HTMLElement, key: TextKey, k: keyof typeof RANGE, step: number, show: (v: number) => string): void {
-    const [lo, hi] = RANGE[k], i = el('input'), o = el('output'), put = (): void => { i.style.setProperty('--share', `${((+i.value - lo) / (hi - lo)) * 100}%`); o.textContent = show(+i.value); }; i.type = 'range'; i.min = String(lo); i.max = String(hi); i.step = String(step); i.value = String(this.s[k]); put(); i.addEventListener('input', () => { put(); this.d.change({ [k]: +i.value }); }); i.addEventListener('change', () => { if (k !== 'sensitivity' && k !== 'brightness') this.d.signal('press'); });
+  private slide(box: HTMLElement, key: TextKey, k: keyof typeof RANGE, step: number, show: (v: number) => string, lo: number = RANGE[k][0]): void {
+    const hi = RANGE[k][1], i = el('input'), o = el('output'), put = (): void => { i.style.setProperty('--share', `${((+i.value - lo) / (hi - lo)) * 100}%`); o.textContent = show(+i.value); }; i.type = 'range'; i.min = String(lo); i.max = String(hi); i.step = String(step); i.value = String(this.s[k]); put(); i.addEventListener('input', () => { put(); this.d.change({ [k]: +i.value }); }); i.addEventListener('change', () => { if (k !== 'sensitivity' && k !== 'brightness') this.d.signal('press'); });
     const l = el('span', '', say(key)); l.id = `set-${key}`; i.setAttribute('aria-labelledby', l.id); box.append(l, el('div', 'slide', i, o));
   }
   private choice<T extends string | number>(box: HTMLElement, key: TextKey, all: readonly (readonly [T, string])[], now: () => T, pick: (v: T) => void, wide = false): void {
@@ -78,15 +87,46 @@ export class Menu {
   private settings(): void {
     const s = this.s, one = el('div', 'settings'), two = el('div', 'settings');
     this.choice(one, 'language', Object.entries(LANGUAGES) as [Language, string][], () => s.language, (l) => { this.d.change({ language: l }); this.show('settings'); }, true);
-    const apply = button('go wide', () => this.d.apply(), say('apply')), fresh = (): void => { apply.hidden = s.quality === this.loaded; }; this.choice(one, 'quality', (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((q) => [q, say(q)] as const), () => s.quality, (q) => { this.d.change({ quality: q }); fresh(); }, true); fresh(); one.append(apply);
+    const apply = button('go wide', () => this.d.apply(), say('apply')), fresh = (): void => { apply.hidden = s.quality === this.loaded; }; if (!this.d.hall()) this.choice(one, 'quality', (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((q) => [q, say(q)] as const), () => s.quality, (q) => { this.d.change({ quality: q }); fresh(); }, true); fresh(); if (!this.d.hall()) one.append(apply);
     this.slide(two, this.touch ? 'touchSense' : 'sensitivity', 'sensitivity', 0.1, (v) => number(v, 1)); const flip = el('input'); flip.type = 'checkbox'; flip.checked = s.invertY; flip.addEventListener('change', () => this.d.change({ invertY: flip.checked })); this.line(two, 'invert', flip);
     for (const k of ['master', 'effects', 'ambience', 'brightness'] as const) this.slide(two, k, k, 0.05, (v) => percent(v * 100));
-    this.sheets([this.title(say('settings')), one], [two]);
+    this.sheets([this.title(say('settings')), one], [two, el('div', 'rows', this.d.signed() ? this.row('signOut', () => { this.d.signOut(); this.show('settings'); }, say('signedIn'), 'sign') : this.row('signIn', () => this.show('sign'), '', 'sign'))]);
   }
-  private bots(): void {
-    const s = this.s, box = el('div', 'settings'), rule = el('p', 'lead'), tell = (): void => { rule.textContent = say(s.mode === 'free' ? 'freeRule' : 'teamRule', this.d.goal(s.mode)); }; tell();
-    this.choice(box, 'mode', [['free', say('free')], ['teams', say('teams')]] as const, () => (s.mode === 'free' ? 'free' : 'teams'), (mode) => { this.d.change({ mode }); tell(); }, true); this.slide(box, 'howMany', 'bots', 1, (v) => String(v));
-    this.choice(box, 'strength', LEVEL_NAMES.map((n, i) => [i, say(n)] as const), () => s.level, (level) => this.d.change({ level }), true); this.sheets([this.title(say('withBots')), rule, button('go', () => this.d.fight(), say('begin'))], [box]);
+  /** Login and password stand on top of their sheet: on a phone the keyboard covers everything below. */
+  private sign(): void {
+    const name = el('input', 'field'), word = el('input', 'field'), hint = el('p', 'lead'), box = el('div', 'settings'); let busy = false;
+    const enter = async (): Promise<void> => {
+      if (busy) return; const empty = [name, word].find((i) => !i.value.trim()); if (empty) { empty.focus(); return; } busy = true; hint.textContent = say('signBusy'); const ok = await this.d.signIn(name.value, word.value).catch(() => false); busy = false; if (this.page !== 'sign' || !hint.isConnected) return;
+      if (ok) this.show('settings'); else { hint.textContent = say('signWrong'); word.select(); }
+    };
+    name.type = 'text'; word.type = 'password'; name.autocomplete = 'username'; word.autocomplete = 'current-password'; name.autocapitalize = 'none'; name.enterKeyHint = 'next'; name.dataset.start = ''; word.enterKeyHint = 'go'; for (const i of [name, word]) { i.maxLength = 64; i.spellcheck = false; i.addEventListener('keydown', (e) => { if (e.key !== 'Enter') return; e.preventDefault(); if (i === name && !word.value) word.focus(); else void enter(); }); }
+    hint.setAttribute('role', 'status'); this.line(box, 'login', name); this.line(box, 'word', word); this.sheets([this.title(say('signIn'), () => this.show('settings')), el('p', 'lead', say('signLead'))], [box, button('go enter', () => void enter(), say('signIn')), hint]);
+  }
+  /** How a match with bots is played, or the one in a room of one's own. */
+  private match(room: boolean): void {
+    const s = this.s, m = room ? 'roomMode' : 'mode', box = el('div', 'settings'); this.choice(box, 'mode', (room ? MODES : MODES.slice(0, 2)).map((x) => [x, say(x)] as const), () => s[m], (x) => { this.d.change({ [m]: x, ...(x === 'together' && !s.roomBots ? { roomBots: 4 } : {}) }); this.show(this.page as Page); if (!this.touch) this.root.querySelector<HTMLElement>('.choice [aria-pressed=true]')?.focus(); }, true);
+    this.slide(box, 'howMany', room ? 'roomBots' : 'bots', 1, String, room && s.roomMode === 'together' ? 1 : undefined); this.choice(box, 'strength', LEVEL_NAMES.map((n, i) => [i, say(n)] as const), () => s.level, (level) => this.d.change({ level }), true);
+    this.sheets([this.title(say(room ? 'roomRules' : 'withBots'), room ? () => this.show('friend') : undefined), el('p', 'lead', say(RULE[s[m]], this.d.goal(s[m]))), button('go', () => (room ? this.d.meet(null) : this.d.fight()), say(room ? 'openRoom' : 'begin'))], [box]);
+  }
+
+  // ---------------------------------------------------------------- a room with friends
+  /** Opens a room, or finds the one of a friend. */
+  private friend(): void {
+    const s = this.s, name = el('input', 'field'), code = el('input', 'field digits'), hint = el('p', 'lead'), box = el('div', 'settings'), put = (v: string): void => { this.code = code.value = v.replace(/\D/g, '').slice(0, CODE); hint.textContent = ''; }, enter = (): void => { if (isCode(this.code)) this.d.meet(this.code); else hint.textContent = say('fiveDigits'); };
+    name.value = s.name; name.maxLength = NAME; name.addEventListener('input', () => this.d.change({ name: tidy(name.value) })); put(this.code); code.addEventListener('input', () => put(code.value)); code.addEventListener('keydown', (e) => { if (e.key === 'Enter') enter(); }); name.addEventListener('keydown', (e) => { if (e.key === 'Enter') { if (this.touch) name.blur(); else code.focus(); } });
+    // on a phone the digits stand on the wall, so that no keyboard has to cover it
+    for (const i of [name, code]) { i.type = 'text'; i.autocomplete = 'off'; i.spellcheck = false; } name.enterKeyHint = 'done'; code.inputMode = this.touch ? 'none' : 'numeric'; hint.setAttribute('role', 'status'); this.line(box, 'yourName', name); this.line(box, 'friendCode', code);
+    const wipe = button('wipe', () => put(this.code.slice(0, -1))); wipe.innerHTML = '<svg viewBox="0 0 24 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M7.5 1.5H22v13H7.5L1.5 8zM11 5l6 6M17 5l-6 6"/></svg>'; wipe.setAttribute('aria-label', say('erase')); const tiles = this.touch ? el('div', 'tiles', ...'1234567890'.split('').map((d) => button('', () => put(this.code + d), d)), wipe) : null;
+    this.sheets([this.title(say('withFriend')), el('p', 'lead', say('friendLead')), button('go', () => this.d.meet(null), say('openRoom')), el('div', 'rows', this.row('roomRules', () => this.show('rules'), say('rulesNote', say(s.roomMode), s.roomBots), 'rules'))], [box, tiles, hint, button('go enter', enter, say('enterRoom'))]);
+  }
+  /** Before one plays: the code for the others, and who is there. */
+  private room(): void {
+    const start = this.d.hall(); if (!start) return; const code = el('h2', 'code'), lead = el('p', 'lead'), go = button('go', () => this.d.play(), say('playNow')), again = button('go', () => this.d.meet(start.mine ? null : start.code), say('tryAgain')), who = el('ul', 'who'), rule = el('p', 'lead'), send = this.d.share, link = send && this.row('sendLink', () => void send().then((copied) => { if (copied) link!.textContent = say('linkCopied'); }, () => {})); let was = ''; lead.setAttribute('role', 'status');
+    this.look = () => {
+      const h = this.d.hall(), now = JSON.stringify(h); if (!h || now === was) return; was = now; code.setAttribute('aria-label', `${say('room')} ${h.code}`); code.replaceChildren(...(h.code ? [...h.code].map((d) => el('b', '', d)) : [say('room')])); go.hidden = h.state !== 'open'; again.hidden = h.state !== 'failed'; if (link) link.hidden = h.state !== 'open';
+      lead.textContent = say(h.why ?? (h.state === 'going' ? (h.mine ? 'opening' : 'going') : h.state === 'empty' ? 'emptyRoom' : 'tellCode')); who.replaceChildren(...h.people.map((p) => el('li', p.me ? 'me' : '', el('b', '', p.name || say(p.me ? 'you' : 'friend')), el('span', '', say(p.here ? 'playing' : 'gettingReady'))))); rule.textContent = h.rules ? say('rulesNote', say(h.rules.mode), h.rules.bots) : ''; if (!this.touch && (document.activeElement === document.body || !document.activeElement)) (go.hidden ? again : go).focus({ preventScroll: true });
+    };
+    this.sheets([this.title(code, () => this.d.part()), lead, go, again], [el('h3', '', say('inRoom')), who, rule, el('div', 'rows', link, this.row('rack', () => this.show('rack'), `${weapon(this.s.primary).name}, ${weapon(this.s.sidearm).name}`, 'rack'), this.row('settings', () => this.show('settings'), '', 'settings')), this.tongues()]); this.look();
   }
 
   /** All weapons on the wall; the words about the chosen one stand beside. */
@@ -98,7 +138,7 @@ export class Menu {
     const w = weapon(this.shown), fact = (key: TextKey, v: string): HTMLElement => el('div', '', el('dt', '', say(key)), el('dd', '', v)), hits = w.pellets > 1 ? `${w.pellets} × ${w.damage}` : String(w.damage);
     this.root.replaceChildren(el('div', 'col',
       el('p', 'lead pick', say('pick')), this.title(w.name), el('p', 'lead', `${say(w.type)}. ${say(w.info)}`), el('dl', 'facts', fact('damage', hits), fact('magazine', String(w.mag)), fact('rate', number(60 / Math.max(w.interval, w.time.cycle ?? 0), 0)), fact('speed', `${number((w.speed * HU_MM) / 1000, 1)} ${{ kk: 'м/с', ru: 'м/с', en: 'm/s' }[language()]}`), w.zoom.length ? el('div', '', el('dt', '', say('scoped'))) : null),
-      button('go stay', () => (this.home === 'main' ? this.show('main') : this.d.play()), say(this.home === 'main' ? 'taken' : 'resume'))));
+      button('go stay', () => (this.home === 'pause' ? this.d.play() : this.show(this.home)), say(this.home === 'pause' ? 'resume' : 'taken'))));
   }
 }
 /** A mouse with the button that is meant. */
