@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { EnvDef } from '../Maps/types.ts';
 import { NOISE_GLSL } from '../Textures/noise.glsl.ts';
+import { CUBE_FACES } from './reflections.ts';
 import { SKY_GLSL, sunDirection } from './skyModel.ts';
 
 const FS = /* glsl */ `
@@ -34,11 +35,6 @@ void main(){
 }`;
 
 const KIND = { dunes: 0, mountains: 1, forest: 2, industrial: 3, river: 4 } as const;
-/** Face bases for a Z-up world stored in the usual cube-map face order. */
-const FACES: [number, number, number, number, number, number, number, number, number][] = [
-  [0, 0, -1, 0, -1, 0, 1, 0, 0], [0, 0, 1, 0, -1, 0, -1, 0, 0], [1, 0, 0, 0, 0, 1, 0, 1, 0], [1, 0, 0, 0, 0, -1, 0, -1, 0], [1, 0, 0, 0, -1, 0, 0, 0, 1], [-1, 0, 0, 0, -1, 0, 0, 0, -1],
-];
-
 export class Sky {
   readonly cube: THREE.WebGLCubeRenderTarget;
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.RawShaderMaterial>;
@@ -59,7 +55,7 @@ export class Sky {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
     const quad = new THREE.Mesh(g, mat); quad.frustumCulled = false; const sc = new THREE.Scene(); sc.add(quad);
     const cam = new THREE.Camera(), old = renderer.getRenderTarget();
-    for (let i = 0; i < 6; i++) { (mat.uniforms.uFace!.value as THREE.Matrix3).set(...FACES[i]!); (mat.uniforms.uFace!.value as THREE.Matrix3).transpose(); renderer.setRenderTarget(this.cube, i); renderer.render(sc, cam); }
+    for (let i = 0; i < 6; i++) { (mat.uniforms.uFace!.value as THREE.Matrix3).set(...CUBE_FACES[i]!); (mat.uniforms.uFace!.value as THREE.Matrix3).transpose(); renderer.setRenderTarget(this.cube, i); renderer.render(sc, cam); }
     renderer.setRenderTarget(old); mat.dispose();
     this.mesh = new THREE.Mesh(g, new THREE.RawShaderMaterial({
       glslVersion: THREE.GLSL3, depthWrite: false, depthFunc: THREE.LessEqualDepth, uniforms: { ...shared, uSky: { value: this.cube.texture } },

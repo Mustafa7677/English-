@@ -1,7 +1,7 @@
 /** Converts modelled meshes and architecture faces into compact GPU buffers. */
 import * as THREE from 'three';
-import { material } from '../Materials/library.ts';
 import type { Face } from '../Maps/types.ts';
+import { rgbe } from '../Maps/lightData.ts';
 import { faceFrame } from '../Maps/lightmap.ts';
 import type { MeshKit } from '../Models/meshKit.ts';
 import { dot } from '../Physics/vec.ts';
@@ -10,7 +10,8 @@ export type LayerOf = (mat: string) => number;
 const u8 = (x: number): number => Math.max(0, Math.min(255, Math.round(x)));
 const i8 = (x: number): number => Math.max(-127, Math.min(127, Math.round(x * 127)));
 
-export function kitGeometry(kit: MeshKit, layer: LayerOf, light?: Uint8Array | null): THREE.BufferGeometry {
+/** `baked` adds per-vertex light: colour as RGBE and the reflection capture index. */
+export function kitGeometry(kit: MeshKit, layer: LayerOf, baked?: { light: Uint8Array; env: Uint8Array } | null): THREE.BufferGeometry {
   const n = kit.pos.length / 3, g = new THREE.BufferGeometry();
   const nor = new Int8Array(n * 4), uv = new Float32Array(n * 2), tm = new Uint8Array(n * 4), cache = new Map<string, number>();
   for (let i = 0; i < n; i++) {
@@ -23,7 +24,7 @@ export function kitGeometry(kit: MeshKit, layer: LayerOf, light?: Uint8Array | n
   g.setAttribute('aNw', new THREE.BufferAttribute(nor, 4, true));
   g.setAttribute('aUv', new THREE.BufferAttribute(uv, 2));
   g.setAttribute('aTm', new THREE.BufferAttribute(tm, 4, true));
-  if (light !== undefined) g.setAttribute('aLight', new THREE.BufferAttribute(light ?? fallbackLight(kit), 4, true));
+  if (baked !== undefined) { g.setAttribute('aLight', new THREE.BufferAttribute(baked?.light ?? fallbackLight(kit), 4, true)); g.setAttribute('aEnv', new THREE.BufferAttribute(baked?.env ?? new Uint8Array(n), 1, false)); }
   g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(kit.idx) : new Uint16Array(kit.idx), 1));
   g.computeBoundingSphere();
   return g;
@@ -31,27 +32,19 @@ export function kitGeometry(kit: MeshKit, layer: LayerOf, light?: Uint8Array | n
 /** Plain sky-above light for maps that have not been baked yet. */
 function fallbackLight(kit: MeshKit): Uint8Array {
   const n = kit.pos.length / 3, o = new Uint8Array(n * 4);
-  for (let i = 0; i < n; i++) { const k = 0.55 + 0.45 * kit.nor[i * 3 + 2]!; o.set(encodeRGBE(k * 1.5, k * 1.45, k * 1.35), i * 4); }
+  for (let i = 0; i < n; i++) { const k = 0.55 + 0.45 * kit.nor[i * 3 + 2]!; rgbe(k * 1.5, k * 1.45, k * 1.35, o, i * 4); }
   return o;
 }
-export function encodeRGBE(r: number, g: number, b: number): [number, number, number, number] {
-  const m = Math.max(r, g, b);
-  if (m < 1e-9) return [0, 0, 0, 0];
-  const e = Math.max(-127, Math.ceil(Math.log2(m) + 1e-9)), s = 256 / Math.pow(2, e);
-  return [Math.min(255, Math.floor(r * s)), Math.min(255, Math.floor(g * s)), Math.min(255, Math.floor(b * s)), e + 128];
-}
 
-export function faceGeometry(faces: Face[], layer: LayerOf, lmW: number, lmH: number, probeOf: (x: number, y: number, z: number) => number): THREE.BufferGeometry {
+/** `envOf` gives the reflection capture of a face; lmH = 0 means there is no baked light. */
+export function faceGeometry(faces: Face[], layer: LayerOf, lmW: number, lmH: number, envOf: (f: Face) => number): THREE.BufferGeometry {
   let n = 0, t = 0;
   for (const f of faces) { n += f.p.length; t += f.p.length - 2; }
   const pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), tan = new Int8Array(n * 4), uv = new Float32Array(n * 2), lm = new Float32Array(n * 2), edge = new Float32Array(n * 4), info = new Uint8Array(n * 4), tint = new Uint8Array(n * 4), con = new Float32Array(n), idx = new Uint32Array(t * 3);
   let v = 0, q = 0;
   for (const f of faces) {
     const { t: T, b: B } = faceFrame(f), lA = layer(f.mat), lB = layer(f.mat2), base = v, rot = ((f.uvRot % 360) + 360) % 360;
-    material(f.mat);
-    let cx = 0, cy = 0, cz = 0;
-    for (const p of f.p) { cx += p.x; cy += p.y; cz += p.z; }
-    const k = f.p.length, probe = probeOf(cx / k + f.n.x * 24, cy / k + f.n.y * 24, cz / k + f.n.z * 24);
+    const k = f.p.length, probe = envOf(f);
     f.p.forEach((p, i) => {
       pos[v * 3] = p.x; pos[v * 3 + 1] = p.y; pos[v * 3 + 2] = p.z;
       nor[v * 4] = i8(f.n.x); nor[v * 4 + 1] = i8(f.n.y); nor[v * 4 + 2] = i8(f.n.z); nor[v * 4 + 3] = probe;

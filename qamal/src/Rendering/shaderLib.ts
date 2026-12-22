@@ -5,7 +5,7 @@ precision highp float; precision highp int; precision highp sampler2DArray; prec
 uniform float uTime; uniform vec3 uCam; uniform vec3 uSunDir; uniform vec3 uSunCol;
 uniform sampler2DShadow uShadowMap; uniform mat4 uShadowMat; uniform vec4 uShadowP; // texel uv, texel HU, softness, on
 uniform sampler2DShadow uDynMap; uniform mat4 uDynMat; uniform vec4 uDynP;
-uniform sampler2DArray uEnvTex; uniform vec4 uEnvP; // max mip, on, intensity, layers
+uniform sampler2DArray uEnvTex; uniform vec4 uEnvP; // roughness steps, on, intensity, size
 uniform float uEnvAvg[24];
 uniform sampler2D uNoise;
 uniform vec4 uFogCol; uniform vec4 uFogP; // density, height, base, sun scatter
@@ -43,14 +43,18 @@ float dGGX(float nh,float a){ float a2=a*a, d=(nh*a2-nh)*nh+1.; return a2/(PI*d*
 float vSmith(float nv,float nl,float a){ return .5/max(mix(2.*nl*nv,nl+nv,a),1e-4); }
 vec3 fSch(vec3 f0,float vh){ float k=pow(1.-vh,5.); return f0+(1.-f0)*k*sat(50.*f0.g); }
 struct Surf { vec3 alb; vec3 n; vec3 ng; float r; float m; float ao; vec3 E; float probe; float trans; vec3 emit; float sun; };
-vec3 envAt(vec3 R,float rough,float probe){ if(uEnvP.y<.5) return mix(uFogCol.rgb*.6,uFogCol.rgb,.5+.5*R.z); vec2 u=octEnc(R); float s=128.; u=(u*(s-2.)+1.)/s; return textureLod(uEnvTex,vec3(u,probe),rough*uEnvP.x).rgb; }
+vec3 envAt(vec3 R,float rough,float probe){ if(uEnvP.y<.5) return mix(uFogCol.rgb*.6,uFogCol.rgb,.5+.5*R.z); vec2 u=octEnc(R); float s=uEnvP.w; u=(u*(s-2.)+1.)/s; float f=rough*(uEnvP.x-1.),a=floor(f); return mix(textureLod(uEnvTex,vec3(u,probe*uEnvP.x+a),0.).rgb,textureLod(uEnvTex,vec3(u,probe*uEnvP.x+min(a+1.,uEnvP.x-1.)),0.).rgb,f-a); }
 /** Full lighting. Alpha is the share of ambient light, which the screen-space occlusion pass is allowed to darken. */
 vec4 shade(Surf s,vec3 p,float dither){
   vec3 V=normalize(uCam-p), N=s.n; float nv=abs(dot(N,V))+1e-4; vec3 f0=mix(vec3(.04),s.alb,s.m), dif=s.alb*(1.-s.m); float a=max(s.r*s.r,.003);
   vec3 dirL=vec3(0.);
   float nl=dot(N,uSunDir); float sh=0.;
   if(s.sun>0.&&(nl>0.||s.trans>0.)){
+    #ifdef VIEWMODEL
+    sh=s.sun;
+    #else
     sh=shadowAt(p,s.trans>0.?(dot(s.ng,uSunDir)<0.?-s.ng:s.ng):s.ng,dither)*s.sun;
+    #endif
     if(nl>0.){ vec3 H=normalize(V+uSunDir); float nh=sat(dot(N,H)),vh=sat(dot(V,H)); vec3 F=fSch(f0,vh); dirL+=(dif/PI*(1.-F)+min(dGGX(nh,a)*vSmith(nv,nl,a),24.)*F)*uSunCol*(nl*sh); }
     if(s.trans>0.) dirL+=dif/PI*s.trans*uSunCol*sh*(max(0.,-nl)*.8+pow(sat(dot(-V,uSunDir)),4.)*.9)*vec3(1.05,1.1,.5);
   }
@@ -77,16 +81,16 @@ vec3 blendN(vec3 a,vec3 b){ return normalize(vec3(a.xy+b.xy,a.z)); }
 export const FACE_VS = /* glsl */ `
 in vec3 position; in vec4 aN; in vec4 aT; in vec2 aUv; in vec2 aLm; in vec4 aEdge; in vec4 aInfo; in vec4 aTint; in float aContact;
 uniform mat4 viewMatrix,projectionMatrix;
-out vec3 vP; out vec3 vN; out vec3 vT; out vec2 vUv; out vec2 vLm; out vec4 vEdge; flat out vec4 vInfo; out vec3 vTint; out float vContact; flat out float vProbe; flat out float vHand;
-void main(){ vP=position; vN=aN.xyz; vT=aT.xyz; vProbe=aN.w*127.; vHand=aT.w; vUv=aUv; vLm=aLm; vEdge=aEdge; vInfo=aInfo; vTint=aTint.rgb*2.5; vContact=aContact; gl_Position=projectionMatrix*(viewMatrix*vec4(position,1.)); }`;
+out vec3 vP; out vec3 vN; out vec3 vT; out vec2 vUv; out vec2 vLm; out vec4 vEdge; flat out vec4 vInfo; out vec3 vTint; out float vContact; flat out float vProbe;
+void main(){ vP=position; vN=aN.xyz; vT=aT.xyz; vProbe=aN.w*127.; vUv=aUv; vLm=aLm; vEdge=aEdge; vInfo=aInfo; vTint=aTint.rgb*2.5; vContact=aContact; gl_Position=projectionMatrix*(viewMatrix*vec4(position,1.)); }`;
 
 export const FACE_FS = /* glsl */ `
-in vec3 vP; in vec3 vN; in vec3 vT; in vec2 vUv; in vec2 vLm; in vec4 vEdge; flat in vec4 vInfo; in vec3 vTint; in float vContact; flat in float vProbe; flat in float vHand;
+in vec3 vP; in vec3 vN; in vec3 vT; in vec2 vUv; in vec2 vLm; in vec4 vEdge; flat in vec4 vInfo; in vec3 vTint; in float vContact; flat in float vProbe;
 uniform sampler2D uLm0,uLm1; uniform float uLmOn; layout(location=0) out vec4 o;
 void main(){
   vec3 N=normalize(vN), T=normalize(vT), Bt=cross(N,T); vec3 Vw=uCam-vP; float dist=length(Vw); vec3 V=Vw/dist; float l=floor(vInfo.x*255.+.5), l2=floor(vInfo.y*255.+.5), wear=vInfo.z;
   float tile=uTile[int(l)]; vec2 uv=vUv/tile, dx=dFdx(uv), dy=dFdy(uv); float dit=ign(gl_FragCoord.xy);
-  vec2 off=vec2(0.); vec3 vt=vec3(dot(V,T),dot(V,Bt)*1.,dot(V,N));
+  vec2 off=vec2(0.); vec3 vt=vec3(dot(V,T),dot(V,Bt),dot(V,N));
   #ifdef PARALLAX
   { float rel=uReliefs[int(l)]; float fade=1.-smoothstep(180.,420.,dist); if(rel>.55&&fade>0.){ int n=int(mix(16.,7.,vt.z)); vec2 st=-vt.xy/max(vt.z,.32)*(rel/tile)*1.3*fade/float(n); float z=1.,dz=1./float(n); vec2 q=uv; float h=textureGrad(uMatA,vec3(q,l),dx,dy).a,ph=h,pz=z; for(int i=0;i<16;i++){ if(i>=n||h>=z) break; ph=h; pz=z; z-=dz; q+=st; h=textureGrad(uMatA,vec3(q,l),dx,dy).a; } float a=h-z,b=pz-ph; q-=st*(a/max(a+b,1e-4)); off=(q-uv); uv=q; } }
   #endif
@@ -106,7 +110,7 @@ void main(){
   // broad tone variation so large walls never look tiled
   alb*=.86+.28*n3.r+.14*(n1.g-.5); alb=mix(alb,alb*vec3(1.05,.98,.9),n3.g*.5);
   // rounded, rubbed edges
-  float er=.7+1.5*n2.r; vec4 ed=1.-smoothstep(vec4(0.),vec4(er*1.35),max(vEdge,0.)); vec2 bend=vec2(ed.y-ed.x,ed.w-ed.z)*vec2(vHand<0.?1.:1.,1.); nt=normalize(nt+vec3(bend*.85,0.)); float rub=max(max(ed.x,ed.y),max(ed.z,ed.w)); alb*=1.+.24*rub*(1.-t.m);
+  float er=.7+1.5*n2.r; vec4 ed=1.-smoothstep(vec4(0.),vec4(er*1.35),max(vEdge,0.)); vec2 bend=vec2(ed.y-ed.x,ed.w-ed.z); nt=normalize(nt+vec3(bend*.85,0.)); float rub=max(max(ed.x,ed.y),max(ed.z,ed.w)); alb*=1.+.24*rub*(1.-t.m);
   // dust settling at the foot, rain streaks under the top
   float up=N.z; float dn=n1.b*.6+n2.r*.4; float dust=uDustCol.a*exp(-max(vContact-1.5*dn*6.,0.)/(5.+11.*dn))*sat(1.-abs(up))*.85; dust=max(dust,uDustCol.a*.34*sat(up)*smoothstep(.42,.72,n1.r+.25*(1.-t.h))*step(.5,up)*(1.-t.m*.5)); alb=mix(alb,uDustCol.rgb*(.8+.4*n2.g),dust*.82); t.r=mix(t.r,.96,dust); t.m*=1.-dust;
   float st=texture(uNoise,vec2(world.x/61.,world.y/900.)).a; alb*=1.-.26*exp(-max(vEdge.w,0.)/46.)*smoothstep(.45,.8,st)*step(vEdge.w,900.)*(1.-abs(up)); alb*=1.-.16*exp(-vContact/9.)*(1.-dust)*(1.-abs(up));
@@ -115,7 +119,7 @@ void main(){
   #ifdef EMISSIVE_LAYER
   if(l==float(EMISSIVE_LAYER)) s.emit=alb*3.;
   #endif
-  if(uLmOn>.5){ vec3 E=texture(uLm0,vLm).rgb; vec4 d=texture(uLm1,vLm); vec3 dv=(d.xyz*2.-1.)*1.02; float q=max(0.,1.+dot(dv,nt))/max(.3,1.+dv.z); s.E=E*q; s.ao=t.ao*mix(1.,d.w,.0); }
+  if(uLmOn>.5){ vec3 E=texture(uLm0,vLm).rgb; vec4 d=texture(uLm1,vLm); vec2 g=(d.xy*255.-127.5)/127.5*1.6; float open=smoothstep(.15,.95,d.z); s.E=E*clamp(nt.z+dot(g,nt.xy),.12,3.); s.ao=t.ao; s.alb*=.72+.28*open; s.alb=mix(s.alb,s.alb*vec3(.82,.76,.68),(1.-open)*.6*n2.g*2.*(1.-dust)); }
   else { s.E=mix(uFogCol.rgb*.5,uFogCol.rgb*1.6,.5+.5*n.z); s.ao=t.ao; }
   vec4 c=shade(s,vP,dit); c.rgb=applyFog(c.rgb,vP); o=c;
 }`;
@@ -124,7 +128,7 @@ void main(){
 export const MESH_VS = /* glsl */ `
 in vec3 position; in vec4 aNw; in vec2 aUv; in vec4 aTm;
 #ifdef VERTEX_LIGHT
-in vec4 aLight;
+in vec4 aLight; in float aEnv;
 #endif
 #ifdef INSTANCED
 in float iId; uniform highp sampler2D uInst; uniform int uInstW;
@@ -159,9 +163,12 @@ void main(){
   #endif
   #endif
   #ifdef VERTEX_LIGHT
-  vE=aLight.rgb*exp2(aLight.a*255.-128.)*255./256.;
+  vE=aLight.rgb*exp2(aLight.a*255.-128.)*255./256.; vProbe=aEnv;
   #endif
   vP=p; vN=n; gl_Position=projectionMatrix*(viewMatrix*vec4(p,1.));
+  #ifdef VIEWMODEL
+  gl_Position.z=gl_Position.z*.04-gl_Position.w*.96; // the first-person weapon owns the nearest slice of depth
+  #endif
 }`;
 
 export const MESH_FS = /* glsl */ `
@@ -171,7 +178,11 @@ in vec3 vE;
 #else
 flat in vec4 vR; flat in vec4 vG; flat in vec4 vB;
 #endif
-uniform float uGlow; uniform vec4 uFlash; layout(location=0) out vec4 o;
+uniform float uGlow; uniform vec4 uFlash;
+#ifdef VIEWMODEL
+uniform float uSunVis;
+#endif
+layout(location=0) out vec4 o;
 #ifdef SKIN_PATTERN
 SKIN_PATTERN
 #endif
@@ -204,11 +215,14 @@ void main(){
   }
   s.alb=alb; s.n=n; s.ng=leaf?(gl_FrontFacing?Ng:-Ng):Ng; s.r=clamp(r,.05,1.); s.m=m; s.ao=ao; s.probe=vProbe;
   #ifdef VERTEX_LIGHT
-  s.E=vE;
+  s.E=vE*clamp(1.+.45*(n.z-Ng.z),.4,1.6);
   #else
   vec4 q=vec4(1.,n); s.E=max(vec3(dot(vR,q),dot(vG,q),dot(vB,q)),vec3(vR.x,vG.x,vB.x)*.12);
   #endif
   s.E+=uFlash.rgb;
+  #ifdef VIEWMODEL
+  s.sun=uSunVis;
+  #endif
   vec4 c=shade(s,vP,dit);
   #ifndef NO_FOG
   c.rgb=applyFog(c.rgb,vP);
