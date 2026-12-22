@@ -1,0 +1,14 @@
+/** Small calculations of the display, apart from the page so that they can be tested. */
+import type { RadarImage } from '../Maps/lightData.ts';
+import { DEG } from '../Physics/vec.ts';
+
+/** Pixels between the middle of the picture and the edge of a cone of `cone` degrees. */
+export const gapOf = (cone: number, fov: number, height: number): number => (Math.tan(cone * DEG) / Math.tan((fov / 2) * DEG)) * (height / 2);
+/** Health as bricks that still stand, of ten. */
+export const bricksOf = (hp: number): number => (hp <= 0 ? 0 : Math.max(1, Math.min(10, Math.ceil(hp / 10))));
+/** How the rounds of a magazine are laid out. */
+export function roundsOf(mag: number): { perRow: number; rows: number } { const rows = Math.max(1, Math.ceil(mag / 40)); return { perRow: Math.ceil(mag / rows), rows }; }
+/** Pixel of the picture of the map for a place in the world. */
+export const onRadar = (r: Pick<RadarImage, 'x0' | 'y0' | 'scale'>, x: number, y: number): [number, number] => [(x - r.x0) / r.scale, (r.y0 - y) / r.scale];
+/** Hits in percent, null before the first shot. */
+export const share = (hits: number, shots: number): number | null => (shots > 0 ? Math.round((hits / shots) * 100) : null);

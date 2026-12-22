@@ -15,6 +15,7 @@ const LIFE = 14;
 export class Cases {
   readonly list: Case[] = []; private max: number; private world: CollisionWorld; private ring: (k: CaseKind, p: V3, speed: number, surface: number) => void;
   constructor(world: CollisionWorld, max: number, ring: (k: CaseKind, p: V3, speed: number, surface: number) => void) { this.world = world; this.max = max; this.ring = ring; }
+  clear(): void { this.list.length = 0; }
   eject(kind: FxDef['case'], p: V3, dir: V3, vel: V3, r: Rng): void {
     if (kind === 'none') return; let c = this.list.find((x) => !x.live); if (!c) { if (this.list.length < this.max) { c = { live: true, kind, xf: new Xf(), v: v3(), axis: v3(), spin: 0, still: false, age: 0 }; this.list.push(c); } else c = this.list.reduce((a, b) => (b.age > a.age ? b : a)); }
     const s = r.range(95, 150) * (kind === 'shell' || kind === 'long' ? 0.8 : 1), j = (): number => r.range(-14, 14); c.live = true; c.kind = kind; c.still = false; c.age = 0; c.xf.pos(p.x, p.y, p.z).rot(axisAngle(r.range(-1, 1), r.range(-1, 1), 0.3, r.range(60, 120))); c.v = v3(dir.x * s + vel.x + j(), dir.y * s + vel.y + j(), dir.z * s + vel.z + r.range(30, 70)); c.axis = v3(r.range(-1, 1), r.range(-1, 1), r.range(-1, 1)); c.spin = r.range(500, 1300);

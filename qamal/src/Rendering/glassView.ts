@@ -33,6 +33,8 @@ export class GlassView {
     for (const w of map.waters) { const x = (w.x0 + w.x1) / 2, y = (w.y0 + w.y1) / 2, m = g.mats.make(VS, WATER_FS, {}, { uTint: { value: new THREE.Vector3(...w.tint) }, uFlow: { value: new THREE.Vector2(...w.flow) }, uE: { value: e(x, y, w.z + 30) }, uProbe: { value: g.reflections?.nearest(x, y, w.z + 40) ?? 0 } }); Object.assign(m, look); this.pools.push(this.show(quad([w.x0, w.y0, w.z, w.x1, w.y0, w.z, w.x1, w.y1, w.z, w.x0, w.y1, w.z]), m, 1)); }
   }
   private show(geo: THREE.BufferGeometry, m: THREE.RawShaderMaterial, order: number): THREE.Mesh { const o = rawMesh(geo, m); o.frustumCulled = true; o.renderOrder = order; this.g.overlay.add(o); return o; }
+  /** All panes are whole again. */
+  close(): void { for (const p of this.panes) p.visible = true; }
   /** A pane is gone. */
   open(i: number): void { const p = this.panes[i]; if (p) p.visible = false; }
   dispose(): void { for (const m of [...this.panes, ...this.pools]) { this.g.overlay.remove(m); m.geometry.dispose(); (m.material as THREE.Material).dispose(); } }

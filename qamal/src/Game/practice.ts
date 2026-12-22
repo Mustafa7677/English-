@@ -11,10 +11,11 @@ import { MASK } from '../Physics/surfaces.ts';
 import { forwardVec, len2D, ma, v3, type V3 } from '../Physics/vec.ts';
 import { eyePos, newMoveState, type MoveState } from '../Player/moveState.ts';
 import { stepPlayer, type MoveEvent } from '../Player/movement.ts';
+import { coneOf, type Stance } from '../Weapons/accuracy.ts';
 import { inHand, newArms, speedOf, stepArms, type ArmsEvent, type ArmsState } from '../Weapons/arms.ts';
 import { fly, type Flight, type HitGroup } from '../Weapons/ballistics.ts';
 import { weapon, type WeaponDef } from '../Weapons/defs.ts';
-import { bodyOf, hurtDummy, newDummy, stepDummy, type Dummy, type DummyEvent } from './dummies.ts';
+import { bodyOf, hurtDummy, newDummy, resetDummy, stepDummy, type Dummy, type DummyEvent } from './dummies.ts';
 import { SPOTS } from './spots.ts';
 
 /** What the player asks for in one tick. */
@@ -24,7 +25,7 @@ export type GameEvent = MoveEvent | ArmsEvent | DummyEvent
   | { type: 'hit'; id: number; group: HitGroup; damage: number; killed: boolean; p: V3 }
   | { type: 'glass'; pane: number; p: V3; dir: V3 }
   /** The blade met something. */ | { type: 'cut'; p: V3; n: V3; surface: number; body: boolean }
-  | { type: 'hurt'; amount: number } | { type: 'died' } | { type: 'spawn' };
+  | { type: 'hurt'; amount: number } | { type: 'died' } | { type: 'spawn' } /** All is as in the beginning. */ | { type: 'restart' };
 export interface Stats { shots: number; hits: number; heads: number; kills: number }
 
 /** Rest of the session rules: seconds until a new start, seconds until healing begins, health per second. */
@@ -44,6 +45,8 @@ export class Practice {
   }
 
   private spawn(): void { const all = this.map.spawns.filter((s) => s.team === TEAM.ATT), s = all[this.rng.int(0, all.length - 1)] ?? this.map.spawns[0]!; this.player = newMoveState(v3(s.pos.x, s.pos.y, s.pos.z + 0.05)); this.spawnYaw = s.yaw; this.hp = 100; this.dead = 0; this.emit({ type: 'spawn' }); }
+  /** Begins anew with the weapons at hand. */
+  restart(): void { Object.assign(this.stats, { shots: 0, hits: 0, heads: 0, kills: 0 }); this.dummies.forEach(resetDummy); for (const g of this.map.glass) this.map.brushes[g.brush]!.enabled = true; this.arms = newArms(this.arms.items.map((i) => i.w)); this.emit({ type: 'restart' }); this.spawn(); }
   /** Puts a weapon into its slot and draws it. */
   give(id: string): void { const w = weapon(id), a = this.arms, i = a.items.findIndex((x) => x.w.slot === w.slot), item = { w, mag: w.mag, reserve: w.reserve }; if (i >= 0) { a.items[i] = item; a.active = i; } else { a.items.push(item); a.active = a.items.length - 1; } a.phase = 'none'; }
 
@@ -55,10 +58,13 @@ export class Practice {
     if (s.pos.z < this.map.bounds.z0) this.hurt(1000); if (this.dead > 0) return;
     stepArms(this.arms, {
       buttons: c.buttons, pressed: c.pressed, select: c.select, yaw: c.yaw, pitch: c.pitch, rng: this.rng, infinite: this.infinite, emit: (e) => this.onArms(e),
-      stance: { speed: len2D(s.vel), maxSpeed: speedOf(this.arms), grounded: s.onGround, ladder: s.onLadder, duck: s.duck, sinceLand: Math.max(0, (s.tick - s.landedAt) * DT), landSpeed: Math.abs(s.landedVel.z) },
+      stance: this.stance,
     });
     if (this.hp < 100 && this.time - this.hurtAt > HEAL_AFTER) this.hp = Math.min(100, this.hp + HEAL * DT);
   }
+  private get stance(): Omit<Stance, 'scoped'> { const s = this.player; return { speed: len2D(s.vel), maxSpeed: speedOf(this.arms), grounded: s.onGround, ladder: s.onLadder, duck: s.duck, sinceLand: Math.max(0, (s.tick - s.landedAt) * DT), landSpeed: Math.abs(s.landedVel.z) }; }
+  /** How far a shot fired now may stray, degrees. */
+  get cone(): number { return coneOf(inHand(this.arms).w, { ...this.stance, scoped: this.arms.zoom > 0 }, this.arms.heat); }
   private hurt(amount: number): void { this.hp = Math.max(0, this.hp - amount); this.hurtAt = this.time; this.emit({ type: 'hurt', amount }); if (this.hp <= 0 && this.dead <= 0) { this.dead = AGAIN; this.emit({ type: 'died' }); } }
 
   private onArms(e: ArmsEvent): void {
@@ -77,7 +83,7 @@ export class Practice {
     }
     if (sum.size) this.stats.hits++; for (const [id, o] of sum) this.score(id, o.head ? 'head' : o.group, o.damage, o.killed, o.p);
   }
-  private score(id: number, group: HitGroup, damage: number, killed: boolean, p: V3): void { if (killed) { this.stats.kills++; if (group === 'head') this.stats.heads++; } this.emit({ type: 'hit', id, group, damage, killed, p }); }
+  private score(id: number, group: HitGroup, damage: number, killed: boolean, p: V3): void { if (killed) this.stats.kills++; if (group === 'head') this.stats.heads++; this.emit({ type: 'hit', id, group, damage, killed, p }); }
   private smash(brush: number, p: V3, dir: V3): void { const i = this.pane.get(brush), b = this.world.brushes[brush]!; if (i === undefined || !b.enabled || !this.map.glass[i]!.breakable) return; b.enabled = false; this.emit({ type: 'glass', pane: i, p, dir }); }
 
   private strike(w: WeaponDef, stab: boolean): void {

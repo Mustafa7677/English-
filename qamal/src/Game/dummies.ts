@@ -35,6 +35,8 @@ export function newDummy(id: number, spot: DummySpot): Dummy {
   const d: Dummy = { id, spot, surface: surfaceId('fabric'), pos: v3(spot.x, spot.y, spot.z), yaw: spot.yaw, hp: DUMMY.health, state: 'up', t: 0, lean: [0, 0], leanV: [0, 0], limit: -1, ride: 0, xf: new Xf(), hit: (a, b) => trace(d, a, b) };
   pose(d); return d;
 }
+/** Puts it back as it was at first. */
+export function resetDummy(d: Dummy): void { const { hit: _hit, xf: _xf, ...first } = newDummy(d.id, d.spot); Object.assign(d, first); pose(d); }
 const L0 = [0, 0, 0], L1 = [0, 0, 0];
 function trace(d: Dummy, a: V3, b: V3): ReturnType<Shootable['hit']> {
   const o = INV.invert(d.xf), p = v3(), q = v3(); o.point(a.x, a.y, a.z, L0); o.point(b.x, b.y, b.z, L1); p.x = L0[0]!; p.y = L0[1]!; p.z = L0[2]!; q.x = L1[0]!; q.y = L1[1]!; q.z = L1[2]!;

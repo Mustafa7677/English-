@@ -17,6 +17,7 @@ export class Sound {
     void m.ctx.resume(); m.levels(this.volume); m.enter('court'); this.game.map.emitters.forEach((e, i) => { this.loops.push({ l: m.loop(e.sound as AmbienceKind, i, e.pos, e.radius, e.gain), p: e.pos }); }); this.wind = m.loop('wind', 5, null, 0, 0.12);
   }
   set levels(l: Levels) { this.volume = { ...l }; this.mixer?.levels(l); }
+  close(): void { void this.mixer?.ctx.close(); this.mixer = null; }
   /** Falls asleep with the page. */
   sleep(on: boolean): void { const c = this.mixer?.ctx; if (c) void (on ? c.suspend() : c.resume()); }
 

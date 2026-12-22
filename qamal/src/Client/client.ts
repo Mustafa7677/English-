@@ -2,7 +2,7 @@
 import type { Controls } from '../Input/controls.ts';
 import { Practice, type GameEvent } from '../Game/practice.ts';
 import { DummyView } from '../Rendering/dummyView.ts';
-import type { GameRenderer } from '../Rendering/renderer.ts';
+import type { CameraState, GameRenderer } from '../Rendering/renderer.ts';
 import { DEG } from '../Physics/vec.ts';
 import { CAM } from '../Config/index.ts';
 import type { Assets } from './assets.ts';
@@ -28,6 +28,7 @@ export class Client {
       case 'thud': this.fx.puff(e.p, 2, Math.min(1.4, e.speed / 3)); break;
       case 'rise': this.dummies.mend(e.id); break;
       case 'land': this.first.onLand(e.speed); if (e.speed > 320) this.fx.puff(this.game.player.pos, e.surface, e.speed / 520); break;
+      case 'restart': this.fx.clear(); break;
       case 'spawn': this.controls.yaw = this.game.spawnYaw; this.controls.pitch = 0; this.first.reset(); break;
       default:
     }
@@ -45,4 +46,13 @@ export class Client {
   }
   draw(): void { const cam = this.first.cam; this.first.draw(); this.dummies.update(cam, this.ticker.alpha); this.fx.draw(); this.g.render(cam, this.since, this.first.armsVisible); this.since = 0; }
   frame(dt: number): void { this.advance(dt); this.draw(); }
+  /** The town from any place, without the player; the session goes on with nobody at the keys. */
+  scenery(cam: Partial<CameraState>, dt: number): void {
+    for (let n = this.ticker.advance(dt); n > 0; n--) { this.controls.take(); this.game.tick({ buttons: 0, pressed: 0, select: null, yaw: this.controls.yaw, pitch: this.controls.pitch }); this.dummies.tick(); }
+    Object.assign(this.first.cam, { roll: 0, fov: CAM.fovVertical }, cam); this.sound.frame(dt); this.dummies.update(this.first.cam, this.ticker.alpha); this.fx.draw(); this.g.render(this.first.cam, dt, false);
+  }
+  /** Gives everything back to the graphics card. */
+  dispose(): void { this.paused = true; this.sound.close(); this.fx.dispose(); this.dummies.dispose(); this.first.rig.dispose(); this.g.dispose(); this.g.r.forceContextLoss(); }
+  /** Draws once what will be needed later, so that the first shot does not wait for the graphics card. */
+  warm(): void { this.first.frame(this.controls.yaw, this.controls.pitch, 1, 0); this.fx.rehearse(); this.draw(); this.fx.clear(); }
 }

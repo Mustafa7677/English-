@@ -57,6 +57,22 @@ describe('practice on the map "Sarai"', () => {
     p.stand(-350, -1500, 1200).wait(1.8); expect(p.of('died')).toHaveLength(1); p.wait(2); expect(p.of('spawn').length).toBeGreaterThan(0); expect(p.g.hp).toBe(100); expect(p.g.player.pos.z).toBeLessThan(5);
   });
 
+  it('counts every hit in the head, also one that does not bring the dummy down', () => {
+    const p = new Pilot(), d = p.g.dummies.find((x) => x.spot.x === 110)!, head = v3(d.pos.x, d.pos.y, d.pos.z + 65), from = v3(head.x - 60, head.y, head.z); p.wait(1.2); d.hp = 1000; p.g.shoot(from, v3(1, 0, 0)); expect(p.of('hit')[0]).toMatchObject({ group: 'head', killed: false }); expect(p.g.stats).toMatchObject({ heads: 1, kills: 0 });
+  });
+
+  it('starts over when asked: score, dummies, windows and magazines are as in the beginning', () => {
+    const p = new Pilot(), g = p.g, d = g.dummies.find((x) => x.spot.x === 110)!, rail = g.dummies.find((x) => x.spot.to)!, i = g.map.glass.findIndex((x) => x.breakable), pane = g.map.glass[i]!, c = pane.corners.reduce((a, q) => v3(a.x + q.x / 4, a.y + q.y / 4, a.z + q.z / 4), v3());
+    p.stand(-120, -1580, 1).wait(1.2).look(v3(d.pos.x, d.pos.y, d.pos.z + 65)).tick(B.FIRE); g.shoot(v3(c.x + pane.n.x * 60, c.y + pane.n.y * 60, c.z + pane.n.z * 60), v3(-pane.n.x, -pane.n.y, -pane.n.z)); g.give('ayu'); p.wait(0.6); g.hp = 40; expect(d.state).not.toBe('up'); expect(rail.pos).not.toEqual(v3(rail.spot.x, rail.spot.y, rail.spot.z)); p.log.length = 0;
+    g.restart(); expect(p.of('restart')).toHaveLength(1); expect(p.of('spawn')).toHaveLength(1); expect(g.stats).toEqual({ shots: 0, hits: 0, heads: 0, kills: 0 }); expect(g.hp).toBe(100); expect(g.world.brushes[pane.brush]!.enabled).toBe(true); expect(rail.pos).toEqual(v3(rail.spot.x, rail.spot.y, rail.spot.z));
+    for (const x of g.dummies) { expect(x.state).toBe('up'); expect(x.hit(v3(x.pos.x - 60, x.pos.y, x.pos.z + 49.5), v3(x.pos.x + 60, x.pos.y, x.pos.z + 49.5))).not.toBeNull(); } expect(g.arms.items.map((x) => x.w.id)).toEqual(['ayu', 'tulki', 'qanjar']); for (const x of g.arms.items) expect(x.mag).toBe(x.w.mag);
+    p.look(v3(d.pos.x, d.pos.y, d.pos.z + 49)).wait(1.2).tick(B.FIRE); expect(p.of('fire')).toHaveLength(1); // everything works as before
+  });
+
+  it('knows how far a shot may stray at this moment, for the crosshair', () => {
+    const p = new Pilot().stand(-350, -1420, 1).wait(1.2), still = p.g.cone; expect(still).toBeCloseTo(p.g.arms.items[0]!.w.spread.stand, 2); p.yaw = 90; p.wait(0.8, B.FWD); expect(p.g.cone).toBeGreaterThan(still * 4); p.wait(1); p.wait(0.4, B.FIRE); expect(p.g.cone).toBeGreaterThan(still); p.wait(2).wait(0.6, B.DUCK); expect(p.g.cone).toBeLessThan(still);
+  });
+
   it('hands out any weapon', () => {
     const p = new Pilot().wait(1.2); p.g.give('naizagai'); p.tick(); expect(p.g.arms.items[p.g.arms.active]!.w.id).toBe('naizagai'); expect(p.g.arms.items.map((i) => i.w.slot)).toEqual([1, 2, 3]); p.g.give('aibalta'); p.tick(); expect(p.g.arms.items.map((i) => i.w.id)).toEqual(['naizagai', 'aibalta', 'qanjar']);
   });

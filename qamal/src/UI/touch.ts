@@ -1,0 +1,32 @@
+/** Stick and buttons for fingers: the left thumb walks from wherever it touches, the right one looks and fires. */
+import { B } from '../Input/buttons.ts';
+import type { Controls } from '../Input/controls.ts';
+import { button, el } from './dom.ts';
+import { say, type TextKey } from './text.ts';
+
+/** Mouse counts per CSS pixel of a finger. */
+const REACH = 4;
+const ICON = {
+  fire: 'M12 1l3 5.8 6.2-2-2 6.2L25 14l-5.8 3 2 6.2-6.2-2L12 27l-3-5.8-6.2 2 2-6.2L-1 14l5.8-3-2-6.2L9 6.8z', aim: 'M11 1h2v5h-2zM11 18h2v5h-2zM1 11h5v2H1zM18 11h5v2h-5zM12 7.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zm0 2a2.5 2.5 0 110 5 2.5 2.5 0 010-5z', jump: 'M12 3l8 9h-5v9H9v-9H4z', duck: 'M12 21l-8-9h5V3h6v9h5z',
+  reload: 'M12 4V0l7 6-7 6V8a5 5 0 105 5h4a9 9 0 11-9-9z', swap: 'M7 2v5h14v4H7v5L0 9zM17 24v-5H3v-4h14v-5l7 7z', rack: 'M2 5h20v3H2zM2 11h20v3H2zM2 17h20v3H2z', pause: 'M5 3h5v18H5zM14 3h5v18h-5z',
+} as const;
+
+export class TouchPad {
+  readonly root = el('div', 'pad'); private c: Controls;
+  constructor(c: Controls, deeds: { pause(): void; rack(): void }) {
+    this.c = c; const walk = el('div', 'zone walk'), look = el('div', 'zone look'), knob = el('i'), stick = el('div', 'stick', knob); let from = { x: 0, y: 0 }; const rest = (): void => { stick.classList.remove('on'); stick.style.left = 'calc(24vmin + var(--edge-l))'; stick.style.top = 'calc(100% - 27vmin)'; knob.style.transform = ''; };
+    this.finger(walk, (e) => { from = { x: e.clientX, y: e.clientY }; stick.style.left = `${from.x}px`; stick.style.top = `${from.y}px`; knob.style.transform = ''; stick.classList.add('on'); }, (e) => { const r = Math.min(innerWidth, innerHeight) * 0.13, x = (e.clientX - from.x) / r, y = (e.clientY - from.y) / r, l = Math.max(1, Math.hypot(x, y)); knob.style.transform = `translate(${(x / l) * r}px, ${(y / l) * r}px)`; c.stick(x / l, -y / l); }, () => { rest(); c.stick(0, 0); });
+    this.turning(look); this.root.append(walk, look, stick);
+    const put = (icon: keyof typeof ICON, name: TextKey, right: string, bottom: string): HTMLButtonElement => { const b = button(`b-${icon}`, () => {}); b.innerHTML = `<svg viewBox="${icon === 'fire' ? '-1 1 26 26' : '0 0 24 24'}"><path d="${ICON[icon]}"/></svg>`; b.setAttribute('aria-label', say(name)); b.style.right = `calc(${right} + var(--edge-r))`; b.style.bottom = bottom; this.root.append(b); return b; };
+    const hold = (b: HTMLElement, bit: number, turns = false): void => { if (turns) this.turning(b); b.addEventListener('pointerdown', () => { b.classList.add('on'); c.hold(bit, true); }); for (const t of ['pointerup', 'pointercancel'] as const) b.addEventListener(t, () => { b.classList.remove('on'); c.hold(bit, false); }); };
+    hold(put('fire', 'keyFire', '10vmin', '22vmin'), B.FIRE, true); hold(put('jump', 'keyJump', '34vmin', '12vmin'), B.JUMP); hold(put('aim', 'keyAim', '34vmin', '36vmin'), B.ALT, true); hold(put('reload', 'keyReload', '50vmin', '12vmin'), B.RELOAD);
+    const duck = put('duck', 'keyDuck', '50vmin', '28vmin'); let low = false; duck.addEventListener('pointerdown', () => { low = !low; duck.classList.toggle('on', low); c.hold(B.DUCK, low); }); put('swap', 'keyWeapon', '10vmin', '47vmin').addEventListener('pointerdown', () => c.wheel(1));
+    put('pause', 'keyPause', '3vmin', 'auto').addEventListener('click', () => deeds.pause()); put('rack', 'rack', '19vmin', 'auto').addEventListener('click', () => deeds.rack()); for (const b of this.root.querySelectorAll<HTMLElement>('.b-pause, .b-rack')) b.style.top = 'calc(var(--u) * 15)';
+    this.reset = () => { low = false; duck.classList.remove('on'); rest(); this.root.querySelectorAll('.on').forEach((b) => b.classList.remove('on')); };
+    this.reset();
+  }
+  /** Forgets what is pressed, when the game pauses. */
+  readonly reset: () => void;
+  private finger(e: HTMLElement, down: (e: PointerEvent) => void, move: (e: PointerEvent) => void, up: () => void): void { let id = -1; e.addEventListener('pointerdown', (p) => { if (id >= 0) return; id = p.pointerId; e.setPointerCapture(id); down(p); }); e.addEventListener('pointermove', (p) => { if (p.pointerId === id) move(p); }); for (const t of ['pointerup', 'pointercancel'] as const) e.addEventListener(t, (p) => { if (p.pointerId === id) { id = -1; up(); } }); }
+  private turning(e: HTMLElement): void { let x = 0, y = 0; this.finger(e, (p) => { x = p.clientX; y = p.clientY; }, (p) => { this.c.look((p.clientX - x) * REACH, (p.clientY - y) * REACH); x = p.clientX; y = p.clientY; }, () => {}); }
+}

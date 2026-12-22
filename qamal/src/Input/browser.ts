@@ -1,0 +1,62 @@
+/**
+ * Keyboard, mouse and pointer lock of the browser, handed to the controls. While the game is played it owns the keys;
+ * otherwise the page works as any page. Where the pointer may not be locked (some embedded pages), the game is still
+ * playable: the view follows the pointer and keeps turning at the edge of the window.
+ */
+import type { Controls } from './controls.ts';
+
+export interface PageLike extends EventTarget { readonly pointerLockElement: unknown; readonly fullscreenElement: unknown; readonly hidden: boolean; exitPointerLock(): void }
+export interface StageLike extends EventTarget { requestPointerLock(options?: { unadjustedMovement?: boolean }): Promise<void> | void }
+export interface WindowLike extends EventTarget { readonly innerWidth: number; readonly innerHeight: number }
+
+/** Share of the window at each side where the view keeps turning, and mouse counts per second at the very edge. */
+const EDGE = 0.12, TURN = 1500;
+/** Wheel travel of one step, in pixels; a notch is about 100. */
+const NOTCH = 50;
+
+export class BrowserInput {
+  playing = false; /** In full screen the browser also gives away keys such as Ctrl+W. */ keysLocked = false;
+  /** The player has left the game: Escape, another window, a hidden page. */ onStop: () => void = () => {};
+  /** A key goes down while playing; true when the interface has used it. */ onKey: (code: string) => boolean = () => false;
+  private win: WindowLike; private doc: PageLike; private stage: StageLike; private c: Controls; private wait: number; private roll = 0; private rolled = 0; private at: { x: number; y: number } | null = null; private asking = false;
+
+  constructor(win: WindowLike, doc: PageLike, stage: StageLike, controls: Controls, wait = 1350) {
+    this.win = win; this.doc = doc; this.stage = stage; this.c = controls; this.wait = wait; const on = <E extends Event>(t: EventTarget, type: string, f: (e: E) => void): void => t.addEventListener(type, f as (e: Event) => void, { passive: false });
+    on<KeyboardEvent>(win, 'keydown', (e) => this.key(e)); on<KeyboardEvent>(win, 'keyup', (e) => controls.up(e.code)); on<Event>(win, 'blur', () => this.leave()); on<Event>(doc, 'visibilitychange', () => { if (doc.hidden) this.leave(); });
+    on<MouseEvent>(win, 'mousedown', (e) => { if (!this.playing) return; e.preventDefault(); controls.down(`Mouse${e.button}`); if (!this.locked && !this.asking) void this.grab(false); }); on<MouseEvent>(win, 'mouseup', (e) => { if (this.playing) e.preventDefault(); controls.up(`Mouse${e.button}`); });
+    on<MouseEvent>(win, 'mousemove', (e) => { if (!this.playing) return; this.at = { x: e.clientX, y: e.clientY }; controls.look(e.movementX, e.movementY); }); on<WheelEvent>(win, 'wheel', (e) => this.wheel(e)); on<Event>(win, 'contextmenu', (e) => { if (this.playing) e.preventDefault(); });
+    on<Event>(doc, 'pointerlockchange', () => { if (this.locked) { if (!this.playing) doc.exitPointerLock(); } else this.leave(); });
+  }
+  get locked(): boolean { return this.doc.pointerLockElement === this.stage; }
+
+  /** Call from a click. The game runs from now on; tells later whether the pointer could be locked. */
+  async start(): Promise<boolean> {
+    this.playing = this.asking = true; this.at = null; this.roll = 0; if (await this.grab(true) || (this.playing && (await this.grab(false)))) { this.asking = false; return true; }
+    // right after Escape browsers refuse for about a second
+    await new Promise((r) => setTimeout(r, this.wait)); const got = this.playing && (await this.grab(false)); this.asking = false; return got;
+  }
+  private grab(raw: boolean): Promise<boolean> {
+    if (this.locked) return Promise.resolve(true);
+    return new Promise((done) => {
+      const end = (v: boolean): void => { this.doc.removeEventListener('pointerlockchange', yes); this.doc.removeEventListener('pointerlockerror', no); clearTimeout(t); done(v); }, yes = (): void => { if (this.locked) end(true); }, no = (): void => end(false), t = setTimeout(no, 900);
+      this.doc.addEventListener('pointerlockchange', yes); this.doc.addEventListener('pointerlockerror', no); try { const p = this.stage.requestPointerLock(raw ? { unadjustedMovement: true } : undefined); p?.then(yes, no); } catch { no(); } // older browsers answer with events only
+    });
+  }
+  /** The game itself pauses. */
+  stop(): void { this.playing = false; this.c.clear(); if (this.locked) this.doc.exitPointerLock(); }
+  private leave(): void { if (!this.playing) return; this.stop(); this.onStop(); }
+
+  private key(e: KeyboardEvent): void {
+    if (!this.playing) return; if (e.code === 'Escape') { e.preventDefault(); this.leave(); return; }
+    const all = this.keysLocked && !!this.doc.fullscreenElement; if (!all && (e.ctrlKey || e.metaKey || e.code === 'ControlLeft')) return; // these belong to the browser
+    if (this.onKey(e.code) || this.c.down(e.code) || e.key?.length === 1 || e.code === 'Tab') e.preventDefault();
+  }
+  private wheel(e: WheelEvent): void {
+    if (!this.playing) return; e.preventDefault(); const t = performance.now(); if (t - this.rolled > 300) this.roll = 0; this.rolled = t; this.roll += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1); if (Math.abs(this.roll) >= NOTCH) { this.c.wheel(this.roll); this.roll = 0; }
+  }
+  /** Keeps turning while a free pointer rests at the edge of the window. */
+  frame(dt: number): void {
+    if (!this.playing || this.locked || !this.at) return; const push = (p: number, size: number): number => { const e = p / size; return e < EDGE ? (e - EDGE) / EDGE : e > 1 - EDGE ? (e - 1 + EDGE) / EDGE : 0; }, x = push(this.at.x, this.win.innerWidth), y = push(this.at.y, this.win.innerHeight);
+    if (x || y) this.c.look(x * Math.abs(x) * TURN * dt, y * Math.abs(y) * TURN * 0.5 * dt);
+  }
+}

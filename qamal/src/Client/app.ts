@@ -1,0 +1,85 @@
+/** The whole program: loads the town, shows the pages on the wall, runs the game between them. */
+import { BrowserInput } from '../Input/browser.ts';
+import { Controls } from '../Input/controls.ts';
+import { GameRenderer, QUALITY, type QualityName } from '../Rendering/renderer.ts';
+import { SPOTS } from '../Game/spots.ts';
+import { calm, el } from '../UI/dom.ts';
+import { Hud } from '../UI/hud.ts';
+import { Menu } from '../UI/menu.ts';
+import type { TextKey } from '../UI/text.ts';
+import { TouchPad } from '../UI/touch.ts';
+import { WallView } from '../UI/wall.ts';
+import { breathe, loadAssets } from './assets.ts';
+import { Client } from './client.ts';
+import { Pace } from './pace.ts';
+import { guessQuality, Memory, type Settings } from './settings.ts';
+
+const MAP = 'sarai';
+/** Most device pixels per CSS pixel that are drawn. */
+const DENSITY: Record<QualityName, number> = { low: 1, medium: 1.25, high: 1.5, ultra: 2 };
+/** Where the first screen looks from: up silk street to the gate of the bazaar, which stands right of the wall with the words. */
+const VIEW = { x: -350, y: -1560, z: 84, yaw: 108, pitch: -4, fov: 50 };
+type Mode = 'laying' | 'menu' | 'play' | 'pause' | 'trouble';
+interface KeyboardLock { lock?(keys?: string[]): Promise<void>; unlock?(): void }
+
+/** Name of the graphics card as far as the browser gives it away; null when it cannot draw in three dimensions. */
+function graphics(): string | null { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return null; const e = gl.getExtension('WEBGL_debug_renderer_info'), name = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension('WEBGL_lose_context')?.loseContext(); return name; }
+
+export class App {
+  client: Client | null = null; mode: Mode = 'laying'; readonly settings: Settings; readonly controls = new Controls(); readonly input: BrowserInput; readonly menu: Menu; readonly wall = new WallView(); hud: Hud | null = null; private memory = new Memory(() => localStorage); private pad: TouchPad | null = null; private stage = el('div', 'stage'); private view = el('canvas'); private pace = new Pace(); private quality: QualityName = 'medium'; private last = 0; private t = 0; private still = true; private touch = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0; private wish: QualityName | null;
+
+  constructor(root: HTMLElement, wish: QualityName | null) {
+    this.settings = this.memory.load(); this.wish = wish; this.view.id = 'view'; this.stage.append(this.view); const s = this.settings;
+    const deeds = {
+      play: () => void this.play(), again: () => { this.client?.game.restart(); void this.play(); }, take: (id: string) => this.take(id), change: (c: Partial<Settings>) => this.change(c), apply: () => void this.load(), reload: () => location.reload(), full: () => void this.full(), isFull: () => !!document.fullscreenElement, canFull: !!document.fullscreenEnabled && !this.touch, signal: (k: 'press' | 'hover') => this.client?.sound.signal(k), cover: (y: boolean) => void this.wall.uncover(!y),
+    };
+    this.menu = new Menu(s, deeds, this.touch, SPOTS[MAP]?.length ?? 0); this.input = new BrowserInput(window, document, this.stage, this.controls); this.input.onStop = () => this.pause(); this.input.onKey = (k) => { if (k !== 'KeyB') return false; this.rack(); return true; }; root.append(this.stage, this.wall.canvas, this.menu.root, this.menu.rack); this.change({});
+    this.wall.onResize = () => this.fit(); addEventListener('pointerdown', () => this.client?.sound.start(), true); addEventListener('keydown', () => this.client?.sound.start(), true); document.addEventListener('visibilitychange', () => this.client?.sound.sleep(document.hidden)); addEventListener('beforeunload', (e) => { if (this.mode === 'play' && !this.touch) e.preventDefault(); });
+    document.addEventListener('fullscreenchange', () => { const k = (navigator as { keyboard?: KeyboardLock }).keyboard, on = !!document.fullscreenElement; this.input.keysLocked = false; if (on) k?.lock?.(['ControlLeft', 'KeyW', 'KeyS', 'KeyD', 'KeyR', 'KeyC', 'KeyF', 'KeyE', 'KeyA', 'KeyQ']).then(() => { this.input.keysLocked = true; }, () => {}); else k?.unlock?.(); if (this.menu.page === 'main' || this.menu.page === 'pause') this.menu.show(this.menu.page); });
+  }
+
+  /** Builds the town. May be called again to change the quality. */
+  async load(): Promise<void> {
+    const tell = (key: TextKey, share: number): void => { this.menu.laying(key, share); this.wall.raise(share); }; this.mode = 'laying'; this.menu.hide(); tell('files', 0); await this.wall.uncover(false); await breathe(); this.leave();
+    const card = graphics(); if (card === null) { this.trouble('noWebgl'); return; } this.quality = this.wish ?? (this.settings.quality === 'auto' ? guessQuality({ gpu: card, touch: this.touch, cores: navigator.hardwareConcurrency || 4 }) : this.settings.quality); this.menu.loaded = this.settings.quality;
+    try {
+      const g = new GameRenderer(this.view, { ...QUALITY[this.quality] }); const view = this.view; view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.view === view && this.client) this.trouble('lost'); }); this.pace.reset();
+      const assets = await loadAssets(g, MAP, import.meta.env.BASE_URL, (k, n) => tell(k === 'ready' ? 'warm' : k, n)).catch((e: unknown) => { throw e instanceof TypeError || /\d{3}$/.test((e as Error).message) ? new Offline() : e; });
+      tell('level', 0.88); await breathe(); const s = this.settings, c = (this.client = new Client(g, assets, this.controls, [s.primary, s.sidearm, 'qanjar'])); this.hud = new Hud(c, assets.baked.radar, this.touch); this.hud.root.hidden = true; this.stage.append(this.hud.root); if (this.touch) { this.pad = new TouchPad(this.controls, { pause: () => { this.input.stop(); this.pause(); }, rack: () => this.rack() }); this.pad.root.hidden = true; this.stage.append(this.pad.root); }
+      c.onEvent = (e) => this.hud?.on(e); this.change({}); this.fit(); tell('warm', 0.92); await breathe(); c.scenery(VIEW, 0); await breathe(); c.warm(); tell('warm', 1); await breathe(); c.scenery(VIEW, 0);
+    } catch (e) { console.error(e); this.trouble(e instanceof Offline ? 'noFiles' : 'broken'); return; }
+    this.mode = 'menu'; this.menu.show('main');
+  }
+  /** Throws away the town that was there. */
+  private leave(): void {
+    const old = this.client; this.client = null; old?.dispose(); this.hud?.root.remove(); this.pad?.root.remove(); this.hud = this.pad = null; const fresh = el('canvas'); fresh.id = 'view'; this.view.replaceWith(fresh); this.view = fresh;
+  }
+  private trouble(key: TextKey): void { if (this.mode === 'trouble') return; this.mode = 'trouble'; this.input.stop(); document.documentElement.classList.remove('playing'); this.wall.canvas.hidden = false; this.wall.raise(1); this.menu.trouble(key); }
+
+  // ---------------------------------------------------------------- between game and pages
+  async play(): Promise<void> {
+    const c = this.client; if (!c || this.mode === 'play' || this.mode === 'laying') return; this.mode = 'play'; c.sound.start(); c.paused = false; this.controls.clear(); if (this.still) { this.still = false; this.controls.yaw = c.game.spawnYaw; this.controls.pitch = 0; c.first.reset(); this.hud?.tip(); }
+    document.documentElement.classList.add('playing'); (document.activeElement as HTMLElement | null)?.blur(); this.menu.hide(); this.wall.canvas.hidden = true; this.hud!.root.hidden = false; this.hud!.relabel(); if (this.pad) { this.pad.reset(); this.pad.root.hidden = false; }
+    c.g.post.cut(); if (this.touch) { this.input.playing = true; if (!document.fullscreenElement) await this.full().catch(() => {}); } else await this.input.start();
+  }
+  private leavePlay(): void { this.mode = 'pause'; this.client!.paused = true; this.controls.clear(); document.documentElement.classList.remove('playing'); this.wall.canvas.hidden = false; this.hud!.root.hidden = true; if (this.pad) this.pad.root.hidden = true; }
+  private pause(): void { if (this.mode !== 'play') return; this.leavePlay(); this.menu.show('pause'); }
+  private rack(): void { if (this.mode !== 'play') return; this.input.stop(); this.leavePlay(); this.menu.show('pause'); this.menu.show('rack'); }
+  private take(id: string): void { const c = this.client, w = c?.game.arms.items.find((i) => i.w.id === id); if (!c) return; if (!w) { c.game.give(id); c.sound.weapon(id); } else c.game.arms.active = c.game.arms.items.indexOf(w); this.change(c.game.arms.items.find((i) => i.w.id === id)!.w.slot === 1 ? { primary: id } : { sidearm: id }); }
+  private async full(): Promise<void> { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); if (this.touch) await (screen.orientation as { lock?(o: string): Promise<void> }).lock?.('landscape').catch(() => {}); } }
+  /** Takes over new settings and keeps them. */
+  private change(n: Partial<Settings>): void {
+    const s = Object.assign(this.settings, n), c = this.client; this.memory.save(s); this.controls.sensitivity = s.sensitivity; this.controls.invertY = s.invertY; if (c) { c.sound.levels = { master: s.master, effects: s.effects, ambience: s.ambience }; if (n.brightness !== undefined || !Object.keys(n).length) { c.g.setBrightness(s.brightness); if (this.mode === 'pause') c.draw(); } }
+  }
+  private fit(): void { const c = this.client; if (!c) return; const d = Math.min(DENSITY[this.quality], devicePixelRatio || 1); c.g.q.scale = QUALITY[this.quality].scale * this.pace.scale; c.g.setSize(innerWidth * d, innerHeight * d); this.menu.fit(this.wall.cell); if (this.mode === 'pause') c.draw(); }
+
+  // ---------------------------------------------------------------- the loop
+  run(): void { const step = (now: number): void => { requestAnimationFrame(step); const dt = Math.min(0.25, Math.max(0, (now - this.last) / 1000)); if (this.mode === 'menu' && dt < 1 / 33) return; this.last = now; try { this.frame(dt); } catch (e) { console.error(e); this.trouble('broken'); } }; requestAnimationFrame(step); }
+  frame(dt: number): void {
+    const c = this.client; if (!c) return; if (this.mode === 'play') { this.input.frame(dt); c.frame(dt); this.hud!.frame(dt); if (this.pace.push(dt)) this.fit(); return; }
+    if (this.mode === 'pause') { c.sound.frame(dt); this.menu.gallery.work(); return; }
+    if (this.mode === 'menu') { if (this.menu.gallery.work()) return; if (this.menu.page !== 'rack' && !document.hidden) { this.t += calm() ? 0 : dt; const a = this.t * 0.13; c.scenery({ ...VIEW, x: VIEW.x + 30 * Math.sin(a), yaw: VIEW.yaw - 5 * Math.sin(a * 0.7) }, dt); } }
+  }
+}
+/** The files could not be fetched. */
+class Offline extends Error {}

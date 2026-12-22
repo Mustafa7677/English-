@@ -1,0 +1,31 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { BrowserInput, type PageLike, type StageLike } from '../Input/browser.ts';
+import { B } from '../Input/buttons.ts';
+import { Controls } from '../Input/controls.ts';
+
+/** A browser with nothing in it but events. */
+class Win extends EventTarget { innerWidth = 1000; innerHeight = 600; }
+class Doc extends EventTarget implements PageLike { pointerLockElement: unknown = null; fullscreenElement: unknown = null; hidden = false; exitPointerLock(): void { this.pointerLockElement = null; this.dispatchEvent(new Event('pointerlockchange')); } }
+class Stage extends EventTarget implements StageLike { refuse = 0; asked = 0; private d: Doc; constructor(d: Doc) { super(); this.d = d; } requestPointerLock(): Promise<void> { this.asked++; if (this.refuse > 0) { this.refuse--; return Promise.reject(new Error('refused')); } this.d.pointerLockElement = this; this.d.dispatchEvent(new Event('pointerlockchange')); return Promise.resolve(); } }
+const send = (t: EventTarget, type: string, more: object = {}): Event => { const e = new Event(type, { cancelable: true }); Object.assign(e, more); t.dispatchEvent(e); return e; };
+let win: Win, doc: Doc, stage: Stage, c: Controls, i: BrowserInput, stops: number, keys: string[];
+beforeEach(() => { win = new Win(); doc = new Doc(); stage = new Stage(doc); c = new Controls(); i = new BrowserInput(win, doc, stage, c, 0); stops = 0; keys = []; i.onStop = () => { stops++; }; i.onKey = (k) => { keys.push(k); return k === 'KeyB'; }; });
+
+describe('keyboard and mouse of the browser', () => {
+  it('leaves the keys to the page until the game is played', () => { expect(send(win, 'keydown', { code: 'KeyW' }).defaultPrevented).toBe(false); expect(c.take().buttons).toBe(0); });
+  it('takes the pointer when the game starts and hands keys over', async () => { expect(await i.start()).toBe(true); expect(send(win, 'keydown', { code: 'Space' }).defaultPrevented).toBe(true); send(win, 'mousedown', { button: 0 }); expect(c.take().buttons).toBe(B.JUMP | B.FIRE); send(win, 'keyup', { code: 'Space' }); send(win, 'mouseup', { button: 0 }); expect(c.take().buttons).toBe(0); expect(send(win, 'keydown', { code: 'F5' }).defaultPrevented).toBe(false); });
+  it('turns the view with the mouse', async () => { await i.start(); const y = c.yaw; send(win, 'mousemove', { movementX: 50, movementY: 0 }); expect(c.yaw).toBeLessThan(y); });
+  it('stops when the player leaves the pointer with Escape, and lets go of all keys', async () => { await i.start(); send(win, 'keydown', { code: 'KeyW' }); doc.exitPointerLock(); expect(stops).toBe(1); expect(i.playing).toBe(false); expect(c.take().buttons).toBe(0); });
+  it('stops when another window takes over or the page is hidden', async () => { await i.start(); send(win, 'blur'); expect(stops).toBe(1); await i.start(); doc.hidden = true; send(doc, 'visibilitychange'); expect(stops).toBe(2); });
+  it('does not call it a stop when the game itself lets the pointer go', async () => { await i.start(); i.stop(); expect(stops).toBe(0); expect(doc.pointerLockElement).toBeNull(); });
+  it('asks once more when the browser refuses right after Escape', async () => { stage.refuse = 1; expect(await i.start()).toBe(true); expect(stage.asked).toBe(2); });
+  it('plays without the lock where the page may not have it: the edge of the window keeps turning, Escape stops', async () => {
+    stage.refuse = 9; expect(await i.start()).toBe(false); expect(i.playing).toBe(true); const y = c.yaw; send(win, 'mousemove', { movementX: 40, movementY: 0, clientX: 500, clientY: 300 }); expect(c.yaw).toBeLessThan(y); const z = c.yaw; i.frame(0.1); expect(c.yaw).toBe(z);
+    send(win, 'mousemove', { movementX: 0, movementY: 0, clientX: 998, clientY: 300 }); i.frame(0.1); expect(c.yaw).toBeLessThan(z); send(win, 'keydown', { code: 'Escape' }); expect(stops).toBe(1); expect(i.playing).toBe(false);
+  });
+  it('asks for the pointer again with the next click when it was refused before', async () => { stage.refuse = 3; expect(await i.start()).toBe(false); expect(i.locked).toBe(false); send(win, 'mousedown', { button: 0 }); await Promise.resolve(); expect(i.locked).toBe(true); expect(i.playing).toBe(true); expect(c.take().pressed).toBe(B.FIRE); });
+  it('gives keys of the interface away first', async () => { await i.start(); send(win, 'keydown', { code: 'KeyB' }); expect(keys).toContain('KeyB'); expect(send(win, 'keydown', { code: 'KeyB' }).defaultPrevented).toBe(true); });
+  it('crouches with Ctrl only in full screen, because Ctrl+W closes the page', async () => { await i.start(); send(win, 'keydown', { code: 'ControlLeft' }); expect(c.take().buttons).toBe(0); send(win, 'keyup', { code: 'ControlLeft' }); doc.fullscreenElement = stage; i.keysLocked = true; send(win, 'keydown', { code: 'ControlLeft' }); expect(c.take().buttons).toBe(B.DUCK); });
+  it('changes the weapon with one turn of the wheel, also with a touchpad that sends many small ones', async () => { await i.start(); c.slots = [1, 2, 3]; c.slot = 1; expect(send(win, 'wheel', { deltaY: 100, deltaMode: 0 }).defaultPrevented).toBe(true); expect(c.take().select).toBe(2); c.slot = 2; for (let n = 0; n < 5; n++) send(win, 'wheel', { deltaY: 4, deltaMode: 0 }); expect(c.take().select).toBeNull(); for (let n = 0; n < 12; n++) send(win, 'wheel', { deltaY: 4, deltaMode: 0 }); expect(c.take().select).toBe(3); });
+  it('does not open the menu of the right button while playing', async () => { expect(send(win, 'contextmenu').defaultPrevented).toBe(false); await i.start(); expect(send(win, 'contextmenu').defaultPrevented).toBe(true); });
+});

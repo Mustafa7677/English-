@@ -1,8 +1,8 @@
-import { Client } from './Client/client.ts';
-import { loadAssets } from './Client/assets.ts';
-import { Controls } from './Input/controls.ts';
-import { GameRenderer, QUALITY } from './Rendering/renderer.ts';
-const canvas = document.getElementById('view') as HTMLCanvasElement, g = new GameRenderer(canvas, { ...QUALITY[(new URLSearchParams(location.search).get('quality') ?? 'high') as 'high'] });
-const assets = await loadAssets(g, 'sarai', import.meta.env.BASE_URL, (s, k) => console.log(s, k.toFixed(2)));
-const client = new Client(g, assets, new Controls(), ['qasqyr', 'tulki', 'qanjar']);
-Object.assign(window, { qamal: client, __ready: true });
+import './UI/style.css';
+import { App } from './Client/app.ts';
+import { QUALITY, type QualityName } from './Rendering/renderer.ts';
+
+const ask = new URLSearchParams(location.search), q = ask.get('quality'), app = new App(document.body, q && q in QUALITY ? (q as QualityName) : null);
+// ?test gives checks a way in; ?still lets them move time themselves
+if (import.meta.env.DEV || ask.has('test')) Object.assign(window, { app });
+await app.load(); if (import.meta.env.DEV || ask.has('test')) Object.assign(window, { qamal: app.client, __ready: true }); if (!ask.has('still')) app.run();

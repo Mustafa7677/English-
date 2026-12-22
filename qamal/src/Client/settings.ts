@@ -1,0 +1,40 @@
+/** What the player may change, how it is kept between visits, and a first guess for the machine. */
+import type { QualityName } from '../Rendering/renderer.ts';
+import { clamp } from '../Physics/vec.ts';
+import { isWeapon, weapon } from '../Weapons/defs.ts';
+
+export type Language = 'kk' | 'ru' | 'en';
+export interface Settings {
+  language: Language; quality: QualityName | 'auto'; brightness: number;
+  sensitivity: number; invertY: boolean;
+  /** Loudness 0..1. */ master: number; effects: number; ambience: number;
+  /** Weapons taken from the rack. */ primary: string; sidearm: string;
+}
+export const DEFAULTS: Readonly<Settings> = { language: 'kk', quality: 'auto', brightness: 1, sensitivity: 2, invertY: false, master: 0.8, effects: 1, ambience: 0.7, primary: 'qasqyr', sidearm: 'tulki' };
+/** Lowest and highest value of each number. */
+export const RANGE = { brightness: [0.6, 1.6], sensitivity: [0.2, 8], master: [0, 1], effects: [0, 1], ambience: [0, 1] } as const;
+export const LANGUAGES: Record<Language, string> = { kk: 'Қазақша', ru: 'Русский', en: 'English' };
+const QUALITIES: readonly string[] = ['auto', 'low', 'medium', 'high', 'ultra'];
+
+/** Makes valid settings of whatever was stored. */
+export function repair(raw: unknown): Settings {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof Settings, unknown>>, s: Settings = { ...DEFAULTS };
+  for (const k of Object.keys(RANGE) as (keyof typeof RANGE)[]) { const v = r[k]; if (typeof v === 'number' && Number.isFinite(v)) s[k] = clamp(v, RANGE[k][0], RANGE[k][1]); }
+  if (typeof r.language === 'string' && r.language in LANGUAGES) s.language = r.language as Language; if (typeof r.quality === 'string' && QUALITIES.includes(r.quality)) s.quality = r.quality as Settings['quality']; if (typeof r.invertY === 'boolean') s.invertY = r.invertY;
+  const fits = (id: unknown, slot: number): id is string => typeof id === 'string' && isWeapon(id) && weapon(id).slot === slot; if (fits(r.primary, 1)) s.primary = r.primary; if (fits(r.sidearm, 2)) s.sidearm = r.sidearm; return s;
+}
+
+/** Keeps the settings in the browser. Some pages may not store anything; then they last until the page is closed. */
+export class Memory {
+  private box: () => Pick<Storage, 'getItem' | 'setItem'>; private key = 'qamal.settings';
+  constructor(box: () => Pick<Storage, 'getItem' | 'setItem'>) { this.box = box; }
+  load(): Settings { try { return repair(JSON.parse(this.box().getItem(this.key) ?? 'null')); } catch { return repair(null); } }
+  save(s: Settings): void { try { this.box().setItem(this.key, JSON.stringify(s)); } catch { /* nothing to be done */ } }
+}
+
+export interface Machine { /** Name of the graphics card as far as the browser tells it. */ gpu: string; /** Played with fingers. */ touch: boolean; cores: number }
+/** Picture quality to begin with. Fewer pixels are drawn later if it was too much. */
+export function guessQuality(m: Machine): QualityName {
+  if (/swiftshader|llvmpipe|software|basic render/i.test(m.gpu)) return 'low'; if (m.touch) return 'low';
+  return m.cores >= 6 && /nvidia|geforce|quadro|radeon (rx|pro)|apple|\barc\b/i.test(m.gpu) ? 'high' : 'medium';
+}

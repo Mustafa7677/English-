@@ -7,7 +7,7 @@ import { breakPane, hitDust, markOf, muzzleFire } from '../Effects/recipes.ts';
 import type { Practice } from '../Game/practice.ts';
 import type { RGB } from '../Models/meshKit.ts';
 import { MASK, surfaceName } from '../Physics/surfaces.ts';
-import { ma, sub, v3, type V3 } from '../Physics/vec.ts';
+import { forwardVec, ma, sub, v3, type V3 } from '../Physics/vec.ts';
 import type { DummyView } from '../Rendering/dummyView.ts';
 import { EffectsView } from '../Rendering/effectsView.ts';
 import { GlassView } from '../Rendering/glassView.ts';
@@ -47,6 +47,10 @@ export class Effects {
   /** The blade meets a wall or a dummy. */
   cut(p: V3, n: V3, surface: number, body: boolean): void { hitDust(surface, p, n, v3(-n.x, -n.y, -n.z), this.light(ma(p, n, 4)), this.r, this.much * 0.6, this.parts.add, this.ground(ma(p, n, 2))); if (!body && markOf(surface) !== null) this.marks.add(p, n, MARK.CUT, 3.4, this.r.range(-0.7, 0.7)); }
   pane(i: number, p: V3, dir: V3): void { this.glass.open(i); const c = this.game.map.glass[i]!.corners; breakPane(c, dir, p, this.light(ma(p, dir, -6)), this.r, this.much, this.ground(ma(p, dir, 12)), this.parts.add); }
+  /** Puts one of everything in front of the eyes. */
+  rehearse(): void { const c = this.first.cam, f = forwardVec(c.pitch, c.yaw), p = ma(c, f, 60), n = v3(-f.x, -f.y, -f.z); for (const kind of Object.values(KIND)) this.parts.add({ kind, p, v: v3(), size: 1, life: 9, color: [1, 1, 1] }); for (const m of Object.values(MARK)) this.marks.add(p, n, m, 2, 0); for (const k of ['pistol', 'magnum', 'rifle', 'long', 'shell'] as const) this.cases.eject(k, p, n, v3(), this.r); }
+  /** Takes away every trace of what happened. */
+  clear(): void { this.parts.clear(); this.marks.clear(); this.cases.clear(); this.glass.close(); for (const d of this.game.dummies) this.dummies.mend(d.id); }
   /** Dust from under something that falls or lands. */
   puff(p: V3, surface: number, power: number): void { const l = this.light(v3(p.x, p.y, p.z + 6)), c: RGB = ['sand', 'dirt', 'grass'].includes(surfaceName(surface)) ? [0.6, 0.48, 0.32] : [0.52, 0.47, 0.4]; for (let i = Math.round(9 * this.much * Math.min(1.6, power)); i > 0; i--) { const a = this.r.range(0, 6.283), s = this.r.range(25, 85) * power; this.parts.add({ p: v3(p.x + Math.cos(a) * 5, p.y + Math.sin(a) * 5, p.z + 1), v: v3(Math.cos(a) * s, Math.sin(a) * s, this.r.range(4, 22)), size: this.r.range(2, 4), grow: this.r.range(9, 18), life: this.r.range(0.5, 1.1), color: [c[0] * l[0], c[1] * l[1], c[2] * l[2]], alpha: this.r.range(0.12, 0.26), drag: 3.4, spin: this.r.range(-1, 1), rise: 0.12 }); } }
 
