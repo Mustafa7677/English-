@@ -32,7 +32,7 @@ export class Mixer {
   readonly ctx: AudioContext; readonly meter: AnalyserNode; private master: GainNode; private world: GainNode; private signals: GainNode; private air: GainNode; private send: GainNode; private halls: Hall[] = []; private hall = 0; private voices: Voice[] = []; private shelf: Shelf; private rooms = new Map<RoomKind, AudioBuffer>(); private hrtf: boolean;
   constructor(shelf: Shelf, hrtf: boolean) {
     this.shelf = shelf;
-    const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' })), gain = (to: AudioNode, v = 1): GainNode => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }; this.hrtf = hrtf;
+    const c = (this.ctx = new AudioContext({ latencyHint: 'interactive', /* the answer of a room is refused at any other rate, and phones like 48000 */ sampleRate: RATE })), gain = (to: AudioNode, v = 1): GainNode => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }; this.hrtf = hrtf;
     const limit = c.createDynamicsCompressor(); limit.threshold.value = -9; limit.knee.value = 7; limit.ratio.value = 9; limit.attack.value = 0.002; limit.release.value = 0.16; limit.connect(c.destination);
     this.meter = c.createAnalyser(); this.meter.fftSize = 2048; this.master = gain(limit, 0.8); this.master.connect(this.meter); this.world = gain(this.master); this.signals = gain(this.master); this.air = gain(this.master); this.send = c.createGain();
     for (let i = 0; i < 2; i++) { const at = c.createConvolver(), g = gain(at, 0); this.send.connect(g); at.connect(this.world); this.halls.push({ at, in: g, kind: null }); }

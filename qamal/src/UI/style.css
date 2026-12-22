@@ -35,6 +35,7 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 .back:hover { border-color: var(--firuza-dark); }
 .go.stay { position: sticky; bottom: calc(var(--u) * .5); }
 .lead { max-width: 34em; text-wrap: pretty; }
+.why { max-width: 40em; font-size: 0.8em; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; opacity: 0.85; }
 .go { position: relative; display: flex; align-items: center; min-height: max(44px, calc(var(--u) * 7)); padding: 0 calc(var(--u) * 3); background: var(--firuza); font-size: var(--t3); font-weight: 700; box-shadow: inset 0 max(1px, calc(var(--u) * .2)) #a9ebe2, 0 max(2px, calc(var(--u) * .4)) 0 var(--firuza-dark); }
 .go:hover { background: #35c6bd; }
 .go:focus-visible { outline-offset: calc(var(--u) * -1); }

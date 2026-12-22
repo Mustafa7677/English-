@@ -9,28 +9,33 @@ import { forwardVec, type V3 } from '../Physics/vec.ts';
 import type { CameraState } from '../Rendering/renderer.ts';
 
 export class Sound {
-  mixer: Mixer | null = null; readonly shelf = new Shelf(); private game: Practice; private cam: CameraState; private hrtf: boolean; private volume: Levels = { master: 0.8, effects: 1, ambience: 0.7 }; private loops: { l: Loop; p: V3 }[] = []; private wind: Loop | null = null; private since = 1; private turn = 0;
+  mixer: Mixer | null = null; readonly shelf = new Shelf(); private game: Practice; private cam: CameraState; private hrtf: boolean; private volume: Levels = { master: 0.8, effects: 1, ambience: 0.7 }; private loops: { l: Loop; p: V3 }[] = []; private wind: Loop | null = null; private since = 1; private turn = 0; private mute = false;
   constructor(game: Practice, cam: CameraState, hrtf: boolean) { this.game = game; this.cam = cam; this.hrtf = hrtf; this.shelf.prepare(STARTERS(game.arms.items.map((i) => i.w.id))); }
   /** Call from a click or key press. */
   start(): void {
-    if (this.mixer) { void this.mixer.ctx.resume(); return; } if (typeof AudioContext === 'undefined') return; let m: Mixer; try { m = this.mixer = new Mixer(this.shelf, this.hrtf); } catch { return; } // no sound device: the game goes on in silence
-    void m.ctx.resume(); m.levels(this.volume); m.enter('court'); this.game.map.emitters.forEach((e, i) => { this.loops.push({ l: m.loop(e.sound as AmbienceKind, i, e.pos, e.radius, e.gain), p: e.pos }); }); this.wind = m.loop('wind', 5, null, 0, 0.12);
+    if (this.mute || typeof AudioContext === 'undefined') return; if (this.mixer) { void this.mixer.ctx.resume().catch(() => {}); return; } this.safe(() => this.open());
   }
-  set levels(l: Levels) { this.volume = { ...l }; this.mixer?.levels(l); }
-  close(): void { void this.mixer?.ctx.close(); this.mixer = null; }
+  /** Nothing that a sound device refuses may stop the game: it goes on in silence. */
+  private safe(f: () => void): void { try { f(); } catch (e) { console.error(e); this.mute = true; this.close(); } }
+  private open(): void {
+    const m = (this.mixer = new Mixer(this.shelf, this.hrtf)); void m.ctx.resume().catch(() => {}); m.levels(this.volume); m.enter('court'); this.game.map.emitters.forEach((e, i) => { this.loops.push({ l: m.loop(e.sound as AmbienceKind, i, e.pos, e.radius, e.gain), p: e.pos }); }); this.wind = m.loop('wind', 5, null, 0, 0.12);
+  }
+  set levels(l: Levels) { this.volume = { ...l }; this.safe(() => this.mixer?.levels(l)); }
+  close(): void { void this.mixer?.ctx.close().catch(() => {}); this.mixer = null; }
   /** Falls asleep with the page. */
-  sleep(on: boolean): void { const c = this.mixer?.ctx; if (c) void (on ? c.suspend() : c.resume()); }
+  sleep(on: boolean): void { const c = this.mixer?.ctx; if (c) void (on ? c.suspend() : c.resume()).catch(() => {}); }
 
   on(e: GameEvent): void { if (this.mixer) for (const c of cuesOf(e, this.cam)) this.play(c); }
-  private play(c: Cue): void { const m = this.mixer; if (!m) return; m.play(c, c.at ? !this.game.world.visible(this.cam, { x: c.at.x + (this.cam.x - c.at.x) * 0.02, y: c.at.y + (this.cam.y - c.at.y) * 0.02, z: c.at.z + 1 + (this.cam.z - c.at.z) * 0.02 }) : false); }
+  private play(c: Cue): void { const m = this.mixer; if (m) this.safe(() => m.play(c, c.at ? !this.game.world.visible(this.cam, { x: c.at.x + (this.cam.x - c.at.x) * 0.02, y: c.at.y + (this.cam.y - c.at.y) * 0.02, z: c.at.z + 1 + (this.cam.z - c.at.z) * 0.02 }) : false)); }
   hands(name: string): void { if (name !== 'case') this.play(handCue(name)); }
   readonly case = (k: CaseKind, p: V3, speed: number, surface: number): void => this.play(caseCue(k, p, speed, surface));
-  signal(key: 'press' | 'hover'): void { this.mixer?.play({ key, gain: key === 'press' ? 0.4 : 0.2, signal: true }); }
+  signal(key: 'press' | 'hover'): void { this.play({ key, gain: key === 'press' ? 0.4 : 0.2, signal: true }); }
   /** A weapon that is new in the hands. */
   weapon(id: string): void { this.shelf.prepare([`shot:${id}`]); }
 
-  frame(dt: number): void {
-    this.shelf.work(4); const m = this.mixer; if (!m) return; const c = this.cam, f = forwardVec(c.pitch, c.yaw), u = forwardVec(c.pitch - 90, c.yaw); m.listen({ x: c.x, y: c.y, z: c.z, fx: f.x, fy: f.y, fz: f.z, ux: u.x, uy: u.y, uz: u.z });
+  frame(dt: number): void { this.shelf.work(4); if (this.mixer) this.safe(() => this.follow(this.mixer!, dt)); }
+  private follow(m: Mixer, dt: number): void {
+    const c = this.cam, f = forwardVec(c.pitch, c.yaw), u = forwardVec(c.pitch - 90, c.yaw); m.listen({ x: c.x, y: c.y, z: c.z, fx: f.x, fy: f.y, fz: f.z, ux: u.x, uy: u.y, uz: u.z });
     this.since += dt; if (this.since < 0.12) return; this.since = 0; const r = roomAt(this.game.map, c); m.enter(r); this.wind?.gain.setTargetAtTime(r === 'court' ? 0.12 : 0.03, m.ctx.currentTime, 0.3);
     const o = this.loops[(this.turn = (this.turn + 1) % Math.max(1, this.loops.length))]; if (o) m.muffle(o.l, Math.hypot(o.p.x - c.x, o.p.y - c.y, o.p.z - c.z) > 40 && !this.game.world.visible(c, { x: o.p.x, y: o.p.y, z: o.p.z + 12 }));
   }

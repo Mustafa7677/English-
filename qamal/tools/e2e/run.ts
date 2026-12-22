@@ -41,6 +41,8 @@ class Visitor {
   /** `calm`: nothing may go wrong in the browser's own opinion either. */
   async play(scenario: (v: Visitor) => Promise<void>, calm: boolean): Promise<void> { try { await scenario(this); } catch (e) { this.say(false, 'the check itself', (e as Error).message); } if (calm) this.say(this.wrong.length === 0, 'the browser has nothing to complain about', this.wrong.join('\n')); }
 }
+/** A phone plays at 48000 Hz unless it is asked for something else; a computer without a sound card says 44100. */
+const PHONE_SOUND = '(() => { const A = AudioContext; window.AudioContext = class extends A { constructor(o) { super({ sampleRate: 48000, ...o }); } }; })()';
 const EDGES: Edges = { left: 50, top: 40, right: 50, bottom: 21 };
 /** Names what reaches into those strips; the glazed plates do so on purpose, but not what is written on them. */
 const COVERED = `(() => {
@@ -96,17 +98,19 @@ async function fingers(v: Visitor): Promise<void> {
   await tap('.b-reload'); await v.until('the round arrow reloads', 'qamal.game.arms.items[0].mag === 30'); await apart(v, 'the two arrows name another weapon', '.belt.shown', () => tap('.b-swap')); await v.until('and change to it', `${NAME} === 'TULKI'`);
   await tap('.b-rack'); await v.until('the rack opens', "app.menu.page === 'rack' && document.querySelector('.pad').hidden"); await tap('.gun[data-id=ayu]'); await v.until('a tap takes a weapon', "document.querySelector('.title h2').textContent === 'AYU-12'"); await clear(v, 'in front of the rack'); await v.shot('5-rack'); await tap('.go'); await v.until('and gives the weapon', `app.mode === 'play' && ${NAME} === 'AYU-12'`);
   await tap('.b-pause'); await v.until('the two bars pause and the town stays in sight', "app.mode === 'pause' && app.menu.page === 'pause' && app.wall.open === 1"); await v.shot('6-pause'); await tap('.go'); await v.until('a tap goes on', "app.mode === 'play'");
+  // the graphics card of a phone may give up; with a quality of its own choice the game starts again with less
+  await v.ask("(app.wish = null, app.settings.quality = 'auto', app.quality = 'medium', qamal.g.r.forceContextLoss(), 1)"); await v.until('a graphics card that gives up gets an easier picture', "app.mode === 'menu' && app.quality === 'low' && app.menu.page === 'main'", 60);
 }
 
-const ALERT = "document.querySelector('[role=alert]')?.textContent ?? ''";
+const ALERT = "document.querySelector('[role=alert]')?.textContent ?? ''", WHY = "document.querySelector('.why')?.textContent ?? ''";
 async function trouble(v: Visitor, base: string): Promise<void> {
   const { page } = v; await page.route('**/*.qmap', (r) => r.fulfill({ status: 404, body: '' })); await page.goto(`${base}/?test&quality=low`); await v.until('a missing file is told in Kazakh', `/файл/i.test(${ALERT}) && document.documentElement.lang === 'kk'`);
-  await page.waitForTimeout(2500); v.say((await v.ask<string>(ALERT)).length > 9, 'and that stays, although other files still arrive', await v.ask<string>("document.querySelector('.menu').textContent")); await v.shot('1-no-files');
+  await page.waitForTimeout(2500); v.say((await v.ask<string>(ALERT)).length > 9, 'and that stays, although other files still arrive', await v.ask<string>("document.querySelector('.menu').textContent")); v.say(/sarai\.qmap: 404/.test(await v.ask<string>(WHY)), 'the exact reason stands below, for a picture of the screen', await v.ask<string>(WHY)); await v.shot('1-no-files');
   await page.click('.tongues [lang=ru]'); await v.until('in another language if one likes', `/файл/i.test(${ALERT}) && document.documentElement.lang === 'ru'`); await page.unroute('**/*.qmap'); await page.click('.go'); await v.until('the button tries again', "app.mode === 'laying'");
   await page.addInitScript("(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return k === 'webgl2' ? null : get.call(this, k, o); }; })()"); await page.goto(`${base}/?test&quality=low`); await v.until('a browser without WebGL 2 is told what it needs', `/WebGL 2/.test(${ALERT})`); await v.shot('2-no-webgl');
 }
 
 await build({ logLevel: 'error' }); const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' }), base = server.resolvedUrls!.local[0]!.replace(/\/$/, ''), browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const parts = [{ name: 'trouble', run: trouble, screen: { viewport: { width: 640, height: 360 } } }, { name: 'keys', run: keys, screen: { viewport: { width: 640, height: 360 } } }, { name: 'fingers', run: fingers, screen: { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true } }].filter((p) => !only || p.name === only);
-await Promise.all(parts.map(async (p) => new Visitor(await browser.newPage({ ...p.screen, deviceScaleFactor: 1 }), p.name).play(async (v) => { if (p.run === fingers) await (await v.page.context().newCDPSession(v.page)).send('Emulation.setSafeAreaInsetsOverride', { insets: EDGES }); if (p.run !== trouble) await v.arrive(base); await p.run(v, base); }, p.run !== trouble)));
+await Promise.all(parts.map(async (p) => new Visitor(await browser.newPage({ ...p.screen, deviceScaleFactor: 1 }), p.name).play(async (v) => { if (p.run === fingers) await v.page.addInitScript(PHONE_SOUND); if (p.run === fingers) await (await v.page.context().newCDPSession(v.page)).send('Emulation.setSafeAreaInsetsOverride', { insets: EDGES }); if (p.run !== trouble) await v.arrive(base); await p.run(v, base); }, p.run !== trouble)));
 await browser.close(); await server.close(); console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);

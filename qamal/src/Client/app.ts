@@ -27,7 +27,7 @@ interface KeyboardLock { lock?(keys?: string[]): Promise<void>; unlock?(): void 
 function graphics(): string | null { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return null; const e = gl.getExtension('WEBGL_debug_renderer_info'), name = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension('WEBGL_lose_context')?.loseContext(); return name; }
 
 export class App {
-  client: Client | null = null; mode: Mode = 'laying'; private turn = 0; readonly settings: Settings; readonly controls = new Controls(); readonly input: BrowserInput; readonly menu: Menu; readonly wall = new WallView(); hud: Hud | null = null; private memory = new Memory(() => localStorage); private pad: TouchPad | null = null; private stage = el('div', 'stage'); private view = el('canvas'); private pace = new Pace(); private quality: QualityName = 'medium'; private last = 0; private t = 0; private still = true; private touch = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0; private wish: QualityName | null;
+  client: Client | null = null; mode: Mode = 'laying'; private turn = 0; readonly settings: Settings; readonly controls = new Controls(); readonly input: BrowserInput; readonly menu: Menu; readonly wall = new WallView(); hud: Hud | null = null; private memory = new Memory(() => localStorage); private pad: TouchPad | null = null; private stage = el('div', 'stage'); private view = el('canvas'); private pace = new Pace(); private quality: QualityName = 'medium'; private last = 0; private t = 0; private still = true; private touch = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0; private wish: QualityName | null; private card = ''; /** Frames in a row that failed. */ private falls = 0; /** The graphics card gave up once, so a quality that the game picks itself stays low. */ private weak = false;
 
   constructor(root: HTMLElement, wish: QualityName | null) {
     this.settings = this.memory.load(); this.wish = wish; this.view.id = 'view'; this.stage.append(this.view); const s = this.settings;
@@ -43,20 +43,24 @@ export class App {
   async load(): Promise<void> {
     // files that are still on their way when something went wrong must not cover the message about it
     const turn = ++this.turn, on = (): boolean => this.turn === turn && this.mode === 'laying', tell = (key: TextKey, share: number): void => { if (on()) { this.menu.laying(key, share); this.wall.raise(share); } }; this.mode = 'laying'; this.menu.hide(); tell('files', 0); await this.wall.uncover(false); await breathe(); this.leave();
-    const card = graphics(); if (card === null) { this.trouble('noWebgl'); return; } this.quality = this.wish ?? (this.settings.quality === 'auto' ? guessQuality({ gpu: card, touch: this.touch, cores: navigator.hardwareConcurrency || 4 }) : this.settings.quality); this.menu.loaded = this.settings.quality;
+    const card = graphics(); if (card === null) { this.trouble('noWebgl'); return; } this.card = card; let gone = false; this.quality = this.wish ?? (this.settings.quality === 'auto' ? this.weak ? 'low' : guessQuality({ gpu: card, touch: this.touch, cores: navigator.hardwareConcurrency || 4 }) : this.settings.quality); this.menu.loaded = this.settings.quality;
     try {
-      const g = new GameRenderer(this.view, { ...QUALITY[this.quality] }); const view = this.view; view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.view === view && this.client) this.trouble('lost'); }); this.pace.reset();
-      const assets = await loadAssets(g, MAP, import.meta.env.BASE_URL, (k, n) => tell(k === 'ready' ? 'warm' : k, n)).catch((e: unknown) => { throw e instanceof TypeError || /\d{3}$/.test((e as Error).message) ? new Offline() : e; });
+      const g = new GameRenderer(this.view, { ...QUALITY[this.quality] }); const view = this.view; view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); gone = true; if (this.view === view && this.client && this.mode !== 'laying') this.lost(); }); this.pace.reset();
+      const assets = await loadAssets(g, MAP, import.meta.env.BASE_URL, (k, n) => tell(k === 'ready' ? 'warm' : k, n)).catch((e: unknown) => { throw e instanceof TypeError || /\d{3}$/.test((e as Error).message) ? new Offline((e as Error).message) : e; });
       tell('level', 0.88); await breathe(); const s = this.settings, c = (this.client = new Client(g, assets, this.controls, [s.primary, s.sidearm, 'qanjar'])); this.hud = new Hud(c, assets.baked.radar, this.touch); this.hud.root.hidden = true; this.stage.append(this.hud.root); if (this.touch) { this.pad = new TouchPad(this.controls, { pause: () => { this.input.stop(); this.pause(); }, rack: () => this.rack() }); this.pad.root.hidden = true; this.stage.append(this.pad.root); }
       c.onEvent = (e) => this.hud?.on(e); this.change({}); this.fit(); tell('warm', 0.92); await breathe(); c.scenery(VIEW, 0); await breathe(); c.warm(); tell('warm', 1); await breathe(); c.scenery(VIEW, 0);
-    } catch (e) { console.error(e); this.trouble(e instanceof Offline ? 'noFiles' : 'broken'); return; }
-    if (on()) { this.mode = 'menu'; this.menu.show('main'); }
+    } catch (e) { console.error(e); if (gone) this.lost(); else this.trouble(e instanceof Offline ? 'noFiles' : 'broken', e); return; }
+    if (gone) { this.lost(); return; } if (on()) { this.mode = 'menu'; this.menu.show('main'); }
   }
   /** Throws away the town that was there. */
   private leave(): void {
     const old = this.client; this.client = null; old?.dispose(); this.hud?.root.remove(); this.pad?.root.remove(); this.hud = this.pad = null; const fresh = el('canvas'); fresh.id = 'view'; this.view.replaceWith(fresh); this.view = fresh;
   }
-  private trouble(key: TextKey): void { if (this.mode === 'trouble') return; this.mode = 'trouble'; this.input.stop(); document.documentElement.classList.remove('playing'); this.wall.canvas.hidden = false; this.wall.raise(1); this.menu.trouble(key); }
+  /** The graphics card stopped. With a quality of its own choice the game tries again with less, otherwise it asks. */
+  private lost(): void { if (this.quality !== 'low' && !this.wish && this.settings.quality === 'auto') { this.weak = true; this.input.stop(); document.documentElement.classList.remove('playing'); void this.load(); } else this.trouble('lost'); }
+  private trouble(key: TextKey, why: unknown = ''): void {
+    if (this.mode === 'trouble') return; this.mode = 'trouble'; this.input.stop(); document.documentElement.classList.remove('playing'); this.wall.canvas.hidden = false; this.wall.raise(1); this.menu.trouble(key, [why instanceof Offline ? why.message : String(why), this.card && `${this.card}, ${this.quality}`].filter(Boolean).join(' · ').slice(0, 260));
+  }
 
   // ---------------------------------------------------------------- between game and pages
   async play(): Promise<void> {
@@ -76,7 +80,7 @@ export class App {
   private fit(): void { const c = this.client; if (!c) return; const d = Math.min(DENSITY[this.quality], devicePixelRatio || 1); c.g.q.scale = QUALITY[this.quality].scale * this.pace.scale; c.g.setSize(innerWidth * d, innerHeight * d); this.menu.fit(this.wall.cell); if (this.mode === 'pause') c.draw(); }
 
   // ---------------------------------------------------------------- the loop
-  run(): void { const step = (now: number): void => { requestAnimationFrame(step); const dt = Math.min(0.25, Math.max(0, (now - this.last) / 1000)); if (this.mode === 'menu' && dt < 1 / 33) return; this.last = now; try { this.frame(dt); } catch (e) { console.error(e); this.trouble('broken'); } }; requestAnimationFrame(step); }
+  run(): void { const step = (now: number): void => { requestAnimationFrame(step); const dt = Math.min(0.25, Math.max(0, (now - this.last) / 1000)); if (this.mode === 'menu' && dt < 1 / 33) return; this.last = now; try { this.frame(dt); this.falls = 0; } catch (e) { console.error(e); if (++this.falls > 4) this.trouble('broken', e); } }; requestAnimationFrame(step); }
   frame(dt: number): void {
     const c = this.client; if (!c) return; if (this.mode === 'play') { this.input.frame(dt); c.frame(dt); this.hud!.frame(dt); if (this.pace.push(dt)) this.fit(); return; }
     if (this.mode === 'pause') { c.sound.frame(dt); this.menu.gallery.work(); return; }
