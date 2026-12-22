@@ -1,0 +1,19 @@
+{
+  "meta": { "description": "World scale, collision hulls, simulation clock, projectiles and ragdolls", "gameVersion": "1.42.0.2" },
+  "params": {
+    "huToMm": { "value": 25.4, "unit": "mm", "source": "brief", "ref": "1 HU = 1 inch", "confidence": "ESTIMATED", "note": "Unit convention chosen for the whole project." },
+    "hullWidth": { "value": 32, "unit": "HU", "source": "vrf", "ref": "StandingHullHalfExtents", "confidence": "VERIFIED" },
+    "standHeight": { "value": 72, "unit": "HU", "source": "vrf", "ref": "StandingHullHalfExtents", "confidence": "VERIFIED" },
+    "crouchHeight": { "value": 54, "unit": "HU", "source": "vrf", "ref": "DuckedHullHalfExtents", "confidence": "VERIFIED" },
+    "tickRate": { "value": 64, "unit": "Hz", "source": "vrf", "ref": "fixed 64 Hz ticks", "confidence": "VERIFIED" },
+    "surfaceEpsilon": { "value": 0.03125, "unit": "HU", "source": "own", "ref": "keep-away distance after a sweep", "confidence": "DESIGN" },
+    "maxClipPlanes": { "value": 5, "unit": "count", "source": "own", "confidence": "DESIGN" },
+    "grenadeGravityScale": { "value": 0.4, "unit": "x", "source": "own", "confidence": "DESIGN", "note": "The value used by CS2 is UNKNOWN to us." },
+    "grenadeElasticity": { "value": 0.45, "unit": "x", "source": "own", "confidence": "DESIGN" },
+    "grenadeThrowSpeed": { "value": 750, "unit": "HU/s", "source": "own", "confidence": "DESIGN" },
+    "grenadeRadius": { "value": 2, "unit": "HU", "source": "own", "confidence": "DESIGN" },
+    "ragdollIterations": { "value": 6, "unit": "count", "source": "own", "confidence": "DESIGN" },
+    "ragdollDamping": { "value": 0.985, "unit": "x/tick", "source": "own", "confidence": "DESIGN" },
+    "maxUnlag": { "value": 1, "unit": "s", "source": "gt-cs2", "ref": "sv_maxunlag", "confidence": "VERIFIED" }
+  }
+}

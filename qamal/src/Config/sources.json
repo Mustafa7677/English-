@@ -1,0 +1,63 @@
+{
+  "meta": {
+    "description": "Every external source consulted for reference values, and how it was accessed. Values are facts only; no assets, maps, models, textures or sounds were taken from any of them.",
+    "updated": "2026-12-22",
+    "confidenceLevels": {
+      "VERIFIED": "Read directly from the named source at the named game version, or derived from verified values by the stated formula.",
+      "ESTIMATED": "Second-hand, community-known, or supplied without a reachable primary source.",
+      "UNKNOWN": "No reachable source. The game uses its own DESIGN value instead and says so.",
+      "DESIGN": "Our own original choice for ҚАМАЛ. Not a claim about any other game."
+    }
+  },
+  "sources": {
+    "gt-cs2": {
+      "title": "SteamTracking/GameTracking-CS2 — DumpSource2/convars.txt, gamemode_competitive.cfg, resource/overviews",
+      "url": "https://github.com/SteamTracking/GameTracking-CS2",
+      "commit": "980913a311f4f425dc4fdd2f01571d135aa04472",
+      "gameVersion": "1.42.0.2 (ClientVersion 2000955, 2026-12-16)",
+      "access": "READ",
+      "use": "Default convar values and rule numbers (facts)."
+    },
+    "vrf": {
+      "title": "ValveResourceFormat — Renderer/Input/PlayerMovement.cs",
+      "url": "https://github.com/ValveResourceFormat/ValveResourceFormat",
+      "commit": "f91b68d0ea21da469d65fd6ff01e4ee42c2f7467",
+      "gameVersion": "tracks CS2 as of 2026-12-21",
+      "license": "MIT",
+      "access": "READ",
+      "use": "Movement constants and tick-order facts. The s2v.app API page is generated from this file."
+    },
+    "vrf-docs": {
+      "title": "ValveResourceFormat docs — exporting-maps, exporting-models",
+      "url": "https://s2v.app/ValveResourceFormat/guides/exporting-maps",
+      "license": "MIT",
+      "access": "READ_FROM_REPOSITORY",
+      "use": "Read for background only. No game map or model was exported or used."
+    },
+    "ucsource": {
+      "title": "K7oky/UCSourceCharacter",
+      "url": "https://github.com/K7oky/UCSourceCharacter/",
+      "commit": "f776f81928a754e61ba8430875685d6e03a6c888",
+      "access": "README_ONLY",
+      "use": "Background reading. No code was taken."
+    },
+    "memorin": {
+      "title": "memorin.app — movement constants",
+      "url": "https://memorin.app/mechanics/movement-constants",
+      "access": "BLOCKED_BY_NETWORK_POLICY",
+      "use": "Numbers quoted in the project brief were cross-checked against gt-cs2 and vrf instead."
+    },
+    "poggu": {
+      "title": "cs2.poggu.me convar list",
+      "url": "https://cs2.poggu.me/dumped-data/convar-list/",
+      "access": "BLOCKED_BY_NETWORK_POLICY",
+      "use": "Replaced by gt-cs2 (same kind of dump, newer)."
+    },
+    "cs2gs": { "title": "cs2.gs maps", "url": "https://cs2.gs/maps/", "access": "BLOCKED_BY_NETWORK_POLICY", "use": "Not used." },
+    "official": { "title": "counter-strike.net/cs2", "url": "https://www.counter-strike.net/cs2", "access": "BLOCKED_BY_NETWORK_POLICY", "use": "Not used." },
+    "youtube": { "title": "Three YouTube references from the brief", "access": "NOT_WATCHABLE_FROM_THIS_ENVIRONMENT", "use": "Not used." },
+    "brief": { "title": "Project brief (values supplied by the project owner)", "access": "READ", "use": "Targets and starting configuration." },
+    "math": { "title": "Derived by formula from verified values", "access": "N/A", "use": "Formula is in the parameter's note." },
+    "own": { "title": "ҚАМАЛ original design", "access": "N/A", "use": "Everything that gives the game its own identity: maps, weapons, characters, sounds, interface." }
+  }
+}

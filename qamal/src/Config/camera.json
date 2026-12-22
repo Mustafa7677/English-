@@ -1,0 +1,27 @@
+{
+  "meta": { "description": "Cameras and viewmodel", "gameVersion": "1.42.0.2" },
+  "params": {
+    "standEye": { "value": 64, "unit": "HU", "source": "vrf", "ref": "72 HU hull - 8 HU view offset", "confidence": "VERIFIED" },
+    "crouchEye": { "value": 46, "unit": "HU", "source": "vrf", "ref": "54 HU hull - 8 HU view offset", "confidence": "VERIFIED" },
+    "fov43": { "value": 90, "unit": "deg", "source": "brief", "ref": "horizontal FOV at 4:3", "confidence": "ESTIMATED" },
+    "fov169": { "value": 106.26, "unit": "deg", "source": "math", "ref": "2*atan(tan(45deg) * (16/9)/(4/3))", "confidence": "VERIFIED" },
+    "fovVertical": { "value": 73.74, "unit": "deg", "source": "math", "ref": "2*atan(tan(45deg) * 3/4)", "confidence": "VERIFIED" },
+    "pitchLimit": { "value": 89, "unit": "deg", "source": "own", "confidence": "DESIGN" },
+    "nearZ": { "value": 4, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "fov_cs_near_z in gt-cs2 is 6.5; a smaller value avoids clipping our thinner geometry." },
+    "farZ": { "value": 16000, "unit": "HU", "source": "own", "confidence": "DESIGN" },
+    "mouseYawPerCount": { "value": 0.022, "unit": "deg/count", "source": "own", "ref": "Quake-family m_yaw convention", "confidence": "ESTIMATED" },
+    "viewmodelFov": { "value": 60, "unit": "deg", "source": "gt-cs2", "ref": "viewmodel_fov (min 60, max 68)", "confidence": "VERIFIED" },
+    "viewmodelFovMax": { "value": 68, "unit": "deg", "source": "gt-cs2", "ref": "viewmodel_fov", "confidence": "VERIFIED" },
+    "viewmodelOffsetX": { "value": 1, "unit": "HU", "source": "gt-cs2", "ref": "viewmodel_offset_x", "confidence": "VERIFIED" },
+    "viewmodelOffsetY": { "value": 1, "unit": "HU", "source": "gt-cs2", "ref": "viewmodel_offset_y", "confidence": "VERIFIED" },
+    "viewmodelOffsetZ": { "value": -1, "unit": "HU", "source": "gt-cs2", "ref": "viewmodel_offset_z", "confidence": "VERIFIED" },
+    "bobCycle": { "value": 0.98, "unit": "s", "source": "own", "confidence": "DESIGN" },
+    "bobVertical": { "value": 0.14, "unit": "HU", "source": "own", "confidence": "DESIGN" },
+    "bobLateral": { "value": 0.32, "unit": "HU", "source": "own", "confidence": "DESIGN" },
+    "swayPerDegree": { "value": 0.045, "unit": "HU/deg", "source": "own", "confidence": "DESIGN" },
+    "swayMax": { "value": 1.1, "unit": "HU", "source": "own", "confidence": "DESIGN" },
+    "landDip": { "value": 0.012, "unit": "HU/(HU/s)", "source": "own", "confidence": "DESIGN" },
+    "stepSmoothSpeed": { "value": 140, "unit": "HU/s", "source": "own", "confidence": "DESIGN" },
+    "punchViewShare": { "value": 0.45, "unit": "x", "source": "own", "ref": "share of recoil shown by the camera", "confidence": "DESIGN" }
+  }
+}

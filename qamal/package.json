@@ -1,0 +1,33 @@
+{
+  "name": "qamal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "ҚАМАЛ — original tactical first-person shooter (Three.js / WebGL 2 / TypeScript)",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "server": "node server/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "node tools/e2e/run.ts",
+    "bake": "node tools/bake/bake.ts",
+    "export:maps": "node tools/exportMaps.ts"
+  },
+  "dependencies": {
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
