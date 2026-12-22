@@ -7,6 +7,8 @@ import { MARK } from './marks.ts';
 import { KIND, type Grain } from './particles.ts';
 
 type Add = (g: Partial<Grain>) => void;
+/** Seconds until a wall is dusty again. */
+const SETTLED = 1.6;
 interface Recipe { /** Colour of the dust and of the pieces. */ dust: RGB; bits: RGB; /** Clouds, pieces, sparks. */ puffs: number; chips: number; sparks: number; size: number; mark: number | null }
 const STONE: Recipe = { dust: [0.62, 0.52, 0.38], bits: [0.5, 0.41, 0.29], puffs: 5, chips: 9, sparks: 0, size: 1, mark: MARK.STONE };
 const RECIPES: Record<SurfaceName, Recipe> = {
@@ -30,13 +32,23 @@ const times = (c: RGB, l: RGB, k = 1): RGB => [c[0] * l[0] * k, c[1] * l[1] * k,
 /** A random direction within a cone around an axis; `wide` 0 is the axis itself, 1 the half space. */
 function around(n: V3, wide: number, r: Rng): V3 { const t = norm(Math.abs(n.z) < 0.9 ? cross(v3(0, 0, 1), n) : v3(1, 0, 0)), b = cross(n, t), a = r.range(0, Math.PI * 2), s = Math.sqrt(r.next()) * wide, z = Math.sqrt(Math.max(0, 1 - s * s)); return v3(n.x * z + (t.x * Math.cos(a) + b.x * Math.sin(a)) * s, n.y * z + (t.y * Math.cos(a) + b.y * Math.sin(a)) * s, n.z * z + (t.z * Math.cos(a) + b.z * Math.sin(a)) * s); }
 
+/** Knows from which places the loose dust is gone already: a hit right after another raises little more. */
+export class Loose {
+  private hits: { p: V3; t: number }[] = [];
+  /** Share of the dust that comes off `p` at the time `t`, seconds. What hits at the same moment counts as one. */
+  take(p: V3, t: number): number {
+    this.hits = this.hits.filter((h) => t - h.t < SETTLED); let k = 1; for (const h of this.hits) if (t - h.t > 1e-3 && Math.hypot(h.p.x - p.x, h.p.y - p.y, h.p.z - p.z) < 24) k *= 0.25 + 0.75 * ((t - h.t) / SETTLED);
+    this.hits.push({ p: { ...p }, t }); return Math.max(0.1, k);
+  }
+}
+
 /**
  * `light` is the radiance a white surface has here, `much` the share of particles that this machine shows,
- * `floor` the height of the ground below.
+ * `floor` the height of the ground below, `loose` the share of dust that is still there. Dust is thin enough to see the hole.
  */
-export function hitDust(surface: number, p: V3, n: V3, dir: V3, light: RGB, r: Rng, much: number, add: Add, floor = -Infinity): void {
+export function hitDust(surface: number, p: V3, n: V3, dir: V3, light: RGB, r: Rng, much: number, add: Add, floor = -Infinity, loose = 1): void {
   const q = RECIPES[surfaceName(surface)], some = (k: number): number => Math.max(k ? 1 : 0, Math.round(k * much)), k = -2 * dot(dir, n), back = norm(v3(dir.x + n.x * k, dir.y + n.y * k, dir.z + n.z * k)), out = norm(v3(n.x * 1.4 + back.x * 0.6, n.y * 1.4 + back.y * 0.6, n.z * 1.4 + back.z * 0.6)), away = (d: V3, s: number): V3 => { const k2 = Math.min(0, dot(d, n)); return v3((d.x - n.x * k2) * s, (d.y - n.y * k2) * s, (d.z - n.z * k2) * s); }, at = v3(p.x + n.x * 0.5, p.y + n.y * 0.5, p.z + n.z * 0.5);
-  for (let i = some(q.puffs); i > 0; i--) { const jet = i % 3 === 0; add({ p: at, v: away(around(out, jet ? 0.25 : 0.75, r), r.range(20, 70) * (jet ? 2.4 : 1) * q.size), size: r.range(1.2, 2.6) * q.size, grow: r.range(8, 17) * q.size, life: r.range(0.5, 1.25) * (0.7 + q.size * 0.3), color: times(q.dust, light, r.range(0.85, 1.1)), alpha: r.range(0.32, 0.55), drag: 3.6, gravity: -0.012, spin: r.range(-1, 1), rise: 0.04 }); }
+  for (let i = some(q.puffs * loose); i > 0; i--) { const jet = i % 3 === 0; add({ p: at, v: away(around(out, jet ? 0.25 : 0.75, r), r.range(20, 70) * (jet ? 2.4 : 1) * q.size), size: r.range(1.2, 2.6) * q.size, grow: r.range(8, 17) * q.size, life: r.range(0.4, 1.05) * (0.7 + q.size * 0.3), color: times(q.dust, light, r.range(0.85, 1.1)), alpha: jet ? r.range(0.24, 0.42) : r.range(0.13, 0.26), drag: 3.6, gravity: -0.012, spin: r.range(-1, 1), rise: 0.04 }); }
   for (let i = some(q.chips); i > 0; i--) add({ kind: KIND.CHIP, p: at, v: away(around(out, 0.85, r), r.range(50, 210)), size: r.range(0.16, 0.5) * (0.6 + q.size * 0.4), life: r.range(0.7, 1.8), color: times(q.bits, light, r.range(0.7, 1.15)), alpha: 1, gravity: 1, drag: 0.6, spin: r.range(-18, 18), rise: 0, floor });
   for (let i = some(q.sparks); i > 0; i--) add({ kind: KIND.STREAK, p: at, v: away(around(back, 0.7, r), r.range(160, 620)), size: r.range(0.07, 0.15), life: r.range(0.12, 0.4), color: times([1, 0.62, 0.26], [1, 1, 1], r.range(9, 26)), alpha: 0, gravity: 0.8, drag: 2, trail: 0.024, rise: 0 });
   if (q.sparks > 5) add({ kind: KIND.GLOW, p: at, size: 3.2, grow: 10, life: 0.07, color: [9, 5.6, 2.6], alpha: 0, rise: 0 });

@@ -3,9 +3,9 @@ import { Rng } from '../Engine/random.ts';
 import { Cases } from '../Effects/cases.ts';
 import { Marks, MARK } from '../Effects/marks.ts';
 import { KIND, Particles } from '../Effects/particles.ts';
-import { breakPane, hitDust, markOf } from '../Effects/recipes.ts';
+import { breakPane, hitDust, Loose, markOf } from '../Effects/recipes.ts';
 import { SURFACES, surfaceId } from '../Physics/surfaces.ts';
-import { dot, v3, type V3 } from '../Physics/vec.ts';
+import { clamp, dot, v3, type V3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
 import { box, floor } from './helpers.ts';
 
@@ -27,6 +27,12 @@ describe('what a bullet throws up', () => {
     const sparks = (s: 'metal' | 'sand'): number => { let n = 0; hitDust(surfaceId(s), v3(), N, D, LIGHT, new Rng(1), 1, (x) => { if (x.kind === KIND.STREAK) n++; }); return n; }; expect(sparks('metal')).toBeGreaterThan(3); expect(sparks('sand')).toBe(0);
   });
   it('is less on weak machines', () => { const count = (k: number): number => { let n = 0; hitDust(0, v3(), N, D, LIGHT, new Rng(1), k, () => n++); return n; }; expect(count(0.4)).toBeLessThan(count(1)); });
+  /** How much of the place that was hit the dust hides from somebody who stands before the wall; the clouds are drawn soft and thin out towards the wall. */
+  const hidden = (p: Particles): number => { let through = 1; for (let i = 0, n = p.write(); i < n; i++) { const o = i * 4; if (p.b[o + 3] !== KIND.PUFF) continue; const at = v3(p.a[o], p.a[o + 1], p.a[o + 2]), size = p.a[o + 3]!, far = dot(at, N), side = Math.sqrt(Math.max(0, dot(at, at) - far * far)), x = clamp((1 - side / size) / 0.85, 0, 1); through *= 1 - p.c[o + 3]! * x * x * (3 - 2 * x) * clamp(far / (size * 0.6 + 1), 0, 1); } return 1 - through; };
+  const burst = (shots: number, after: number, seed: number): number => { const p = new Particles(900), r = new Rng(seed), l = new Loose(); let t = 0; const wait = (sec: number): void => { for (const end = t + sec; t < end - 1e-9; t += 1 / 60) p.step(1 / 60); }; for (let i = 0; i < shots; i++) { if (i) wait(0.1); hitDust(surfaceId('plaster'), v3(), N, D, LIGHT, r, 1, p.add, -Infinity, l.take(v3(), t)); } wait(after); return hidden(p); };
+  const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8], mean = (f: (seed: number) => number): number => SEEDS.reduce((n, s) => n + f(s), 0) / SEEDS.length;
+  it('raises a cloud that lets the hole be seen a moment later', () => { expect(mean((s) => burst(1, 0.06, s))).toBeGreaterThan(0.25); expect(mean((s) => burst(1, 0.25, s))).toBeLessThan(0.3); });
+  it('blows the loose dust off a place only once, so that a burst does not hide where it goes', () => { expect(mean((s) => burst(7, 0.12, s))).toBeLessThan(0.45); const l = new Loose(); expect(l.take(v3(), 0)).toBe(1); expect(l.take(v3(3, 0, 0), 0)).toBe(1); expect(l.take(v3(3, 0, 0), 0.1)).toBeLessThan(0.5); expect(l.take(v3(90, 0, 0), 0.1)).toBe(1); expect(l.take(v3(), 9)).toBe(1); });
   it('leaves a mark that suits the surface', () => { expect(markOf(surfaceId('metal'))).toBe(MARK.METAL); expect(markOf(surfaceId('wood'))).toBe(MARK.WOOD); expect(markOf(surfaceId('sand'))).toBe(MARK.SOFT); expect(markOf(surfaceId('water'))).toBeNull(); for (let s = 0; s < SURFACES.length; s++) expect(markOf(s) === null || Number.isInteger(markOf(s))).toBe(true); });
   it('spreads the pieces of a pane over the whole pane', () => { const c = [v3(0, 0, 100), v3(60, 0, 100), v3(60, 0, 160), v3(0, 0, 160)] as const, list: V3[] = []; breakPane([...c] as [V3, V3, V3, V3], v3(0, 1, 0), v3(30, 0, 130), LIGHT, new Rng(2), 1, 0, (x) => { if (x.kind === KIND.CHIP) list.push(x.p!); }); expect(list.length).toBeGreaterThan(30); expect(Math.min(...list.map((p) => p.x))).toBeLessThan(10); expect(Math.max(...list.map((p) => p.x))).toBeGreaterThan(50); expect(list.every((p) => p.x >= 0 && p.x <= 60 && p.z >= 100 && p.z <= 160)).toBe(true); });
 });
