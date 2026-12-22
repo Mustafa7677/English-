@@ -54,7 +54,7 @@ export class Menu {
     this.root.replaceChildren(
       el('h1', 'unseen', 'ҚАМАЛ'), el('p', 'lead', start ? say('mission', this.targets) : say('paused')), button('go', () => this.d.play(), say(start ? 'play' : 'resume')),
       el('div', 'rows', this.row('rack', () => this.show('rack'), `${weapon(this.s.primary).name}, ${weapon(this.s.sidearm).name}`, 'rack'), this.row('settings', () => this.show('settings'), '', 'settings'), start ? null : this.row('again', () => this.d.again()), full),
-      this.touch ? el('p', 'lead', say('touchHelp')) : this.keys(), this.tongues());
+      ...(this.touch ? [] : [this.keys()]), this.tongues());
   }
   private keys(): HTMLElement {
     const list: [TextKey, string][] = [['keyMove', 'W A S D'], ['look', say('mouse')], ['keyFire', say('leftButton')], ['keyAim', say('rightButton')], ['keyJump', say('space')], ['keyReload', 'R'], ['keyDuck', 'C'], ['keyWeapon', '1 2 3'], ['keySlow', 'Shift'], ['keyLast', 'Q'], ['rack', 'B'], ['keyInspect', 'F'], ['keyPause', 'Esc']];

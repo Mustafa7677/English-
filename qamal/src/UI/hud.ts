@@ -25,8 +25,8 @@ export class Hud {
   }
   /** Writes all words anew, after another language was chosen. */
   relabel(): void { this.was = { hp: -1, mag: -1, w: '', place: '', aim: '', hint: '' }; this.count(); }
-  /** Shows for a while which keys lead out of the game. */
-  tip(): void { if (this.fingers) return; this.tips.textContent = say('rackHint'); this.tipUntil = this.t + 7; }
+  /** Shows for a while which keys lead out of the game, or what the two thumbs do. */
+  tip(): void { this.tips.textContent = say(this.fingers ? 'touchHelp' : 'rackHint'); this.tipUntil = this.t + 8; }
 
   on(e: GameEvent): void {
     switch (e.type) {

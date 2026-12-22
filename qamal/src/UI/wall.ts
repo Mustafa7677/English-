@@ -24,9 +24,9 @@ export class WallView {
 
   /** How far loading is, 0..1: the courses of the name are laid one after another. */
   raise(share: number): void { this.raised = clamp(share, 0, 1); this.draw(); }
-  /** Lets the right part fall, or puts it back. */
-  uncover(yes: boolean): Promise<void> {
-    cancelAnimationFrame(this.run); const goal = yes ? 1 : 0; if (this.open === goal || calm()) { this.open = goal; this.draw(); return Promise.resolve(); }
+  /** Lets the right part fall, or puts it back; `now` without a show. */
+  uncover(yes: boolean, now = false): Promise<void> {
+    cancelAnimationFrame(this.run); const goal = yes ? 1 : 0; if (this.open === goal || now || calm()) { this.open = goal; this.draw(); return Promise.resolve(); }
     return new Promise((done) => { let last = performance.now(); const step = (t: number): void => { const dt = Math.min(0.05, (t - last) / 1000) / FALL; last = t; this.open = clamp(this.open + (yes ? dt : -dt * 3), 0, 1); this.draw(); if (this.open === goal) done(); else this.run = requestAnimationFrame(step); }; this.run = requestAnimationFrame(step); });
   }
 

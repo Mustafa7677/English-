@@ -9,6 +9,7 @@ import { Menu } from '../UI/menu.ts';
 import type { TextKey } from '../UI/text.ts';
 import { TouchPad } from '../UI/touch.ts';
 import { WallView } from '../UI/wall.ts';
+import { weapon } from '../Weapons/defs.ts';
 import { breathe, loadAssets } from './assets.ts';
 import { Client } from './client.ts';
 import { Pace } from './pace.ts';
@@ -59,13 +60,13 @@ export class App {
   // ---------------------------------------------------------------- between game and pages
   async play(): Promise<void> {
     const c = this.client; if (!c || this.mode === 'play' || this.mode === 'laying') return; this.mode = 'play'; c.sound.start(); c.paused = false; this.controls.clear(); if (this.still) { this.still = false; this.controls.yaw = c.game.spawnYaw; this.controls.pitch = 0; c.first.reset(); this.hud?.tip(); }
-    document.documentElement.classList.add('playing'); (document.activeElement as HTMLElement | null)?.blur(); this.menu.hide(); this.wall.canvas.hidden = true; this.hud!.root.hidden = false; this.hud!.relabel(); if (this.pad) { this.pad.reset(); this.pad.root.hidden = false; }
+    document.documentElement.classList.add('playing'); (document.activeElement as HTMLElement | null)?.blur(); this.menu.hide(); this.wall.canvas.hidden = true; void this.wall.uncover(true, true); this.hud!.root.hidden = false; this.hud!.relabel(); if (this.pad) { this.pad.reset(); this.pad.root.hidden = false; }
     c.g.post.cut(); if (this.touch) { this.input.playing = true; if (!document.fullscreenElement) await this.full().catch(() => {}); } else await this.input.start();
   }
   private leavePlay(): void { this.mode = 'pause'; this.client!.paused = true; this.controls.clear(); document.documentElement.classList.remove('playing'); this.wall.canvas.hidden = false; this.hud!.root.hidden = true; if (this.pad) this.pad.root.hidden = true; }
   private pause(): void { if (this.mode !== 'play') return; this.leavePlay(); this.menu.show('pause'); }
   private rack(): void { if (this.mode !== 'play') return; this.input.stop(); this.leavePlay(); this.menu.show('pause'); this.menu.show('rack'); }
-  private take(id: string): void { const c = this.client, w = c?.game.arms.items.find((i) => i.w.id === id); if (!c) return; if (!w) { c.game.give(id); c.sound.weapon(id); } else c.game.arms.active = c.game.arms.items.indexOf(w); this.change(c.game.arms.items.find((i) => i.w.id === id)!.w.slot === 1 ? { primary: id } : { sidearm: id }); }
+  private take(id: string): void { const c = this.client; if (!c) return; c.game.give(id); c.sound.weapon(id); this.change(weapon(id).slot === 1 ? { primary: id } : { sidearm: id }); }
   private async full(): Promise<void> { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); if (this.touch) await (screen.orientation as { lock?(o: string): Promise<void> }).lock?.('landscape').catch(() => {}); } }
   /** Takes over new settings and keeps them. */
   private change(n: Partial<Settings>): void {

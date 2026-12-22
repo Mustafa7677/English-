@@ -77,6 +77,11 @@ describe('practice on the map "Sarai"', () => {
     const p = new Pilot().wait(1.2); p.g.give('naizagai'); p.tick(); expect(p.g.arms.items[p.g.arms.active]!.w.id).toBe('naizagai'); expect(p.g.arms.items.map((i) => i.w.slot)).toEqual([1, 2, 3]); p.g.give('aibalta'); p.tick(); expect(p.g.arms.items.map((i) => i.w.id)).toEqual(['naizagai', 'aibalta', 'qanjar']);
   });
 
+  it('takes a weapon that is carried already into the hands with the rounds it has left', () => {
+    const p = new Pilot().wait(1.2).tick(B.FIRE); p.tick(0, 1, 2).wait(1); expect(p.g.arms.items[p.g.arms.active]!.w.id).toBe('tulki'); p.log.length = 0; p.g.give('qasqyr'); p.tick(); expect(p.of('draw').map((e) => e.w.id)).toEqual(['qasqyr']); expect(p.g.arms.items[0]!.mag).toBe(p.g.arms.items[0]!.w.mag - 1);
+    expect(p.g.arms.items[p.g.arms.previous]!.w.id).toBe('tulki'); p.wait(1.2); p.log.length = 0; p.g.give('qasqyr'); p.tick(); expect(p.of('draw')).toHaveLength(0); expect(p.g.arms.phase).toBe('ready'); // it is in the hands
+  });
+
   it('survives wild input: nothing breaks and nobody leaves the map', () => {
     const p = new Pilot(), r = new Rng(11), b = p.g.map.bounds, all = [B.FWD, B.BACK, B.LEFT, B.RIGHT, B.JUMP, B.DUCK, B.WALK, B.FIRE, B.ALT, B.RELOAD, B.INSPECT]; let keys = 0, went = 0; const start = { ...p.g.player.pos };
     for (let i = 0; i < 64 * 90; i++) {

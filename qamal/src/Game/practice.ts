@@ -47,8 +47,11 @@ export class Practice {
   private spawn(): void { const all = this.map.spawns.filter((s) => s.team === TEAM.ATT), s = all[this.rng.int(0, all.length - 1)] ?? this.map.spawns[0]!; this.player = newMoveState(v3(s.pos.x, s.pos.y, s.pos.z + 0.05)); this.spawnYaw = s.yaw; this.hp = 100; this.dead = 0; this.emit({ type: 'spawn' }); }
   /** Begins anew with the weapons at hand. */
   restart(): void { Object.assign(this.stats, { shots: 0, hits: 0, heads: 0, kills: 0 }); this.dummies.forEach(resetDummy); for (const g of this.map.glass) this.map.brushes[g.brush]!.enabled = true; this.arms = newArms(this.arms.items.map((i) => i.w)); this.emit({ type: 'restart' }); this.spawn(); }
-  /** Puts a weapon into its slot and draws it. */
-  give(id: string): void { const w = weapon(id), a = this.arms, i = a.items.findIndex((x) => x.w.slot === w.slot), item = { w, mag: w.mag, reserve: w.reserve }; if (i >= 0) { a.items[i] = item; a.active = i; } else { a.items.push(item); a.active = a.items.length - 1; } a.phase = 'none'; }
+  /** Takes a weapon into the hands: the one that is carried with the rounds it has left, or a new one in its slot. */
+  give(id: string): void {
+    const w = weapon(id), a = this.arms, at = a.items.findIndex((x) => x.w.slot === w.slot), i = at < 0 ? a.items.length : at, same = a.items[i]?.w.id === id; if (same && i === a.active) return;
+    if (!same) a.items[i] = { w, mag: w.mag, reserve: w.reserve }; if (i !== a.active) a.previous = a.active; a.active = i; a.phase = 'none';
+  }
 
   tick(c: Command): void {
     this.time += DT; this.cmd = c; for (const d of this.dummies) stepDummy(d, this.world, this.player.pos, this.emit);

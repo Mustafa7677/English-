@@ -111,7 +111,7 @@ input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-d
 .struck i { translate: 0 -1px; } .struck i::before { content: ''; } .struck i { margin-left: 0; }
 .dealt { position: absolute; left: calc(50% + var(--u) * 3); top: calc(50% - var(--u) * 4.5); font-size: var(--t3); font-weight: 700; opacity: 0; text-shadow: 0 0 3px #0d1a44, 0 1px 2px #0d1a44; }
 .head { color: var(--safran); }
-.hint, .tips, .news { position: absolute; left: 50%; translate: -50% 0; padding: calc(var(--u) * .6) calc(var(--u) * 1.6); background: var(--plate); text-align: center; text-wrap: balance; max-width: 80vw; }
+.hint, .tips, .news { position: absolute; left: 50%; translate: -50% 0; padding: calc(var(--u) * .6) calc(var(--u) * 1.6); background: var(--plate); text-align: center; text-wrap: balance; width: max-content; max-width: 80vw; }
 .hint { top: calc(50% + var(--u) * 9); } .tips { bottom: calc(var(--u) * 3); } .news { top: 32%; font-size: var(--t2); font-weight: 700; }
 .lens { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent calc(44vh - 3px), rgba(6, 11, 30, .85) calc(44vh - 1px), #060b1e 44.5vh); }
 .lens svg { position: absolute; left: 50%; top: 50%; width: 88vh; height: 88vh; translate: -50% -50%; }
@@ -125,10 +125,14 @@ input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-d
 .pad button svg { width: 58%; height: 58%; fill: currentColor; } .pad .b-fire { --s: 21vmin; border-radius: 50%; }
 /* the corners below belong to the thumbs */
 .fingers .health, .fingers .ammo { bottom: auto; top: calc(var(--u) * 3); } .fingers .health { left: auto; right: calc(50% + var(--u)); padding-left: calc(var(--u) * 2); } .fingers .ammo { right: auto; left: calc(50% + var(--u)); padding-right: calc(var(--u) * 2); }
-.fingers .rounds { display: none; } .fingers .belt { bottom: auto; top: calc(var(--u) * 30); }
+.fingers .rounds, .fingers .ammo > :first-child { display: none; } .fingers .belt { bottom: auto; top: calc(var(--u) * 30); } .fingers .tips { bottom: auto; top: calc(var(--u) * 12); max-width: min(80vw, 100vw - 30em); }
+.pad .b-pause, .pad .b-rack { top: calc(var(--u) * 4.5 + max(var(--u) * 10, var(--t) * 4.2 + var(--u) * 2)); } /* below the score */
 
 @media (max-aspect-ratio: 1/1) {
   .rack { left: calc(var(--u) * 3); right: calc(var(--u) * 3); top: 56vh; } .menu:has(+ .rack:not([hidden])) { bottom: 46vh; }
-  .fingers .health, .fingers .ammo { top: calc(var(--u) * 32); }
+  .fingers .health, .fingers .ammo { top: calc(var(--u) * 34); } .fingers .tips { top: calc(var(--u) * 43); max-width: 80vw; }
 }
+@media (max-height: 420px) { .menu { gap: calc(var(--u) * 1.6); } }
+/* the names of the pistols need two rows */
+@media (max-width: 800px) and (min-aspect-ratio: 1/1) { .rack { grid-template-rows: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, .8fr)); gap: calc(var(--u) * .8) calc(var(--u) * 2); } .gun.small { grid-column: span 2; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
