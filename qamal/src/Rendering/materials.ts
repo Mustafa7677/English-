@@ -18,12 +18,12 @@ export class MaterialSet {
   private all: THREE.RawShaderMaterial[] = [];
 
   constructor(shared: Uniforms, arrays: MaterialArrays, q: ShaderQuality) {
-    const tile = new Float32Array(32).fill(64), rel = new Float32Array(32).fill(1);
+    const tile = new Float32Array(64).fill(64), rel = new Float32Array(64).fill(1);
     tile.set(arrays.tile); rel.set(arrays.relief);
     this.shared = Object.assign(shared, { uMatA: { value: arrays.a.texture }, uMatB: { value: arrays.b.texture }, uTile: { value: tile }, uReliefs: { value: rel } });
     const d: Defines = { SHADOW_TAPS: q.shadowTaps };
     if (q.parallax) d.PARALLAX = 1;
-    for (const [k, n] of [['LEAF_LAYER', 'leaf'], ['EMISSIVE_LAYER', 'emissive'], ['PAINT_LAYER', 'metalpaint']] as const) if (arrays.layers.includes(n)) d[k] = arrays.layer(n);
+    for (const [k, n] of [['LEAF_LAYER', 'leaf'], ['EMISSIVE_LAYER', 'emissive'], ['PAINT_LAYER', 'metalpaint'], ['COAT_LAYER', 'guncoat']] as const) if (arrays.layers.includes(n)) d[k] = arrays.layer(n);
     this.defs = d;
     const mesh = COMMON_GLSL + MATERIAL_GLSL + MESH_FS;
     this.face = this.make(FACE_VS, COMMON_GLSL + MATERIAL_GLSL + FACE_FS, {}, this.lm);

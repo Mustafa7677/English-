@@ -1,0 +1,36 @@
+{
+  "meta": {
+    "description": "Units and meaning of every field of the weapon files. All values are this project's own balance (DESIGN) and are not data of any other game."
+  },
+  "fields": {
+    "slot": "1 primary, 2 sidearm, 3 melee, 4 utility, 5 objective",
+    "team": "0 both, 1 Böri (attack), 2 Qalqan (defence)",
+    "price": "money",
+    "killReward": "money",
+    "max": "pieces that can be carried",
+    "mag": "rounds",
+    "reserve": "rounds",
+    "interval": "s between shots",
+    "damage": "HP at the muzzle, chest",
+    "headMul": "x",
+    "stomachMul": "x",
+    "legMul": "x",
+    "armor": "share of damage that passes through armour",
+    "falloff": "x per 500 HU",
+    "range": "HU",
+    "penetration": "penetration power, 1 = pistol",
+    "speed": "HU/s top speed with the weapon in hand",
+    "speedScoped": "HU/s",
+    "zoom": "horizontal field of view at 4:3, deg, per level",
+    "spread.*": "deg, radius of the cone; move = added at full running speed, shot = added per shot, recover = s until 90 % is gone, scoped = absolute value while aiming through the scope and standing still (x multiplier when above 0.5), pellet = extra cone of a shotgun",
+    "recoil.pattern": "[shot index, up deg, left deg] key points of the spray",
+    "recoil.recover": "s until the pattern is reset",
+    "recoil.jitter": "deg of random deviation from the pattern",
+    "time.*": "s",
+    "kick.*": "view-model springs, relative",
+    "grenade.radius": "HU",
+    "grenade.duration": "s",
+    "sound.*": "parameters of the shot synthesiser",
+    "fx.*": "relative sizes; tracer = every n-th shot"
+  }
+}

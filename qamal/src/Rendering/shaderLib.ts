@@ -71,7 +71,7 @@ vec3 applyFog(vec3 c,vec3 p){ return mix(c,fogColor(normalize(p-uCam)),fogAmount
 `;
 
 export const MATERIAL_GLSL = /* glsl */ `
-uniform sampler2DArray uMatA,uMatB; uniform float uTile[32]; uniform float uReliefs[32]; uniform vec4 uDustCol; // rgb, outdoor dust amount
+uniform sampler2DArray uMatA,uMatB; uniform float uTile[64]; uniform float uReliefs[64]; uniform vec4 uDustCol; // rgb, outdoor dust amount
 struct Tex { vec3 c; float h; vec3 n; float r; float ao; float m; };
 Tex fetchTex(vec2 uv,float l,vec2 dx,vec2 dy){ vec4 A=textureGrad(uMatA,vec3(uv,l),dx,dy),B=textureGrad(uMatB,vec3(uv,l),dx,dy); Tex t; t.c=A.rgb*A.rgb; t.h=A.a; t.n.xy=B.xy*2.-1.; t.n.z=sqrt(max(.04,1.-dot(t.n.xy,t.n.xy))); t.r=B.z; t.m=step(.5,B.w); t.ao=t.m>.5?B.w*2.-1.:B.w*2.04; return t; }
 vec3 blendN(vec3 a,vec3 b){ return normalize(vec3(a.xy+b.xy,a.z)); }
@@ -201,6 +201,9 @@ void main(){
     float w=smoothstep(.35,.95,vWear+.55*(nz.r-.5)+.3*(nz.b-.5));
     #ifdef PAINT_LAYER
     if(l==float(PAINT_LAYER)){ float ch=max(w,smoothstep(.735,.775,nz.r*.7+nz.g*.3+.05*nz.b)); alb=mix(alb,mix(vec3(.30,.285,.27),vec3(.22,.12,.065),smoothstep(.35,.65,nz.a)),ch); m=mix(m,.65,ch); r=mix(r,.5+.25*nz.a,ch); } else
+    #endif
+    #ifdef COAT_LAYER
+    if(l==float(COAT_LAYER)){ float ch=smoothstep(.62,.9,w)*.75; alb=mix(alb,vec3(.40,.39,.375),ch); m=mix(m,1.,ch); r=mix(r,.34,ch); } else
     #endif
     { alb*=1.+w*.32*(1.-m); r=mix(r,r*.86,w*m); }
     #ifdef SKIN_PATTERN

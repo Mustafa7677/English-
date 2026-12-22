@@ -257,7 +257,9 @@ export class MeshKit {
     const inner = b > 0 ? loops.map((l) => inset(l, b)) : loops;
     // caps
     const flat = inner.flat();
-    const tris = triangulate(inner[0]!, inner.slice(1));
+    // The un-inset outline decides the topology: insetting tightly rounded corners may fold tiny edges over,
+    // which would defeat ear clipping but is invisible on a flat cap.
+    const tris = triangulate(loops[0]!, loops.slice(1));
     for (const [y, s] of [[y0, -1], [y1, 1]] as const) {
       const n = v3(0, s, 0);
       const ids = flat.map(([x, z]) => this.vert(v3(x, y, z), n, x, z));
@@ -276,15 +278,43 @@ export class MeshKit {
         const NA = v3(a[0], 0, a[1]), NC = v3(c[0], 0, c[1]);
         const w = (x: P2, y: number, nn: V3, u: number, wear: number): number => this.vert(v3(x[0], y, x[1]), nn, u, y, wear);
         const s0 = w(p, y0 + b, NA, run, 0), s1 = w(q, y0 + b, NC, run + l, 0), s2 = w(q, y1 - b, NC, run + l, 0), s3 = w(p, y1 - b, NA, run, 0);
-        this.quadIdx(s0, s1, s2, s3);
+        this.quadIdx(s3, s2, s1, s0);
         if (b > 0) {
           const dn = v3(0, -1, 0), un = v3(0, 1, 0);
-          this.quadIdx(w(pi, y0, dn, run, 1), w(qi, y0, dn, run + l, 1), w(q, y0 + b, NC, run + l, 1), w(p, y0 + b, NA, run, 1));
-          this.quadIdx(w(p, y1 - b, NA, run, 1), w(q, y1 - b, NC, run + l, 1), w(qi, y1, un, run + l, 1), w(pi, y1, un, run, 1));
+          this.quadIdx(w(p, y0 + b, NA, run, 1), w(q, y0 + b, NC, run + l, 1), w(qi, y0, dn, run + l, 1), w(pi, y0, dn, run, 1));
+          this.quadIdx(w(pi, y1, un, run, 1), w(qi, y1, un, run + l, 1), w(q, y1 - b, NC, run + l, 1), w(p, y1 - b, NA, run, 1));
         }
         run += l;
       }
     });
+    return this;
+  }
+
+  /**
+   * Smooth skin over a chain of closed cross-sections with equal point counts (counter-clockwise seen from the end
+   * of the chain). Normals come from the surface itself; edges sharper than `crease` degrees around a section stay hard.
+   */
+  loft(rings: V3[][], opts: { crease?: number; caps?: boolean } = {}): this {
+    const R = rings.length, m = rings[0]!.length, crease = Math.cos(((opts.crease ?? 50) * Math.PI) / 180);
+    const at = (r: number, i: number): V3 => rings[r]![((i % m) + m) % m]!;
+    const fn = (r: number, i: number): V3 => norm(cross(sub(at(r, i + 1), at(r, i)), sub(at(r + 1, i), at(r, i)))); // face normal of the strip i in the span r
+    const F = Array.from({ length: R - 1 }, (_, r) => Array.from({ length: m }, (_, i) => fn(r, i)));
+    const nAt = (r: number, i: number, face: number): V3 => {
+      const s = v3(0, 0, 0), other = face === i ? ((i - 1 + m) % m) : i;
+      for (const q of [r - 1, r]) { const row = F[q]; if (!row) continue; const a = row[face]!, b = row[other]!; s.x += a.x; s.y += a.y; s.z += a.z; if (dot(a, b) > crease) { s.x += b.x; s.y += b.y; s.z += b.z; } }
+      return norm(s);
+    };
+    const len = [0]; for (let r = 1; r < R; r++) { const a = at(r - 1, 0), b = at(r, 0); len.push(len[r - 1]! + Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z)); }
+    const per = [0]; for (let i = 0; i < m; i++) { const a = at(0, i), b = at(0, i + 1), c = at(R - 1, i), d = at(R - 1, i + 1); per.push(per[i]! + (Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) + Math.hypot(d.x - c.x, d.y - c.y, d.z - c.z)) / 2); }
+    for (let r = 0; r < R - 1; r++) for (let i = 0; i < m; i++) {
+      const j = (i + 1) % m, a = this.vert(at(r, i), nAt(r, i, i), len[r]!, per[i]!), b = this.vert(at(r, j), nAt(r, j, i), len[r]!, per[i + 1]!), c = this.vert(at(r + 1, j), nAt(r + 1, j, i), len[r + 1]!, per[i + 1]!), d = this.vert(at(r + 1, i), nAt(r + 1, i, i), len[r + 1]!, per[i]!);
+      this.quadIdx(a, b, c, d);
+    }
+    if (opts.caps ?? true) for (const [r, dir] of [[0, -1], [R - 1, 1]] as const) {
+      const c = v3(0, 0, 0); for (const p of rings[r]!) { c.x += p.x / m; c.y += p.y / m; c.z += p.z / m; }
+      const n = norm(cross(sub(at(r, 0), c), sub(at(r, Math.floor(m / 4)), c))), N = v3(n.x * dir, n.y * dir, n.z * dir), [ua, va] = planeAxes(N), o = this.vert(c, N, dot(c, ua), dot(c, va)), ids = rings[r]!.map((p) => this.vert(p, N, dot(p, ua), dot(p, va), 0.6));
+      for (let i = 0; i < m; i++) if (dir > 0) this.tri(o, ids[i]!, ids[(i + 1) % m]!); else this.tri(o, ids[(i + 1) % m]!, ids[i]!);
+    }
     return this;
   }
 

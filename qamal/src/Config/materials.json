@@ -42,6 +42,16 @@
     "plastic":    { "surface": "wood",     "tile": 64,  "albedo": [0.40, 0.40, 0.40], "pen": 0.9,  "relief": 0.1 },
     "leaf":       { "surface": "grass",    "tile": 1,   "albedo": [0.09, 0.15, 0.04], "pen": 1.0,  "relief": 0.0 },
     "darkglass":  { "surface": "glass",    "tile": 128, "albedo": [0.03, 0.035, 0.04], "pen": 0.9, "relief": 0.0 },
-    "emissive":   { "surface": "glass",    "tile": 64,  "albedo": [0.80, 0.80, 0.80], "pen": 0.9,  "relief": 0.0 }
+    "emissive":   { "surface": "glass",    "tile": 64,  "albedo": [0.80, 0.80, 0.80], "pen": 0.9,  "relief": 0.0 },
+    "gunmetal":   { "surface": "metal",    "tile": 14,  "albedo": [0.15, 0.15, 0.16], "pen": 0.5,  "relief": 0.02 },
+    "guncoat":    { "surface": "metal",    "tile": 8,   "albedo": [0.30, 0.30, 0.30], "pen": 0.5,  "relief": 0.012 },
+    "bright":     { "surface": "metal",    "tile": 6,   "albedo": [0.60, 0.59, 0.57], "pen": 0.5,  "relief": 0.008 },
+    "polymer":    { "surface": "wood",     "tile": 7,   "albedo": [0.05, 0.05, 0.05], "pen": 0.9,  "relief": 0.03 },
+    "gunwood":    { "surface": "wood",     "tile": 22,  "albedo": [0.24, 0.11, 0.05], "pen": 0.9,  "relief": 0.03 },
+    "leather":    { "surface": "fabric",   "tile": 9,   "albedo": [0.30, 0.20, 0.12], "pen": 1.0,  "relief": 0.05 },
+    "nylon":      { "surface": "fabric",   "tile": 5,   "albedo": [0.35, 0.35, 0.35], "pen": 1.0,  "relief": 0.04 },
+    "camo":       { "surface": "fabric",   "tile": 34,  "albedo": [0.40, 0.40, 0.40], "pen": 1.0,  "relief": 0.06 },
+    "knit":       { "surface": "fabric",   "tile": 6,   "albedo": [0.40, 0.40, 0.40], "pen": 1.0,  "relief": 0.08 },
+    "skin":       { "surface": "flesh",    "tile": 8,   "albedo": [0.45, 0.28, 0.19], "pen": 1.0,  "relief": 0.03 }
   }
 }
