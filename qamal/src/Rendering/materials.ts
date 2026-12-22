@@ -8,17 +8,17 @@ export type Uniforms = Record<string, THREE.IUniform>;
 export type Defines = Record<string, string | number>;
 
 export class MaterialSet {
-  readonly shared: Uniforms;
+  readonly shared: Uniforms; readonly arrays: MaterialArrays;
   readonly face: THREE.RawShaderMaterial; readonly trim: THREE.RawShaderMaterial; readonly prop: THREE.RawShaderMaterial;
   readonly faceDepth: THREE.RawShaderMaterial; readonly trimDepth: THREE.RawShaderMaterial; readonly propDepth: THREE.RawShaderMaterial;
   private defs: Defines;
   private lm: Uniforms = { uLm0: { value: null }, uLm1: { value: null }, uLmOn: { value: 0 } };
   private inst: Uniforms = { uInst: { value: null }, uInstW: { value: 32 } };
   private sways = new Map<string, THREE.RawShaderMaterial>();
-  private all: THREE.RawShaderMaterial[] = [];
+  private all = new Set<THREE.RawShaderMaterial>();
 
   constructor(shared: Uniforms, arrays: MaterialArrays, q: ShaderQuality) {
-    const tile = new Float32Array(64).fill(64), rel = new Float32Array(64).fill(1);
+    this.arrays = arrays; const tile = new Float32Array(64).fill(64), rel = new Float32Array(64).fill(1);
     tile.set(arrays.tile); rel.set(arrays.relief);
     this.shared = Object.assign(shared, { uMatA: { value: arrays.a.texture }, uMatB: { value: arrays.b.texture }, uTile: { value: tile }, uReliefs: { value: rel } });
     const d: Defines = { SHADOW_TAPS: q.shadowTaps };
@@ -41,7 +41,7 @@ export class MaterialSet {
   }
   make(vs: string, fs: string, defines: Defines, uniforms: Uniforms): THREE.RawShaderMaterial {
     const m = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: `precision highp float; precision highp int;\n${vs}`, fragmentShader: fs, defines: { ...this.defs, ...defines }, uniforms: { ...this.shared, ...uniforms } });
-    this.all.push(m);
+    this.all.add(m); m.addEventListener('dispose', () => this.all.delete(m));
     return m;
   }
   /** Material for one animated or movable object (character, weapon, dropped item). */
@@ -62,5 +62,5 @@ export class MaterialSet {
   }
   setLightmap(a: THREE.Texture | null, b: THREE.Texture | null): void { this.lm.uLm0!.value = a; this.lm.uLm1!.value = b; this.lm.uLmOn!.value = a && b ? 1 : 0; }
   setInstances(t: THREE.Texture, w: number): void { this.inst.uInst!.value = t; this.inst.uInstW!.value = w; }
-  dispose(): void { for (const m of this.all) m.dispose(); }
+  dispose(): void { for (const m of [...this.all]) m.dispose(); }
 }

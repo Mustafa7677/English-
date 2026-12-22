@@ -35,6 +35,8 @@ export class WallView {
   raise(share: number): void { this.raised = clamp(share, 0, 1); this.draw(); }
   /** Pages with much to say take the second sheet where there is one. */
   sheets(two: boolean): void { if (two === this.two) return; this.two = two; if (this.broad) this.draw(); }
+  /** Middle of what can be seen of the town beside the wall, -1 at the left edge of the screen to 1 at the right one. */
+  get opening(): number { return Math.min(0.9, ((this.keep + this.aside + rim(this.rows >> 1, this.rows)) * this.cell) / innerWidth); }
   private get keep(): number { return KEEP + (this.broad && this.two ? MORE : 0); }
   /** Lets the right part fall, or puts it back; `now` without a show. */
   uncover(yes: boolean, now = false): Promise<void> {

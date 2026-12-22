@@ -6,6 +6,7 @@ const t = (kk: string, ru: string, en: string): Text3 => ({ kk, ru, en });
 export const TEXT = {
   // ---- first screen and pause
   withBots: t('Боттармен ойнау', 'Играть с ботами', 'Play with bots'), practice: t('Жаттығу', 'Тренировка', 'Practice'), begin: t('Бастау', 'Начать', 'Start'), leaveMatch: t('Матчтан шығу', 'Выйти из матча', 'Leave the match'), toFirst: t('Басты бетке', 'На главную', 'To the first page'), taken: t('Дайын', 'Готово', 'Done'), resume: t('Жалғастыру', 'Продолжить', 'Continue'), again: t('Басынан бастау', 'Начать заново', 'Start over'), back: t('Артқа', 'Назад', 'Back'),
+  town: t('Карта', 'Карта', 'Map'), goThere: t('Осы картаға көшу', 'Перейти на эту карту', 'Go to this map'),
   paused: t('Ойын кідіріп тұр.', 'Игра на паузе.', 'The game is paused.'), full: t('Толық экран', 'Во весь экран', 'Full screen'), window: t('Терезеге оралу', 'Выйти из полного экрана', 'Leave full screen'),
   // ---- match with bots
   mode: t('Ойын түрі', 'Режим', 'Mode'), free: t('Әркім өзі үшін', 'Каждый за себя', 'Everyone for themselves'), teams: t('Екі команда', 'Две команды', 'Two teams'), howMany: t('Боттар саны', 'Сколько ботов', 'How many bots'), strength: t('Боттардың күші', 'Сила ботов', 'Strength of the bots'), easy: t('Жеңіл', 'Лёгкие', 'Easy'), hard: t('Қиын', 'Сильные', 'Hard'), pro: t('Профи', 'Профи', 'Pro'),

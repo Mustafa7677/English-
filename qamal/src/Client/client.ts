@@ -14,7 +14,8 @@ import { PeopleView } from '../Rendering/peopleView.ts';
 import type { CameraState, GameRenderer } from '../Rendering/renderer.ts';
 import { inHand } from '../Weapons/arms.ts';
 import { WEAPONS } from '../Weapons/defs.ts';
-import type { Assets } from './assets.ts';
+import type { MaterialArrays } from '../Textures/synth.ts';
+import type { Assets, Town } from './assets.ts';
 import { Crowd } from './crowd.ts';
 import { Effects } from './effects.ts';
 import { FirstPerson } from './firstPerson.ts';
@@ -22,13 +23,19 @@ import { Sound } from './sound.ts';
 import { Ticker } from './ticker.ts';
 
 export class Client implements Stage {
-  readonly g: GameRenderer; readonly arena: Arena; readonly nav: NavMesh; /** Goes on whenever no match is played. */ readonly practice: Practice; game: Session; readonly controls: Controls; readonly first: FirstPerson; readonly dummies: DummyView; readonly people: PeopleView; readonly crowd: Crowd; readonly fx: Effects; readonly sound: Sound; /** The interface listens here. */ onEvent: (e: GameEvent) => void = () => {}; paused = true; /** A practised hand beside the player's own. */ helper: Helper | null = null;
+  readonly g: GameRenderer; arena: Arena; nav: NavMesh; /** Goes on whenever no match is played. */ practice: Practice; game: Session; readonly controls: Controls; readonly first: FirstPerson; dummies!: DummyView; readonly people: PeopleView; readonly crowd: Crowd; fx!: Effects; readonly sound: Sound; readonly arrays: MaterialArrays; /** The interface listens here. */ onEvent: (e: GameEvent) => void = () => {}; paused = true; /** A practised hand beside the player's own. */ helper: Helper | null = null;
   private ticker = new Ticker(); private since = 0;
   constructor(g: GameRenderer, assets: Assets, controls: Controls, loadout: readonly string[]) {
-    this.g = g; this.controls = controls; this.nav = assets.nav; this.arena = new Arena(assets.map); this.game = this.practice = new Practice(this.arena, loadout, (Date.now() & 0xffff) + 1); const layer = assets.arrays.layer;
-    this.first = new FirstPerson(g, layer, assets.arms, this); this.dummies = new DummyView(g, layer, this.practice.dummies); this.people = new PeopleView(g, layer, assets.people); this.crowd = new Crowd(this.people, this, g.q.dynShadow > 0); this.sound = new Sound(this, this.first.cam, g.q.particles >= 0.8); this.fx = new Effects(g, layer, this, this.first, this.dummies, this.sound.case);
+    this.g = g; this.controls = controls; this.arrays = assets.arrays; this.nav = assets.nav; this.arena = new Arena(assets.map); this.game = this.practice = new Practice(this.arena, loadout, (Date.now() & 0xffff) + 1); const layer = assets.arrays.layer;
+    this.first = new FirstPerson(g, layer, assets.arms, this); this.people = new PeopleView(g, layer, assets.people); this.crowd = new Crowd(this.people, this, g.q.dynShadow > 0); this.sound = new Sound(this, this.first.cam, g.q.particles >= 0.8); this.furnish();
     // what other people may carry is made in quiet moments
     this.sound.shelf.prepare(WEAPONS.filter((w) => w.slot < 3).map((w) => `shot:${w.id}`)); this.first.hands.vm.onEvent = (n) => this.motion(n); this.crowd.onHands = (f, n) => this.motionOf(f, n); this.begin(this.practice);
+  }
+  /** What belongs to one town: its targets, panes, pools and signs. */
+  private furnish(): void { const l = this.arrays.layer; this.dummies = new DummyView(this.g, l, this.practice.dummies); this.fx = new Effects(this.g, l, this, this.first, this.dummies, this.sound.case); }
+  /** Goes to another town, which the renderer shows already. Hands, people and sounds of weapons stay. */
+  move(t: Town, loadout: readonly string[]): void {
+    const { fx, dummies } = this; this.game.emit = () => {}; this.crowd.clear(); this.nav = t.nav; this.arena = new Arena(t.map); this.game = this.practice = new Practice(this.arena, loadout, (Date.now() & 0xffff) + 1); this.furnish(); fx.dispose(); dummies.dispose(); this.sound.move(); this.begin(this.practice);
   }
   /** The match that is played, or nothing while somebody practises. */
   get match(): Match | null { return this.game instanceof Match ? this.game : null; }
@@ -90,8 +97,8 @@ export class Client implements Stage {
   /** Time goes on with nobody at the keys, and nothing is drawn. */
   pass(dt: number): void { for (let n = this.ticker.advance(dt); n > 0; n--) { this.controls.take(); this.game.tick({ buttons: 0, pressed: 0, select: null, yaw: this.controls.yaw, pitch: this.controls.pitch }); this.dummies.tick(); this.crowd.tick(); } this.sound.frame(dt); }
   /** The town from any place, without the player, and whoever plays in it. */
-  scenery(cam: Partial<CameraState>, dt: number): void {
-    this.pass(dt); Object.assign(this.first.cam, { roll: 0, fov: CAM.fovVertical }, cam); this.crowd.draw(this.first.cam, this.ticker.alpha, dt, this.g.aspect); this.fx.frame(dt); this.dummies.update(this.first.cam, this.ticker.alpha); this.fx.draw(); this.g.render(this.first.cam, dt, false);
+  scenery(cam: Partial<CameraState>, dt: number, mid = 0): void {
+    this.pass(dt); Object.assign(this.first.cam, { roll: 0, fov: CAM.fovVertical }, cam); this.crowd.draw(this.first.cam, this.ticker.alpha, dt, this.g.aspect); this.fx.frame(dt); this.dummies.update(this.first.cam, this.ticker.alpha); this.fx.draw(); this.g.render(this.first.cam, dt, false, mid);
   }
   /** Gives everything back to the graphics card. */
   dispose(): void { this.paused = true; this.sound.close(); this.fx.dispose(); this.dummies.dispose(); this.crowd.dispose(); this.first.rig.dispose(); this.g.dispose(); this.g.r.forceContextLoss(); }

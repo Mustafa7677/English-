@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_IDS } from '../Maps/registry.ts';
 import { v3 } from '../Physics/vec.ts';
 import { pack, unpack, type News, type Person } from '../Net/wire.ts';
 import { Timeline } from '../Net/timeline.ts';
 import { Rng } from '../Engine/random.ts';
 
 const person = (o: Partial<Person> = {}): Person => ({ id: 1040187392, team: 1, look: 'def', pos: v3(-1234.52, 1034.27, 128.03), vel: v3(-250.4, 133.2, -12), yaw: -123.46, pitch: -12.34, duck: 0.5, ground: true, ladder: false, down: false, safe: true, reload: 'full', weapon: 'saryshaian', hp: 73.4, uses: 1203, stab: false, kills: 12, deaths: 9, life: 10, bot: 14, ...o });
-const news = (o: Partial<News> = {}): News => ({ t: 1234.567, me: 536870912, name: 'Мадина', term: 2, round: 3, people: [person()], hits: [{ n: 7, who: 5, by: 1040187392, w: 'tarlan', group: 'head', damage: 87, dir: v3(0.6, -0.8, 0) }], falls: [{ n: 4, who: 1040187392, by: 9, w: 'bura', head: true, dir: v3(0, 1, 0) }], glass: 5, keeper: { over: true, left: 6.25, winner: -2, rules: { mode: 'teams', bots: 5, level: 2, goal: 40 }, past: [3, 0] }, ...o });
+const news = (o: Partial<News> = {}): News => ({ t: 1234.567, me: 536870912, name: 'Мадина', term: 2, round: 3, people: [person()], hits: [{ n: 7, who: 5, by: 1040187392, w: 'tarlan', group: 'head', damage: 87, dir: v3(0.6, -0.8, 0) }], falls: [{ n: 4, who: 1040187392, by: 9, w: 'bura', head: true, dir: v3(0, 1, 0) }], glass: 5, keeper: { map: 'otyrar', over: true, left: 6.25, winner: -2, rules: { mode: 'teams', bots: 5, level: 2, goal: 40 }, past: [3, 0] }, ...o });
 const over = (n: News): News | null => unpack(JSON.parse(JSON.stringify(pack(n))));
 
 describe('what pages tell each other', () => {
@@ -20,7 +21,10 @@ describe('what pages tell each other', () => {
     const text = JSON.stringify(pack(big)); expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(4096); const m = over(big)!; expect(m.people).toHaveLength(10); expect(m.hits.length).toBeGreaterThan(11); expect(m.hits.at(-1)!.n).toBe(100199); expect(m.falls.at(-1)!.n).toBe(100059);
   });
   it('is thrown away when it is not what this game sends', () => {
-    for (const x of [null, undefined, 7, 'hello', [], {}, { v: 1 }, { v: 2, ...(pack(news()) as object), }, { ...(pack(news()) as object), v: 9 }, { ...(pack(news()) as object), f: 'x' }, { ...(pack(news()) as object), t: 'now' }]) if (!(x && typeof x === 'object' && (x as { v?: number }).v === 1 && 'f' in x && Array.isArray((x as { f: unknown }).f) && typeof (x as { t?: unknown }).t === 'number')) expect(unpack(x), JSON.stringify(x)).toBeNull();
+    for (const x of [null, undefined, 7, 'hello', [], {}, { v: 1 }, { v: 2, ...(pack(news()) as object), }, { ...(pack(news()) as object), v: 9 }, { ...(pack(news()) as object), f: 'x' }, { ...(pack(news()) as object), t: 'now' }]) if (!(x && typeof x === 'object' && (x as { v?: number }).v === 2 && 'f' in x && Array.isArray((x as { f: unknown }).f) && typeof (x as { t?: unknown }).t === 'number')) expect(unpack(x), JSON.stringify(x)).toBeNull();
+  });
+  it('knows every town, and no keeper of a town that is not there', () => {
+    const k = news().keeper!; for (const map of MAP_IDS) expect(over(news({ keeper: { ...k, map } }))!.keeper!.map).toBe(map); const raw = pack(news()) as Record<string, unknown>, q = raw.q as number[]; for (const v of [-1, MAP_IDS.length, 0.4, 'sarai', null]) { const m = unpack({ ...raw, q: q.map((x, i) => (i === q.length - 1 ? v : x)) })!.keeper; if (m) expect(MAP_IDS, String(v)).toContain(m.map); else expect(v).not.toBe(0); }
   });
   it('lets no broken number, foreign weapon or endless name in', () => {
     const raw = pack(news()) as Record<string, unknown>, f = (raw.f as number[][])[0]!; const w = (i: number, v: unknown): News => unpack({ ...raw, f: [f.map((x, k) => (k === i ? v : x))] })!;

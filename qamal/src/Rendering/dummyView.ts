@@ -50,6 +50,6 @@ export class DummyView {
   clear(): void { for (const i of this.items) this.mend(i.d.id); }
   /** Fresh sacks for the next round. */
   mend(id: number): void { const i = this.items.find((x) => x.d.id === id); if (i) { i.next = 0; for (const h of i.mat.uniforms.uHole!.value as THREE.Vector4[]) h.w = 0; } }
-  dispose(): void { for (const i of this.items) { this.g.dynamic.remove(i.body, i.base); i.mat.dispose(); } this.g.scene.remove(this.still); for (const x of this.geo) x.dispose(); }
+  dispose(): void { for (const i of this.items) { this.g.dynamic.remove(i.body, i.base); i.mat.dispose(); (i.still?.material as THREE.Material | undefined)?.dispose(); } this.depth.dispose(); this.g.scene.remove(this.still); for (const x of this.geo) x.dispose(); }
 }
 const FOOT = new Xf(), BODY = new Xf(), INV = new Xf(), MID = [0, 0, 0];

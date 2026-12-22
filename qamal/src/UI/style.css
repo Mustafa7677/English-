@@ -93,6 +93,14 @@ input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-d
 .facts div { display: contents; }
 .facts dd { font-weight: 700; font-variant-numeric: tabular-nums; }
 
+/* towns: bricks have fallen out of the wall, and behind each opening lies another town */
+.rack.towns { grid-template: none / repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: calc(var(--u) * 2) calc(var(--u) * 3); }
+.town { position: relative; min-height: 0; }
+.hole { position: absolute; inset: 0 0 calc(var(--u) * 2); background: var(--lapis); } .hole img { display: block; width: 100%; height: 100%; object-fit: cover; transition: scale .3s ease-out; }
+.town:hover img, .town:focus-visible img { scale: 1.04; } .town:focus-visible { outline-offset: 0; }
+.town .name { position: absolute; left: 0; bottom: 0; padding: calc(var(--u) * .4) calc(var(--u) * 2); background: var(--clay); font-size: var(--t2); font-weight: 700; }
+.town[aria-pressed=true] .name { background: var(--firuza); box-shadow: inset 0 max(1px, calc(var(--u) * .2)) #a9ebe2; }
+
 /* ---------------------------------------------------------------- display: pieces of glazed wall that reach in from the sides */
 .hud { position: fixed; inset: 0; color: var(--ganch); pointer-events: none; --plate: rgba(17, 31, 78, .8); font-variant-numeric: tabular-nums; }
 .plate { position: absolute; background: var(--plate); }

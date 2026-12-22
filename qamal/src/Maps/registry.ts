@@ -3,10 +3,14 @@ import { buildOtyrar, OTYRAR_META } from './otyrar.ts';
 import { buildSarai, SARAI_META } from './sarai.ts';
 import type { MapData, MapMeta } from './types.ts';
 
-export interface MapEntry { meta: MapMeta; build: () => MapData }
+/** Where a camera stands and looks. */
+export interface Look { x: number; y: number; z: number; yaw: number; pitch: number; fov: number }
+export interface MapEntry { meta: MapMeta; build: () => MapData; /** What the first page shows beside the wall, and the picture by which one chooses the town (made by tools/picture.ts). */ view: Look }
 export const MAPS: Record<string, MapEntry> = {
-  sarai: { meta: SARAI_META, build: buildSarai },
-  otyrar: { meta: OTYRAR_META, build: buildOtyrar },
+  // up silk street to the gate of the bazaar
+  sarai: { meta: SARAI_META, build: buildSarai, view: { x: -350, y: -1500, z: 84, yaw: 93, pitch: -3, fov: 46 } },
+  // from the square of site A to the mausoleum
+  otyrar: { meta: OTYRAR_META, build: buildOtyrar, view: { x: 700, y: 600, z: 172, yaw: 67, pitch: -6, fov: 50 } },
 };
 export const MAP_IDS = Object.keys(MAPS);
 const cache = new Map<string, MapData>();
@@ -17,3 +21,5 @@ export function loadMap(id: string): MapData {
   if (!d) { d = e.build(); cache.set(id, d); }
   return d;
 }
+/** A phone has room for one town at a time. */
+export function forgetOthers(id: string): void { for (const k of [...cache.keys()]) if (k !== id) cache.delete(k); }

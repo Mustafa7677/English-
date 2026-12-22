@@ -114,7 +114,7 @@ export function buildOtyrar(): MapData {
   crates(0, [-1010, 420, 0, 0], [-1010, 486, 0, 0], [-1010, 452, 1, 5], [-944, 440, 0, 3], [-760, 160, 0, 0], [-1460, 420, 0, 0], [-1460, 420, 1, 12]); crates(40, [-1200, 960, 0, 0], [-1340, 800, 0, 0]); b.prop('well', -820, 380, 0, 15); b.prop('cart', -1220, 560, 0, 200); b.prop('crate_small', -728, 930, 0, 4); b.prop('crate_small', -728, 964, 0, -6); b.prop('stall', -900, 960, 0, 0, { variant: 0 }); b.prop('sacks', -1440, 180, 0, 20);
   // squares
   b.prop('yurt', -560, -1760, T, 200); b.prop('cart', 150, -1790, T, 30); b.prop('stall', 210, -1560, T, 180, { variant: 3 }); b.prop('palm', -640, -1540, T, 40, { variant: 1 }); b.prop('palm', 240, -1860, T, 100, { variant: 3 }); b.prop('lamp_post', -406, -1520, T); b.prop('lamp_post', 130, -1520, T);
-  b.prop('well', 220, 1120, 0, 40); b.prop('stall', -200, 1330, 0, 90, { variant: 1 }); b.prop('stall', 300, 1400, 0, -90, { variant: 4 }); b.prop('palm', -210, 1440, 0, 10, { variant: 2 }); b.prop('palm', 320, 1040, 0, 70, { variant: 0 }); b.prop('lamp_post', -120, 1040, 0); b.prop('lamp_post', 180, 1440, 0);
+  b.prop('well', 220, 1120, 0, 40); b.prop('stall', -200, 1330, 0, 90, { variant: 1 }); b.prop('stall', 300, 1400, 0, -90, { variant: 4 }); b.prop('palm', -210, 1440, 0, 10, { variant: 2 }); b.prop('palm', 320, 1040, 0, 70, { variant: 0 }); b.prop('lamp_post', -120, 1040, 0); b.prop('lamp_post', 236, 1452, 0);
   b.prop('palm', -760, 230, 0, 120, { variant: 4 }); b.prop('palm', 1380, -1200, PIT, 50, { variant: 1, scale: 0.8 }); b.prop('palm', 1390, 90, 0, 210, { variant: 3 });
   // the excavation: jars that came out of the ground, boards, baskets
   b.prop('jar', 1200, -1200, PIT, 0, { variant: 0, scale: 1.3 }); b.prop('jar', 1240, -1214, PIT, 0, { variant: 1 }); b.prop('jar', 1330, -1200, PIT, 40, { variant: 2, scale: 1.2 }); b.prop('pallet', 1370, -1060, PIT, 12); b.prop('sacks', 1392, -1130, PIT, 80); b.prop('barrel', 1190, -1030, PIT);
@@ -135,7 +135,7 @@ export function buildOtyrar(): MapData {
   // ---------------------------------------------------------------- signs
   const red: [number, number, number] = [0.75, 0.2, 0.12], gold: [number, number, number] = [0.95, 0.86, 0.62];
   b.decal('letter:A', 1059, 640, A + 96, v3(-1, 0, 0), 64, 64, { tint: red }); b.decal('letter:A', 1161, 700, 120, v3(1, 0, 0), 60, 60, { tint: red }); b.decal('letter:B', -1499, 330, 96, v3(1, 0, 0), 60, 60, { tint: red }); b.decal('letter:B', -699, 480, 100, v3(-1, 0, 0), 60, 60, { tint: red });
-  b.decal('arrow:A', 200, -1481, 170, v3(0, -1, 0), 72, 42, { tint: red }); b.decal('arrow:B', -600, -1481, 168, v3(0, -1, 0), 72, 42, { tint: red }); b.decal('sign:МОНША', -1020, -1061, T + 178, v3(0, -1, 0), 84, 26, { tint: gold }); b.decal('sign:КЕРУЕН САРАЙ', -701, 630, 160, v3(-1, 0, 0), 110, 24, { tint: gold });
+  b.decal('arrow:A', 200, -1481, 170, v3(0, -1, 0), 72, 42, { tint: red }); b.decal('arrow:B', -600, -1481, 168, v3(0, -1, 0), 72, 42, { tint: red }); b.decal('sign:МОНША', -1020, -1061, T + 190, v3(0, -1, 0), 84, 26, { tint: gold }); b.decal('sign:КЕРУЕН САРАЙ', -701, 630, 160, v3(-1, 0, 0), 110, 24, { tint: gold });
 
   // ---------------------------------------------------------------- game
   b.spawnGrid(TEAM.ATT, -160, -1660, T, 90, 4, 3, 72); b.spawnGrid(TEAM.DEF, 60, 1290, 0, -90, 4, 3, 72); b.buyZone(TEAM.ATT, -700, -1900, 40, 300, -1480, 300); b.buyZone(TEAM.DEF, -260, 1000, -20, 360, 1480, 260);

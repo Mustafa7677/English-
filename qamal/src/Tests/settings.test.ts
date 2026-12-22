@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULTS, guessQuality, Memory, repair, Way } from '../Client/settings.ts';
 import { finest, Pace } from '../Client/pace.ts';
+import { MAP_IDS } from '../Maps/registry.ts';
 import { say, setLanguage, TEXT } from '../UI/text.ts';
 
 describe('settings', () => {
@@ -15,6 +16,7 @@ describe('settings', () => {
   });
   it('keep the ticket of whoever has signed in, and nothing else in its place', () => { const ticket = 'a0'.repeat(32); expect(repair({ ticket }).ticket).toBe(ticket); for (const x of ['', 'x', `${ticket}0`, ticket.toUpperCase(), 5, null, {}]) expect(repair({ ticket: x }).ticket).toBe(''); expect(DEFAULTS.ticket).toBe(''); });
   it('remember the last room apart from the last match with bots, and a room may have none', () => { expect(repair({ roomMode: 'together', roomBots: 0, bots: 0 })).toEqual({ ...DEFAULTS, roomMode: 'together', roomBots: 0, bots: 1 }); expect(repair({ roomMode: 'x', roomBots: 3.4 })).toEqual({ ...DEFAULTS, roomBots: 3 }); expect(repair({ roomBots: 40 }).roomBots).toBe(9); expect(repair({ mode: 'together' }).mode, 'only with friends').toBe('free'); });
+  it('remember the town, as long as there is one of that name', () => { expect(DEFAULTS.map).toBe('sarai'); expect(MAP_IDS.length).toBeGreaterThan(1); for (const map of MAP_IDS) expect(repair({ map }).map).toBe(map); for (const map of ['atlantis', '', 5, null, {}, 'toString', '__proto__']) expect(repair({ map }).map, String(map)).toBe('sarai'); });
   it('are kept in the browser, and live without it where storing is forbidden', () => {
     const box = new Map<string, string>(), m = new Memory(() => ({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => { box.set(k, v); } })); m.save({ ...DEFAULTS, master: 0.25 }); expect(m.load().master).toBe(0.25); box.forEach((_, k) => box.set(k, '{broken')); expect(m.load()).toEqual(DEFAULTS);
     const no = new Memory(() => { throw new Error('SecurityError'); }); expect(no.load()).toEqual(DEFAULTS); expect(() => no.save(DEFAULTS)).not.toThrow();

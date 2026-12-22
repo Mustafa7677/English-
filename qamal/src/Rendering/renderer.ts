@@ -116,7 +116,8 @@ export class GameRenderer {
   /** Switches to a level: geometry, sky, static shadow map and reflection captures. */
   setLevel(map: MapData, baked: BakedMap | null, arrays: MaterialArrays): void {
     this.clearLevel();
-    this.mats = new MaterialSet(this.shared, arrays, { shadowTaps: this.q.shadowTaps, parallax: this.q.parallax });
+    // the programs of the graphics card are the same in every town, and making them takes a phone seconds
+    if (this.mats?.arrays !== arrays) { this.mats?.dispose(); this.mats = new MaterialSet(this.shared, arrays, { shadowTaps: this.q.shadowTaps, parallax: this.q.parallax }); }
     const pts: THREE.Vector3[] = [];
     if (baked) for (let i = 0; i < baked.envs.length; i += 3) pts.push(new THREE.Vector3(baked.envs[i], baked.envs[i + 1], baked.envs[i + 2]));
     if (!pts.length) pts.push(new THREE.Vector3((map.bounds.x0 + map.bounds.x1) / 2, (map.bounds.y0 + map.bounds.y1) / 2, 160));
@@ -132,9 +133,10 @@ export class GameRenderer {
     this.sun.fit(sun, this.world.bounds); this.world.showAll(0);
     this.drawDepth(this.world.group, this.sun); (this.shared.uShadowP!.value as THREE.Vector4).set(1 / this.sun.size, this.sun.texel, 1.5, 1);
     // ---- reflections
-    this.world.showAll(1); this.dynamic.visible = false;
+    // only the town itself, not what still stands about from the last one
+    this.world.showAll(1); const others = this.scene.children.filter((o) => o.visible && o !== this.world!.group && o !== this.sky!.mesh); for (const o of others) o.visible = false;
     refl.capture(this.r, this.shared, (cam) => this.r.render(this.scene, cam));
-    this.dynamic.visible = true;
+    for (const o of others) o.visible = true;
     const avg = this.shared.uEnvAvg!.value as Float32Array;
     pts.slice(0, 24).forEach((p, i) => { avg[i] = this.baked ? Math.max(0.02, (this.irradiance(p.x, p.y, p.z)[0]! * 0.2126 + this.sh[4]! * 0.7152 + this.sh[8]! * 0.0722) / Math.PI) : 1; });
     this.shared.uEnvTex!.value = refl.target.texture; (this.shared.uEnvP!.value as THREE.Vector4).set(ENV_STEPS, 1, this.baked ? 1 : 0.5, this.q.env);
@@ -172,10 +174,11 @@ export class GameRenderer {
     this.shared.uLightN!.value = n;
   }
 
-  render(cam: CameraState, dt: number, showWeapon = true): void {
+  /** `mid`: where the lens looks straight ahead, -1 at the left edge of the screen to 1 at the right one, for a picture of which one side is covered. */
+  render(cam: CameraState, dt: number, showWeapon = true, mid = 0): void {
     const r = this.r, c = this.camera, u = this.shared, asp = this.width / this.height;
     r.info.reset();
-    c.fov = cam.fov; c.aspect = asp; c.updateProjectionMatrix(); poseCamera(c, cam);
+    c.fov = cam.fov; c.aspect = asp; c.updateProjectionMatrix(); if (mid) { c.projectionMatrix.elements[8] = -mid; c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); } poseCamera(c, cam);
     this.viewCamera.fov = cam.viewFov; this.viewCamera.aspect = asp; this.viewCamera.updateProjectionMatrix(); poseCamera(this.viewCamera, cam);
     u.uTime!.value += dt; (u.uCam!.value as THREE.Vector3).set(cam.x, cam.y, cam.z);
     this.vp.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); (u.uInvVP!.value as THREE.Matrix4).copy(this.vp).invert(); this.frustum.setFromProjectionMatrix(this.vp);
@@ -200,8 +203,8 @@ export class GameRenderer {
     if (this.world) { this.scene.remove(this.world.group); this.world.dispose(); this.world = null; }
     if (this.sky) { this.scene.remove(this.sky.mesh); this.sky.dispose(); this.sky = null; }
     this.reflections?.dispose(); this.reflections = null; this.shared.uEnvTex!.value = null; (this.shared.uEnvP!.value as THREE.Vector4).y = 0;
-    this.mats?.dispose(); (this.shared.uShadowP!.value as THREE.Vector4).w = 0;
+    (this.shared.uShadowP!.value as THREE.Vector4).w = 0;
   }
-  dispose(): void { this.clearLevel(); this.post.dispose(); this.main.depthTexture?.dispose(); this.main.dispose(); this.noise.dispose(); this.sun.dispose(); this.dyn?.dispose(); this.r.dispose(); }
+  dispose(): void { this.clearLevel(); this.mats?.dispose(); this.post.dispose(); this.main.depthTexture?.dispose(); this.main.dispose(); this.noise.dispose(); this.sun.dispose(); this.dyn?.dispose(); this.r.dispose(); }
 }
 const DEPTH_SCENE = new THREE.Scene();

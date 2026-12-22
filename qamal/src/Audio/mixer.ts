@@ -7,7 +7,7 @@ import { ambience, RATE, room, type AmbienceKind, type RoomKind, type Wave } fro
 
 export interface Levels { master: number; effects: number; ambience: number }
 export interface Ear { x: number; y: number; z: number; fx: number; fy: number; fz: number; ux: number; uy: number; uz: number }
-export interface Loop { gain: AudioParam; dull: AudioParam }
+export interface Loop { gain: AudioParam; dull: AudioParam; stop(): void }
 interface Voice { src: AudioBufferSourceNode; loud: number; end: number }
 interface Hall { at: ConvolverNode; in: GainNode; kind: RoomKind | null }
 /** Sounds at the same time; more only cost time and blur each other. */
@@ -52,7 +52,7 @@ export class Mixer {
   /** An endless sound: at a place, or everywhere when `at` is null. */
   loop(kind: AmbienceKind, seed: number, at: V3 | null, radius: number, level: number): Loop {
     const c = this.ctx, src = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(); src.buffer = this.shelf.air(kind); src.loop = true; g.gain.value = level; f.type = 'lowpass'; f.frequency.value = OPEN;
-    const out = src.connect(f).connect(g); (at ? out.connect(this.panner(at, 'linear', radius * 0.12, radius)) : out).connect(this.air); src.start(0, (seed * 1.37) % src.buffer.duration); return { gain: g.gain, dull: f.frequency };
+    const out = src.connect(f).connect(g); (at ? out.connect(this.panner(at, 'linear', radius * 0.12, radius)) : out).connect(this.air); src.start(0, (seed * 1.37) % src.buffer.duration); return { gain: g.gain, dull: f.frequency, stop: () => { src.stop(); src.disconnect(); g.disconnect(); } };
   }
   muffle(l: Loop, behindWall: boolean): void { l.dull.setTargetAtTime(behindWall ? WALL : OPEN, this.ctx.currentTime, 0.15); }
 

@@ -1,0 +1,39 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { placeAt } from '../Game/places.ts';
+import { forgetOthers, loadMap, MAP_IDS, MAPS } from '../Maps/registry.ts';
+import { TEAM } from '../Maps/types.ts';
+import { MASK } from '../Physics/surfaces.ts';
+import { forwardVec, ma, v3 } from '../Physics/vec.ts';
+import { CollisionWorld } from '../Physics/world.ts';
+import { navOf } from './helpers.ts';
+
+describe.each(MAP_IDS)('the town %s', (id) => {
+  const { meta, view } = MAPS[id]!, map = loadMap(id), world = new CollisionWorld(map.brushes), nav = navOf(id);
+  it('has a name and a few words in three languages, unlike any other town', () => {
+    expect(meta.id).toBe(id); for (const text of [meta.name, meta.blurb]) for (const l of ['kk', 'ru', 'en'] as const) expect(text[l].trim().length, l).toBeGreaterThan(3);
+    // the words stand beside the pictures on a phone, so they have to be short
+    for (const l of ['kk', 'ru', 'en'] as const) { expect(meta.blurb[l].length).toBeLessThan(110); expect(MAP_IDS.filter((o) => MAPS[o]!.meta.name[l] === meta.name[l])).toEqual([id]); }
+  });
+  it('shows itself from a place in the open with a wide view', () => {
+    const p = v3(view.x, view.y, view.z); expect(world.overlaps(p, 16, 16, 16, MASK.SHOT)).toBe(false); expect(world.ray(p, ma(p, forwardVec(view.pitch, view.yaw), 5000), MASK.SHOT).fraction * 5000).toBeGreaterThan(300);
+  });
+  it('has a picture to choose it by, small enough for a phone', () => {
+    const f = readFileSync(new URL(`../../public/maps/${id}.webp`, import.meta.url)); expect(f.toString('latin1', 0, 4) + f.toString('latin1', 8, 12)).toBe('RIFFWEBP'); expect(f.length).toBeGreaterThan(8000); expect(f.length).toBeLessThan(60000);
+  });
+  it('gives both sides room to begin', () => {
+    for (const team of [TEAM.ATT, TEAM.DEF]) {
+      const all = map.spawns.filter((s) => s.team === team); expect(all.length).toBeGreaterThanOrEqual(10);
+      for (const { pos: p } of all) { const n = `${team} at ${p.x},${p.y}`; expect(world.overlaps(v3(p.x, p.y, p.z + 37), 16, 16, 36, MASK.PLAYER), n).toBe(false); expect(p.z - world.sweep(v3(p.x, p.y, p.z + 1), v3(p.x, p.y, p.z - 60), 16, 16, 0, MASK.PLAYER).end.z, n).toBeLessThan(1); }
+    }
+  });
+  it('has a name for every place where somebody can stand', () => { expect(nav.areas.filter((a) => (a.x1 - a.x0) * (a.y1 - a.y0) > 400).map((a) => nav.center(a)).filter((p) => !placeAt(map, p)).map((p) => [p.x, p.y, p.z].map(Math.round).join())).toEqual([]); });
+  it('has both sites, and not more panes than fit into a message', () => { expect(map.sites.map((s) => s.id).sort()).toEqual(['A', 'B']); expect(map.glass.length).toBeLessThanOrEqual(31); });
+});
+
+describe('the list of towns', () => {
+  it('keeps one built town at a time where memory is short', () => {
+    const a = loadMap('sarai'), b = loadMap('otyrar'); expect(loadMap('sarai')).toBe(a); forgetOthers('otyrar'); expect(loadMap('otyrar')).toBe(b); expect(loadMap('sarai')).not.toBe(a);
+  });
+  it('knows no town by another name', () => { expect(() => loadMap('atlantis')).toThrow(); });
+});

@@ -78,5 +78,5 @@ export class EffectsView {
     if (this.marks.changed) { this.marks.changed = false; this.mark.instanceCount = this.marks.count; for (const n of ['aP', 'aN', 'aK']) this.mark.getAttribute(n).needsUpdate = true; }
     let any = false; for (const c of this.cases.list) { let m = this.pool.get(c); if (!m) { m = rawMesh(this.shape(c.kind), this.brass); this.pool.set(c, m); this.group.add(m); } m.visible = c.live; if (!c.live) continue; any = true; m.geometry = this.shape(c.kind); setXf(m, c.xf); } if (any) this.g.lightObject(this.brass, cam.x, cam.y, cam.z - 30);
   }
-  dispose(): void { this.g.overlay.remove(this.meshes[0]!); this.g.scene.remove(this.meshes[1]!, this.group); this.sprite.dispose(); this.mark.dispose(); for (const x of this.shapes.values()) x.dispose(); this.brass.dispose(); }
+  dispose(): void { this.g.overlay.remove(this.meshes[0]!); this.g.scene.remove(this.meshes[1]!, this.group); this.sprite.dispose(); this.mark.dispose(); for (const x of this.shapes.values()) x.dispose(); this.brass.dispose(); for (const m of this.meshes) (m.material as THREE.Material).dispose(); }
 }

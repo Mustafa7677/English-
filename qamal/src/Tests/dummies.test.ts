@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DT } from '../Config/index.ts';
-import { loadMap } from '../Maps/registry.ts';
+import { loadMap, MAP_IDS } from '../Maps/registry.ts';
 import { C, MASK } from '../Physics/surfaces.ts';
 import { sub, v3, type V3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
@@ -72,8 +72,8 @@ describe('practice dummy', () => {
   });
 });
 
-describe('dummies on the map "Sarai"', () => {
-  const map = loadMap('sarai'), w = new CollisionWorld(map.brushes), all = SPOTS.sarai!;
+describe.each(MAP_IDS)('dummies in %s', (town) => {
+  const map = loadMap(town), w = new CollisionWorld(map.brushes), all = SPOTS[town]!;
   const ends = all.flatMap((s) => (s.to ? [s, { ...s, x: s.to[0], y: s.to[1] }] : [s]));
 
   it('are enough to make a walk through the whole map worth it', () => {

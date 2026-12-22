@@ -349,8 +349,8 @@ export function moulding(b: MapBuilder, ax: number, ay: number, bx: number, by: 
 }
 
 /** Projecting balcony with brackets, boarded floor and turned railing. Optionally roofed. */
-export function balcony(b: MapBuilder, ax: number, ay: number, bx: number, by: number, s0: number, s1: number, z: number, depth: number, o: { roof?: boolean; tint?: RGB; solid?: boolean; rail?: 'wood' | 'iron' } = {}): void {
-  const f = wallFrame(ax, ay, bx, by), k = b.detail((ax + bx) / 2, (ay + by) / 2), t = o.tint ?? [1, 0.95, 0.88], w = s1 - s0, H = 36;
+export function balcony(b: MapBuilder, ax: number, ay: number, bx: number, by: number, s0: number, s1: number, z: number, depth: number, o: { roof?: boolean; tint?: RGB; solid?: boolean; rail?: 'wood' | 'iron'; /** Where the railing in front is open, so that one can jump down. */ gap?: [number, number] } = {}): void {
+  const f = wallFrame(ax, ay, bx, by), k = b.detail((ax + bx) / 2, (ay + by) / 2), t = o.tint ?? [1, 0.95, 0.88], w = s1 - s0, H = 36, front: [number, number][] = o.gap ? [[s0, o.gap[0]], [o.gap[1], s1]] : [[s0, s1]];
   const P = (s: number, d: number, zz: number): V3 => v3(f[0]! * s + f[1]! * d + f[3]!, f[4]! * s + f[5]! * d + f[7]!, zz);
   b.object('balcony', Math.min(P(s0, 0, z).x, P(s1, -depth, z).x), Math.min(P(s0, 0, z).y, P(s1, -depth, z).y), z - 6, Math.max(P(s0, 0, z).x, P(s1, -depth, z).x), Math.max(P(s0, 0, z).y, P(s1, -depth, z).y), z + H, 'wood', () => {
     k.push(f, () => {
@@ -367,7 +367,7 @@ export function balcony(b: MapBuilder, ax: number, ay: number, bx: number, by: n
           else k.with({ mat: 'beam', tint: t }, () => { k.box(0, -1.8, H - 3, l, 1.8, H, 0.7); k.box(0, -1.2, 3, l, 1.2, 5.4, 0.4); for (let i = 0; i < n; i++) k.at((l * (i + 0.5)) / n, 0, 5, () => k.lathe([[0.9, 0], [1.5, 4], [0.8, 8], [1.7, 14], [1.7, 17], [0.8, 23], [1.1, H - 8]], 6, { crease: 60 })); });
         });
       };
-      rail(s0 + 1.8, -depth + 1.8, s1 - 1.8, -depth + 1.8); rail(s0 + 1.8, 0, s0 + 1.8, -depth + 1.8); rail(s1 - 1.8, -depth + 1.8, s1 - 1.8, 0);
+      for (const [e0, e1] of front) rail(e0 + 1.8, -depth + 1.8, e1 - 1.8, -depth + 1.8); rail(s0 + 1.8, 0, s0 + 1.8, -depth + 1.8); rail(s1 - 1.8, -depth + 1.8, s1 - 1.8, 0);
       if (o.roof) {
         const zr = z + 104;
         for (const x of [s0 + 3, s1 - 3]) k.at(x, -depth + 3, z, () => { k.push(new Float64Array([0.62, 0, 0, 0, 0, 0.62, 0, 0, 0, 0, 1, 0]), () => woodColumn(k, 104, t)); });
@@ -378,7 +378,7 @@ export function balcony(b: MapBuilder, ax: number, ay: number, bx: number, by: n
     if (o.solid !== false) {
       const bb = (s: number, e: number, d0: number, d1: number, za: number, zb: number, c: number = C.SOLID): void => { const p = P(s, d0, 0), q = P(e, d1, 0); b.boxB(p.x, p.y, za, q.x, q.y, zb, 'wood', c); };
       bb(s0, s1, -depth, 0, z - 3, z);
-      bb(s0, s1, -depth, -depth + 3, z, z + H, C.GRATE); bb(s0, s0 + 3, -depth, 0, z, z + H, C.GRATE); bb(s1 - 3, s1, -depth, 0, z, z + H, C.GRATE);
+      for (const [e0, e1] of front) bb(e0, e1, -depth, -depth + 3, z, z + H, C.GRATE); bb(s0, s0 + 3, -depth, 0, z, z + H, C.GRATE); bb(s1 - 3, s1, -depth, 0, z, z + H, C.GRATE);
     }
   });
 }
@@ -413,14 +413,15 @@ export function column(b: MapBuilder, x: number, y: number, z0: number, z1: numb
 }
 const rotZ = (d: number): Mat => { const a = (d * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return new Float64Array([c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0]); };
 
-/** Ribbed glazed dome on a drum. */
-export function dome(b: MapBuilder, x: number, y: number, z: number, r: number, o: { h?: number; drum?: number; mat?: string; tint?: RGB; ribs?: number; open?: number; solid?: boolean; inner?: SkinLike } = {}): void {
+/** Ribbed glazed dome on a drum, or (`cone`) a fluted tent of brick as over the tombs of Taraz. */
+export function dome(b: MapBuilder, x: number, y: number, z: number, r: number, o: { h?: number; drum?: number; mat?: string; tint?: RGB; ribs?: number; open?: number; solid?: boolean; inner?: SkinLike; cone?: boolean; /** Skins of the drum and of the band around it. */ base?: SkinLike; band?: SkinLike } = {}): void {
   const drum = o.drum ?? r * 0.4, h = o.h ?? r * 1.15, ribs = o.ribs ?? 24, seg = ribs * 2, k = b.detail(x, y), mat = o.mat ?? 'ceramic';
   b.object('dome', x - r, y - r, z, x + r, y + r, z + drum + h, mat, () => {
-    const prof = (t: number): P2 => { const a = t * Math.PI / 2; return [r * Math.cos(a) * (1 + 0.05 * Math.sin(a * 2)), drum + h * Math.pow(Math.sin(a), 0.92)]; };
+    const prof = (t: number): P2 => { if (o.cone) return [Math.max(0.6, r * (1 - t)), drum + h * t]; const a = t * Math.PI / 2; return [r * Math.cos(a) * (1 + 0.05 * Math.sin(a * 2)), drum + h * Math.pow(Math.sin(a), 0.92)]; };
     k.at(x, y, z, () => {
-      k.with({ mat: 'sandstone', uv: 0.8 }, () => { k.lathe([[r * 1.04, 0], [r * 1.04, drum - 8], [r * 1.09, drum - 6], [r * 1.09, drum - 1], [r * 0.99, drum]], seg, { crease: 30 }); });
-      k.with({ mat: 'ceramic' }, () => k.lathe([[r * 1.045, drum * 0.45], [r * 1.045, drum * 0.8]], seg));
+      const base = skin(o.base ?? 'sandstone'), band = skin(o.band ?? 'ceramic'), flute = o.cone ? 0.1 : 0.045;
+      k.with({ mat: base.mat, tint: base.tint ?? [1, 1, 1], uv: 0.8 }, () => { k.lathe([[r * 1.04, 0], [r * 1.04, drum - 8], [r * 1.09, drum - 6], [r * 1.09, drum - 1], [r * 0.99, drum]], seg, { crease: 30 }); });
+      k.with({ mat: band.mat, tint: band.tint ?? [1, 1, 1] }, () => k.lathe([[r * 1.045, drum * 0.45], [r * 1.045, drum * 0.8]], seg));
       const n = 12, stop = o.open ? 1 - Math.asin(Math.min(1, o.open / r)) / (Math.PI / 2) * 1.0 : 1;
       const rows: number[][] = [];
       k.with({ mat, tint: o.tint ?? [1, 1, 1], uv: 0.9 }, () => {
@@ -429,7 +430,7 @@ export function dome(b: MapBuilder, x: number, y: number, z: number, r: number, 
           const [r2, z2] = prof(Math.min(1, ((i + 0.5) / n) * Math.min(1, stop))), [r0, z0] = prof(Math.max(0, ((i - 0.5) / n) * Math.min(1, stop)));
           const nr = z2 - z0, nz = r0 - r2, nl = Math.hypot(nr, nz) || 1;
           for (let s = 0; s <= seg; s++) {
-            const a = (s / seg) * Math.PI * 2, bump = s % 2 ? 1 : 1 - 0.045, tilt = s % 2 ? 0 : 0;
+            const a = (s / seg) * Math.PI * 2, bump = s % 2 ? 1 : 1 - flute, tilt = s % 2 ? 0 : 0;
             const c = Math.cos(a), q = Math.sin(a);
             row.push(k.vert(v3(c * rr * bump, q * rr * bump, zz), v3((c * nr) / nl + tilt, (q * nr) / nl, nz / nl), a * r, zz));
           }

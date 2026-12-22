@@ -30,9 +30,9 @@ export class Wire implements Link {
 /** One page with its own town and its own player. Its bots stand still unless they are woken. */
 export class Page {
   readonly m: Online; readonly wire: Wire; log: GameEvent[] = []; yaw = 90; pitch = 0; keys = 0; /** Nobody looks at this page, so its time stands still. */ hidden = false; private prev = 0;
-  constructor(hall: Hall, label: string, name: string, rules: Partial<Rules> | null, primary = 'qasqyr') {
-    const map = loadMap('sarai'), own: MapData = { ...map, brushes: map.brushes.map((b) => ({ ...b, enabled: true })) }; this.wire = hall.link(label);
-    this.m = new Online(new Arena(own), [primary, 'tulki', 'qanjar'], { link: this.wire, rules: rules && { mode: 'free', bots: 0, level: 1, goal: 25, ...rules }, name, seed: label.charCodeAt(0) * 77 + 5, nav: navOf('sarai'), now: () => hall.now }); this.m.asleep = true; this.m.emit = (e) => this.log.push(e);
+  constructor(hall: Hall, label: string, name: string, rules: Partial<Rules> | null, primary = 'qasqyr', town = 'sarai', /** The page as it was in another town. */ before?: Page) {
+    const map = loadMap(town), own: MapData = { ...map, brushes: map.brushes.map((b) => ({ ...b, enabled: true })) }; this.wire = before?.wire ?? hall.link(label);
+    this.m = new Online(new Arena(own), [primary, 'tulki', 'qanjar'], { link: this.wire, rules: rules && { mode: 'free', bots: 0, level: 1, goal: 25, ...rules }, before: before?.m, name, seed: label.charCodeAt(0) * 77 + 5, nav: navOf(town), now: () => hall.now }); this.m.asleep = true; this.m.emit = (e) => this.log.push(e);
   }
   tick(): void { if (this.hidden) return; this.m.tick({ buttons: this.keys, pressed: this.keys & ~this.prev, yaw: this.yaw, pitch: this.pitch, select: null }); this.prev = this.keys; }
   /** Puts the player of this page somewhere. */
@@ -47,7 +47,9 @@ export class Page {
 }
 export class Room {
   readonly hall = new Hall(); readonly pages: Page[] = [];
-  add(label: string, name: string, rules: Partial<Rules> | null = null, primary?: string): Page { const p = new Page(this.hall, label, name, rules, primary); this.pages.push(p); return p; }
+  add(label: string, name: string, rules: Partial<Rules> | null = null, primary?: string, town?: string): Page { const p = new Page(this.hall, label, name, rules, primary, town); this.pages.push(p); return p; }
+  /** The same page after it has gone to another town; it does not let go of the line. */
+  move(p: Page, town: string, rules: Partial<Rules> | null = null): Page { p.m.release(); const q = new Page(this.hall, p.wire.me, p.m.me.name, rules, 'qasqyr', town, p); this.pages.splice(this.pages.indexOf(p), 1, q); return q; }
   tick(n = 1, each: () => void = () => {}): this { for (let i = 0; i < n; i++) { this.hall.now += DT; this.hall.run(); for (const p of this.pages) p.tick(); each(); } return this; }
   wait(sec: number, each?: () => void): this { return this.tick(Math.ceil(sec / DT), each); }
   /** Lets a page go. */

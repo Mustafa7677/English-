@@ -90,7 +90,7 @@ describe('a room with friends', () => {
   it('keeps those down who are away from the keys', () => { const { r, a, b } = duel(); a.m.away = true; b.at(b.who('Алия')); b.keys = B.FIRE; r.wait(1.2, () => { if (b.who('Алия').dead > 0) b.keys = 0; }); r.wait(AGAIN + 3); expect(a.m.dead).toBeGreaterThan(0); a.m.away = false; r.wait(AGAIN + 0.2); expect(a.m.dead).toBe(0); });
 
   it('is not disturbed by strange messages, or by somebody who speaks for others', () => {
-    const { r, a, b } = duel({ bots: 1 }), w = r.hall.link('zzz'), before = b.m.people.length; let last: Record<string, unknown> = {}; const keep = w.onState = (from, s): void => { if (from === 'aaa') last = s as Record<string, unknown>; }; r.wait(0.3); expect(last.v).toBe(1); void keep;
+    const { r, a, b } = duel({ bots: 1 }), w = r.hall.link('zzz'), before = b.m.people.length; let last: Record<string, unknown> = {}; const keep = w.onState = (from, s): void => { if (from === 'aaa') last = s as Record<string, unknown>; }; r.wait(0.3); expect(last.v).toBe(2); void keep;
     for (const x of [null, 5, 'x', [], {}, { v: 1 }, { ...last, f: 'x' }, { ...last, f: [[1, 2]] }, { ...last, t: -5 }]) { w.send(x as never); r.wait(0.1); } expect(b.m.people).toHaveLength(before);
     // a copy of the keeper's own words with a stranger's label: neither the keeper's player nor the bots listen to it, and nobody is hurt by it
     const f = (last.f as number[][]).map((p) => [...p.slice(0, 2), 0, 0, 0, ...p.slice(5)]), me = b.m.me.id, by = last.i as number; w.send({ ...last, k: 1, f, h: [[1, me, by, 5, 0, 500, 0, 0, 0]], d: [[1, me, by, 5, 0, 0, 0, 0]] }); r.wait(0.1); w.send({ ...last, t: (last.t as number) + 50, k: 1, f, h: [[2, me, by, 5, 0, 500, 0, 0, 0]], d: [[2, me, by, 5, 0, 0, 0, 0]] }); r.wait(0.5); expect(b.m.hp).toBe(100); expect(b.m.dead).toBe(0); near(b.who('Алия').player.pos, a.m.player.pos, 3); expect(b.of('kill')).toHaveLength(0); expect(a.m.keeper).toBe(true);
@@ -100,6 +100,30 @@ describe('a room with friends', () => {
     // whoever had opened it has gone before anybody came, so nobody knows how this room is played
     const r = new Room(), a = r.add('bbb', 'Алия'), b = r.add('ccc', 'Болат'); r.wait(12); expect([a.m.open, b.m.open]).toEqual([false, false]); expect(b.m.guests.map((g) => g.name)).toEqual(['Алия']);
     r.drop(a); r.wait(1.2); const again = r.add('aaa', 'Алия', { mode: 'teams', bots: 2, goal: 40 }); r.wait(0.5); expect(b.m.open).toBe(true); expect(b.m.rules).toMatchObject({ mode: 'teams', bots: 2 }); again.m.enter(); b.m.enter(); r.wait(0.5); expect([again.m.keeper, b.m.keeper]).toEqual([true, false]); expect(b.m.people).toHaveLength(3);
+  });
+
+  it('sends a friend to the town in which it plays, before they can come in', () => {
+    const r = new Room(), a = r.add('aaa', 'Алия', { mode: 'teams', bots: 2, goal: 40 }, undefined, 'otyrar'), b = r.add('bbb', 'Болат'); a.m.enter(); r.wait(0.6); expect(a.m.abroad).toBe(null); expect(b.m.abroad).toBe('otyrar'); expect(b.m.open).toBe(false); b.m.enter(); expect(b.m.absent, 'nobody comes into a town that is not there').toBe(true);
+    const c = r.move(b, 'otyrar'); r.wait(0.6); expect(c.m.abroad).toBe(null); expect(c.m.open).toBe(true); expect(c.m.rules).toEqual(a.m.rules); c.m.enter(); r.wait(0.6); expect(a.m.people.map((f) => f.name)).toContain('Болат'); expect(a.m.people).toHaveLength(3); expect(c.m.people).toHaveLength(3); near(a.who('Болат').player.pos, c.m.player.pos, 3); expect(a.of('visit').map((e) => e.here)).toEqual([true]);
+  });
+  it('is never kept by a page that has another town', () => {
+    const r = new Room(), a = r.add('bbb', 'Алия', { bots: 1 }, undefined, 'otyrar'), b = r.add('aaa', 'Болат'); r.wait(0.6); expect(b.m.abroad).toBe('otyrar'); a.wire.mute = true; r.wait(6); expect(b.m.keeper).toBe(false); expect(b.m.open).toBe(false);
+  });
+  it('can go on in another town, and everybody follows whoever keeps it', () => {
+    const { r, a, b } = two({ mode: 'teams', bots: 3, level: 2, goal: 30 }); a.m.move('otyrar'); r.wait(0.2); expect(b.m.abroad).toBe('otyrar'); const c = r.move(b, 'otyrar'); r.wait(5); expect(c.m.open, 'the friend is there first and waits').toBe(false); expect(c.m.keeper).toBe(false);
+    const d = r.move(a, 'otyrar', a.m.rules); r.wait(0.5); expect(c.m.open).toBe(true); expect([d.m.keeper, c.m.keeper]).toEqual([true, false]); d.m.enter(); c.m.enter(); r.wait(0.6); expect(c.m.rules).toEqual({ mode: 'teams', bots: 3, level: 2, goal: 30 }); for (const p of [c, d]) expect(p.m.all).toHaveLength(5); near(c.who('Алия').player.pos, d.m.player.pos, 3);
+  });
+
+  it('is told of the next town in whatever moment that is said, and it can be said again', () => {
+    // the page that says it is on its way from then on, so nothing else comes from there
+    const off = (r: Room, a: Page): void => { a.m.release(); r.pages.splice(r.pages.indexOf(a), 1); }; for (const k of [0, 1, 2]) { const { r, a, b } = two({ bots: 1 }); r.tick(k); a.m.move('otyrar'); off(r, a); r.wait(0.2); expect(b.m.abroad, `${k} ticks later`).toBe('otyrar'); }
+    const { r, a, b } = two({ bots: 1 }); r.hall.lost = 1; a.m.move('otyrar'); r.hall.lost = 0; off(r, a); r.wait(0.2); expect(b.m.abroad).toBe(null); a.m.move('otyrar'); r.wait(0.2); expect(b.m.abroad).toBe('otyrar');
+  });
+  it('goes on with whoever has led it to another town, even if somebody has heard nothing of that or has begun to keep it meanwhile', () => {
+    for (const waits of [0.2, 5]) {
+      const r = new Room(), first = r.add('ccc', 'Алия', { bots: 1 }), a = r.add('bbb', 'Болат'); first.m.enter(); r.wait(0.6); a.m.enter(); r.wait(0.6); r.drop(first); r.wait(0.6); expect(a.m.keeper).toBe(true); const b = r.add('ddd', 'Алия'); r.wait(0.6); expect(b.m.open).toBe(true);
+      r.hall.lost = 1; a.m.move('otyrar'); r.hall.lost = 0; a.m.release(); r.pages.splice(r.pages.indexOf(a), 1); r.wait(waits); expect(b.m.keeper).toBe(waits > 3); r.pages.push(a); const c = r.move(a, 'otyrar', a.m.rules); r.wait(0.6); expect([c.m.abroad, c.m.keeper, c.m.open]).toEqual([null, true, true]); expect(b.m.abroad, `after ${waits} s`).toBe('otyrar'); expect(b.m.keeper).toBe(false);
+    }
   });
 
   it('stays small enough for a room in the middle of a fight', () => { const r = new Room(), a = r.add('aaa', 'Ә'.repeat(16), { bots: 9, level: 3 }); a.m.asleep = false; const b = r.add('bbb', 'Болат'); r.wait(0.5); a.m.enter(); b.m.enter(); r.wait(25); expect(a.m.table[0]!.kills).toBeGreaterThan(0); expect(r.hall.most).toBeLessThanOrEqual(4096); expect(r.hall.most).toBeGreaterThan(700); });

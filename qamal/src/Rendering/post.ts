@@ -29,9 +29,9 @@ const T = (): THREE.IUniform<THREE.Texture | null> => ({ value: null });
 const F = (v = 0): THREE.IUniform<number> => ({ value: v });
 
 const AO_FS = /* glsl */ `
-uniform sampler2D uDepth; uniform vec2 uPx; uniform vec4 uProjP; uniform float uRadius;
+uniform sampler2D uDepth; uniform vec2 uPx; uniform vec4 uProjP; uniform float uRadius,uMid;
 float lin(float d){ return uProjP.z/(uProjP.w-d); } // distance along the view axis
-vec3 pos(vec2 uv){ float z=lin(textureLod(uDepth,uv,0.).r); return vec3((uv*2.-1.)*uProjP.xy*z,z); }
+vec3 pos(vec2 uv){ float z=lin(textureLod(uDepth,uv,0.).r); return vec3((uv*2.-1.-vec2(uMid,0.))*uProjP.xy*z,z); }
 void main(){
   float d=textureLod(uDepth,vUv,0.).r; if(d>=.99999||d<.045){ o=vec4(1.,d,0,1); return; }
   vec3 P=pos(vUv); vec3 r=pos(vUv+vec2(uPx.x,0.))-P,l=P-pos(vUv-vec2(uPx.x,0.)),u=pos(vUv+vec2(0.,uPx.y))-P,b=P-pos(vUv-vec2(0.,uPx.y));
@@ -140,7 +140,7 @@ export class PostChain {
   constructor(w: number, h: number, set: PostSettings, shared: Uniforms, noise: THREE.Texture) {
     this.set = set; this.resize(w, h); this.expo = [0, 1].map(() => rt(1, 1, THREE.HalfFloatType, THREE.RGBAFormat, THREE.NearestFilter));
     this.p = {
-      ao: new Pass(AO_FS, { uDepth: T(), uPx: V2(), uProjP: { value: new THREE.Vector4() }, uRadius: F(46) }),
+      ao: new Pass(AO_FS, { uDepth: T(), uPx: V2(), uProjP: { value: new THREE.Vector4() }, uRadius: F(46), uMid: F() }),
       aoBlur: new Pass(AO_BLUR_FS, { uTex: T(), uPx: V2(), uDir: V2() }),
       shaft: new Pass(SHAFT_FS, { uDepth: T(), uShadowMap: shared.uShadowMap!, uShadowMat: shared.uShadowMat!, uInvVP: shared.uInvVP!, uCam: shared.uCam!, uSunDir: shared.uSunDir!, uSunCol: shared.uSunCol!, uAmb: { value: new THREE.Vector3() }, uShaft: { value: new THREE.Vector4() }, uTime: shared.uTime!, uNoise: { value: noise } }),
       shaftBlur: new Pass(SHAFT_BLUR_FS, { uTex: T(), uPx: V2() }),
@@ -169,7 +169,7 @@ export class PostChain {
     const proj = new THREE.Vector4(th * cam.aspect, th, (f * n) / (f - n), f / (f - n));
     if (this.set.ao && this.ao.length) {
       const [a, b] = this.ao as [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget], px = new THREE.Vector2(1 / a.width, 1 / a.height);
-      P.ao.set('uDepth', depth).set('uPx', px).set('uProjP', proj).render(r, a);
+      P.ao.set('uDepth', depth).set('uPx', px).set('uProjP', proj).set('uMid', -cam.projectionMatrix.elements[8]!).render(r, a);
       P.aoBlur.set('uTex', a.texture).set('uPx', px).set('uDir', new THREE.Vector2(1, 0)).render(r, b);
       P.aoBlur.set('uTex', b.texture).set('uDir', new THREE.Vector2(0, 1)).render(r, a);
     }

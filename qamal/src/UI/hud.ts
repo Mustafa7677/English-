@@ -25,6 +25,8 @@ export class Hud {
     this.health = el('div', 'plate west health', this.hp, el('span', 'course', ...this.standing)); this.ammo = el('div', 'plate east ammo', this.name, this.rounds, this.mag, this.endless);
     this.root.append(this.lens, el('div', 'plate west map', this.radar.canvas, this.place), this.score, this.health, this.ammo, this.belt, this.aim, this.struck, this.dealt, this.hint, this.tips, this.news); this.match = new MatchHud(c, this.root); this.relabel();
   }
+  /** The small map of another town. */
+  chart(r: RadarImage): void { const n = new Radar(r); this.radar.canvas.replaceWith(n.canvas); this.radar = n; this.was.place = this.place.textContent = ''; }
   /** Writes all words anew, after another language was chosen. */
   relabel(): void { this.was = { hp: -1, mag: -1, w: '', place: '', aim: '', hint: '', line: '' }; this.match.clear(); this.news.hidden = true; this.count(); }
   /** Shows for a while which keys lead out of the game, or what the two thumbs do. */

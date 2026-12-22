@@ -33,4 +33,37 @@ export const SPOTS: Record<string, readonly DummySpot[]> = {
     { x: 1240, y: 390, z: 0.03, yaw: -90, to: [1556, 390], speed: 130 },
     { x: 1000, y: 40, z: 0.03, yaw: -40 },
   ],
+  otyrar: [
+    // the yard and the mouth of the lane, all in sight of the start
+    { x: -520, y: -1600, z: 64.03, yaw: -60 },
+    { x: -230, y: -1360, z: 64.03, yaw: -90, to: [-70, -1360], speed: 85 },
+    { x: 180, y: -1660, z: 64.03, yaw: 190 },
+    { x: 40, y: -1860, z: 64.03, yaw: 150 },
+    // the lane, its gate and the way above it
+    { x: -230, y: -640, z: -63.97, yaw: -90, to: [60, -640], speed: 110 },
+    { x: -120, y: -60, z: -63.97, yaw: -90 },
+    { x: -150, y: 520, z: -63.97, yaw: -90 },
+    { x: 80, y: 120, z: 0.03, yaw: -90 },
+    { x: 280, y: 340, z: 0.03, yaw: 180 },
+    // site A and the ramp behind it
+    { x: 820, y: 440, z: 96.03, yaw: -160 },
+    { x: 620, y: 700, z: 96.03, yaw: -90, to: [900, 700], speed: 120 },
+    { x: 1000, y: 1010, z: 96.03, yaw: -140 },
+    { x: 1290, y: 960, z: 96.03, yaw: -90 },
+    // the long street, the excavation and the old channel
+    { x: 1204, y: 380, z: 0.03, yaw: -90, to: [1328, 380], speed: 90 },
+    { x: 1300, y: -300, z: 0.03, yaw: -110 },
+    { x: 1290, y: -1120, z: -119.97, yaw: 120 },
+    { x: 1000, y: -700, z: 0.03, yaw: -90 },
+    { x: 880, y: -1132, z: -119.97, yaw: 0 },
+    // the defenders' square and site B
+    { x: 60, y: 1260, z: 0.03, yaw: -120 },
+    { x: -1120, y: 660, z: 0.03, yaw: -50 },
+    { x: -1300, y: 300, z: 0.03, yaw: -90, to: [-1060, 300], speed: 130 },
+    { x: -1260, y: 880, z: 40.03, yaw: -60 },
+    // through the bath-house
+    { x: -1180, y: -820, z: 64.03, yaw: -60 },
+    { x: -1180, y: -400, z: 64.03, yaw: -90 },
+    { x: -1000, y: -1200, z: 64.03, yaw: -60 },
+  ],
 };

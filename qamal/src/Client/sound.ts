@@ -19,8 +19,11 @@ export class Sound {
   /** Nothing that a sound device refuses may stop the game: it goes on in silence. */
   private safe(f: () => void): void { try { f(); } catch (e) { console.error(e); this.mute = true; this.close(); } }
   private open(): void {
-    const m = (this.mixer = new Mixer(this.shelf, this.hrtf)); void m.ctx.resume().catch(() => {}); m.levels(this.volume); m.enter('court'); this.game.map.emitters.forEach((e, i) => { this.loops.push({ l: m.loop(e.sound as AmbienceKind, i, e.pos, e.radius, e.gain), p: e.pos }); }); this.wind = m.loop('wind', 5, null, 0, 0.12);
+    const m = (this.mixer = new Mixer(this.shelf, this.hrtf)); void m.ctx.resume().catch(() => {}); m.levels(this.volume); m.enter('court'); this.place(m); this.wind = m.loop('wind', 5, null, 0, 0.12);
   }
+  private place(m: Mixer): void { this.game.map.emitters.forEach((e, i) => { this.loops.push({ l: m.loop(e.sound as AmbienceKind, i, e.pos, e.radius, e.gain), p: e.pos }); }); }
+  /** Another town sounds differently. */
+  move(): void { const m = this.mixer; if (!m) return; this.safe(() => { for (const o of this.loops.splice(0)) o.l.stop(); this.place(m); }); }
   set levels(l: Levels) { this.volume = { ...l }; this.safe(() => this.mixer?.levels(l)); }
   close(): void { void this.mixer?.ctx.close().catch(() => {}); this.mixer = null; }
   /** Falls asleep with the page. */
