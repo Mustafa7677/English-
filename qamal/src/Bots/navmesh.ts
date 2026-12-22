@@ -58,6 +58,13 @@ export class NavMesh {
   }
   center(a: NavArea): V3 { const x = (a.x0 + a.x1) / 2, y = (a.y0 + a.y1) / 2; return v3(x, y, this.height(a, x, y)); }
 
+  private lots = new Map<boolean, { of: NavArea[]; sum: number[] }>();
+  /** Any place at all, or (`roomy`) any with room to stand and to look around; `k` from 0 to 1 says which. Large areas are met more often than small ones. */
+  anywhere(k: number, roomy = false): V3 {
+    let l = this.lots.get(roomy); if (!l) { const of = this.areas.filter((a) => !roomy || (!a.crouch && a.x1 - a.x0 >= 64 && a.y1 - a.y0 >= 64)); let sum = 0; this.lots.set(roomy, (l = { of, sum: of.map((a) => (sum += (a.x1 - a.x0) * (a.y1 - a.y0))) })); }
+    const want = k * (l.sum[l.sum.length - 1] ?? 0); let lo = 0, hi = l.of.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (l.sum[m]! > want) hi = m; else lo = m + 1; } return this.center(l.of[lo] ?? this.areas[0]!);
+  }
+
   /** Area under (or nearest to) a feet position. */
   find(p: V3, reach = 160): NavArea | null {
     let best: NavArea | null = null, bd = Infinity;
@@ -76,9 +83,10 @@ export class NavMesh {
 
   /**
    * A* over areas followed by corner cutting through the portals. `danger` adds a per-area cost so bots
-   * can avoid smoke, fire and places where team-mates died.
+   * can avoid smoke, fire and places where team-mates died; `taste` (1 or more) makes the ways through an area
+   * seem longer than they are, so that not everybody takes the shortest one.
    */
-  path(from: V3, to: V3, o: { danger?: (area: number) => number; jump?: boolean } = {}): PathStep[] | null {
+  path(from: V3, to: V3, o: { danger?: (area: number) => number; taste?: (a: NavArea) => number; jump?: boolean } = {}): PathStep[] | null {
     const A = this.find(from, 320), B = this.find(to, 320);
     if (!A || !B) return null;
     if (A === B) return [{ x: to.x, y: to.y, z: this.height(B, to.x, to.y), kind: LINK.WALK, area: B.id }];
@@ -108,7 +116,7 @@ export class NavMesh {
         let c = Math.hypot(qx - p.x, qy - p.y, qz - p.z);
         if (l.kind === LINK.JUMP) c += 110; else if (l.kind === LINK.DROP) c += 60 + Math.max(0, p.z - qz - 120) * 2; else if (l.kind === LINK.LADDER) c += 160;
         if (b.crouch) c *= 2.4;
-        if (o.danger) c += o.danger(l.to);
+        if (o.taste) c *= o.taste(b); if (o.danger) c += o.danger(l.to);
         const ng = g[id]! + c;
         if (stamp[l.to] !== e || ng < g[l.to]!) {
           stamp[l.to] = e; g[l.to] = ng; f[l.to] = ng + Math.hypot(to.x - qx, to.y - qy, to.z - qz); par[l.to] = id; via[l.to] = i; px.set(l.to, v3(qx, qy, qz)); push(l.to);

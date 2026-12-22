@@ -301,7 +301,7 @@ function bazaar(b: MapBuilder): void {
   b.reverb('hall', X0, Y0, Z, X1, Y1, 620);
   // floor, with the cellar stairwell left open
   const t: Skin = { mat: 'floortile', tint: [1, 0.92, 0.8] };
-  b.floor(X0, Y0, X1, 88, Z, t, 40); b.floor(X0, 88, -96, Y1, Z, t, 40); b.floor(-96, 186, X1, Y1, Z, t, 40); b.box(148, 88, -8, X1 - 0.01, 186, Z, t, { n: null, s: null, e: null, bottom: { mat: 'brick' }, kind: 'floor' });
+  b.floor(X0, Y0, X1, 92, Z, t, 40); b.floor(X0, 92, -96, Y1, Z, t, 40); b.floor(-96, 182, X1, Y1, Z, t, 40); b.box(148, 92, -8, X1 - 0.01, 182, Z, t, { n: null, s: null, e: null, bottom: { mat: 'brick' }, kind: 'floor' });
   const arch = (at: number, w: number, h: number): Opening => ({ at, w, h, arch: 'pointed', rise: w * 0.55, frame: 'portal' });
   b.wall(X0, Y0, X1, Y0, Z, H + 30, { t: T, out: STONE, in: inn, openings: [arch(290, 132, 168)], kind: 'bazaar' });
   b.wall(X1, Y0, X1, Y1, Z, H + 30, { t: T, out: STONE, in: inn, openings: [arch(360, 120, 156)], kind: 'bazaar' });
@@ -369,7 +369,7 @@ function teahouse(b: MapBuilder): void {
     t: 16, out: WHITE, in: W, kind: 'teahouse',
     openings: [{ at: 236, w: 108, h: 112, arch: 'low', rise: 14, frame: 'stone' }, { at: 236, w: 84, h: 92, sill: 128, frame: 'wood' }, { at: 366, w: 60, h: 62, sill: 146, fill: 'glass', frame: 'wood' }],
   });
-  b.box(X0, Y0 - 16, 0, X1, Y0, H + 34, W, { s: null, e: null, w: null, kind: 'teahouse' });
+  b.box(X0, Y0 - 16, 0, X1, Y0, H + 34, W, { s: { ...W, plinth: undefined, lm: 256 }, e: null, w: null, kind: 'teahouse' });
   // gallery
   const up = (x0: number, y0: number, x1: number, y1: number): void => { b.box(x0, y0, U - 12, x1, y1, U, wd, { bottom: { mat: 'wood', tint: [0.85, 0.74, 0.62] }, kind: 'gallery' }); };
   up(-850, Y0, X1, -250); up(-740, -250, X1, -56); up(X0 + 16, -56, X1, Y1 - 16);
@@ -475,7 +475,7 @@ function siteB(b: MapBuilder): void {
   const inn: Skin = { mat: 'plaster', tint: [0.92, 0.88, 0.78], mat2: 'brick', wear: 0.42, plinth: { h: 52, mat: 'sandstone' } };
   const fl: Skin = { mat: 'pavers', tint: [0.92, 0.9, 0.88] }, wd: Skin = { mat: 'wood', tint: [0.95, 0.82, 0.7] };
   b.reverb('hall', X0, Y0, 0, X1, Y1, H);
-  b.floor(X0, Y0, X1, 322, 0, fl, 16); b.floor(X0, 418, X1, Y1, 0, fl, 16); b.floor(1104, 322, X1, 418, 0, fl, 16); b.floor(X0, 322, 908, 418, 0, fl, 16);
+  b.floor(X0, Y0, X1, 324, 0, fl, 16); b.floor(X0, 416, X1, Y1, 0, fl, 16); b.floor(1104, 324, X1, 416, 0, fl, 16); b.floor(X0, 324, 908, 416, 0, fl, 16);
   const hw = (at: number, w = 60): Opening => ({ at, w, h: 64, sill: 208, arch: 'round', fill: 'glass', frame: 'stone' });
   b.wall(X0, Y1, X0, Y0, 0, H + 34, { t: T, out: STONE, in: inn, kind: 'warehouse', openings: [{ at: 636, w: 124, h: 132, arch: 'low', rise: 20, frame: 'voussoir' }, hw(140), hw(300), hw(460), hw(800)] });
   b.wall(X0, Y0, X1, Y0, 0, H + 34, { t: T, out: STONE, in: inn, kind: 'warehouse', openings: [{ at: 380, w: 124, h: 132, arch: 'low', rise: 20, frame: 'voussoir' }, hw(150), hw(560), hw(740)] });

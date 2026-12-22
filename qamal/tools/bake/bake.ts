@@ -37,7 +37,7 @@ async function bake(id: string): Promise<void> {
   let nTri = 0, nVert = 0; for (const f of map.faces) nTri += f.p.length - 2; for (const d of map.details) { nTri += d.kit.idx.length / 3; nVert += d.kit.pos.length / 3; }
   const kits = map.props.map((p) => propKit(p.type, p.variant)); for (const k of kits) nTri += k.idx.length / 3;
   const v = new Float32Array(nTri * 9), kind = new Uint8Array(nTri), tid = new Int32Array(nTri), flag = new Uint8Array(nTri), alb = new Float32Array(nTri * 3), vid = new Int32Array(nTri * 3), chunk = new Uint8Array(nTri), owner = new Int32Array(nTri).fill(-2);
-  const vPos = new Float32Array(nVert * 3), vNor = new Float32Array(nVert * 3), albedo = (m: string, t: ArrayLike<number>, o = 0): [number, number, number] => { const a = material(m).albedo; return [Math.min(0.88, a[0] * t[o]!), Math.min(0.88, a[1] * t[o + 1]!), Math.min(0.88, a[2] * t[o + 2]!)]; };
+  const vPos = new Float32Array(nVert * 3), vNor = new Float32Array(nVert * 3), vMid = new Float32Array(nVert * 3), vArea = new Float32Array(nVert), pBox: number[][] = [], albedo = (m: string, t: ArrayLike<number>, o = 0): [number, number, number] => { const a = material(m).albedo; return [Math.min(0.88, a[0] * t[o]!), Math.min(0.88, a[1] * t[o + 1]!), Math.min(0.88, a[2] * t[o + 2]!)]; };
   let q = 0;
   const centre = (f: MapData['faces'][number]): V3 => { let x = 0, y = 0, z = 0; for (const p of f.p) { x += p.x; y += p.y; z += p.z; } const n = f.p.length; return v3(x / n, y / n, z / n); };
   map.faces.forEach((f, i) => {
@@ -50,14 +50,17 @@ async function bake(id: string): Promise<void> {
     vPos.set(K.pos, vb * 3); vNor.set(K.nor, vb * 3);
     for (let i = 0; i < K.idx.length; i += 3, q++) {
       for (let j = 0; j < 3; j++) { const p = K.idx[i + j]!; vid[q * 3 + j] = vb + p; for (let a = 0; a < 3; a++) v[q * 9 + j * 3 + a] = K.pos[p * 3 + a]!; }
+      const V = (j: number, a: number): number => v[q * 9 + j * 3 + a]!, e = [0, 1, 2].map((a) => V(1, a) - V(0, a)), f = [0, 1, 2].map((a) => V(2, a) - V(0, a)), area = Math.hypot(e[1]! * f[2]! - e[2]! * f[1]!, e[2]! * f[0]! - e[0]! * f[2]!, e[0]! * f[1]! - e[1]! * f[0]!);
+      for (let j = 0; j < 3; j++) { const p = vb + K.idx[i + j]!; vArea[p]! += area; for (let a = 0; a < 3; a++) vMid[p * 3 + a]! += ((V(0, a) + V(1, a) + V(2, a)) / 3) * area; }
       const p = K.idx[i]!, m = K.mats[p]!; kind[q] = 1; chunk[q] = ch; flag[q] = m === 'leaf' ? 1 : 0; alb.set(m === 'emissive' ? [0.3, 0.3, 0.3] : albedo(m, K.tint, p * 3), q * 3);
     }
     vb += n;
   }
+  for (let i = 0; i < nVert; i++) for (let a = 0; a < 3; a++) vMid[i * 3 + a] = vArea[i]! > 1e-6 ? vMid[i * 3 + a]! / vArea[i]! : vPos[i * 3 + a]!;
   map.props.forEach((P, i) => {
-    const K = kits[i]!, M = rotation(P.yaw, P.pitch, P.roll), ch = chunkOf(P.pos.x, P.pos.y);
+    const K = kits[i]!, M = rotation(P.yaw, P.pitch, P.roll), ch = chunkOf(P.pos.x, P.pos.y), box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; pBox.push(box);
     for (let k = 0; k < K.idx.length; k += 3, q++) {
-      for (let j = 0; j < 3; j++) { const p = K.idx[k + j]! * 3, x = K.pos[p]! * P.scale, y = K.pos[p + 1]! * P.scale, z = K.pos[p + 2]! * P.scale; v[q * 9 + j * 3] = M[0]! * x + M[1]! * y + M[2]! * z + P.pos.x; v[q * 9 + j * 3 + 1] = M[3]! * x + M[4]! * y + M[5]! * z + P.pos.y; v[q * 9 + j * 3 + 2] = M[6]! * x + M[7]! * y + M[8]! * z + P.pos.z; }
+      for (let j = 0; j < 3; j++) { const p = K.idx[k + j]! * 3, x = K.pos[p]! * P.scale, y = K.pos[p + 1]! * P.scale, z = K.pos[p + 2]! * P.scale; v[q * 9 + j * 3] = M[0]! * x + M[1]! * y + M[2]! * z + P.pos.x; v[q * 9 + j * 3 + 1] = M[3]! * x + M[4]! * y + M[5]! * z + P.pos.y; v[q * 9 + j * 3 + 2] = M[6]! * x + M[7]! * y + M[8]! * z + P.pos.z; for (let a = 0; a < 3; a++) { const e = v[q * 9 + j * 3 + a]!; box[a] = Math.min(box[a]!, e); box[a + 3] = Math.max(box[a + 3]!, e); } }
       const p = K.idx[k]!, m = K.mats[p]!; kind[q] = 2; tid[q] = i; owner[q] = i; chunk[q] = ch; flag[q] = m === 'leaf' ? 1 : 0;
       alb.set(m === 'emissive' ? [0.3, 0.3, 0.3] : albedo(m, [K.tint[p * 3]! * P.tint[0], K.tint[p * 3 + 1]! * P.tint[1], K.tint[p * 3 + 2]! * P.tint[2]]), q * 3);
     }
@@ -83,11 +86,12 @@ async function bake(id: string): Promise<void> {
   const GS = 112, GZ = 80, zs = grid.nodes.map((n) => n.z), xs = grid.nodes.map((n) => n.i * grid.cell), ys = grid.nodes.map((n) => n.j * grid.cell), lo = (a: number[]): number => a.reduce((m, x) => Math.min(m, x), Infinity), hi = (a: number[]): number => a.reduce((m, x) => Math.max(m, x), -Infinity);
   const g = { x0: lo(xs) - 56, y0: lo(ys) - 56, z0: lo(zs) + 12, step: GS, stepZ: GZ, nx: Math.ceil((hi(xs) - lo(xs) + 112) / GS) + 1, ny: Math.ceil((hi(ys) - lo(ys) + 112) / GS) + 1, nz: Math.ceil((hi(zs) - lo(zs) + 170) / GZ) + 1 }, gAt: number[] = [];
   for (let k = 0; k < g.nz; k++) for (let j = 0; j < g.ny; j++) for (let i = 0; i < g.nx; i++) gAt.push(g.x0 + i * GS, g.y0 + j * GS, g.z0 + k * GZ);
-  const pAt: number[] = []; for (const p of map.props) { const s = PROPS[p.type]!.size ?? [32, 32, 32]; pAt.push(p.pos.x, p.pos.y, p.pos.z, (s[0] / 2) * p.scale + 10, (s[1] / 2) * p.scale + 10, s[2] * p.scale); }
+  // things are lit from places around their real outline: a carpet hangs below the nail it hangs on
+  const pAt = pBox.flatMap(([x0, y0, z0, x1, y1, z1]) => [(x0! + x1!) / 2, (y0! + y1!) / 2, z0!, (x1! - x0!) / 2 + 10, (y1! - y0!) / 2 + 10, z1! - z0!]);
   const nT = lay.w * lay.h, P = map.props.length;
   const shared: Shared = {
     env, sun, nodes: B.nodes, tris: B.tris, kind: re(kind, 1), id: re(tid, 1), flags: re(flag, 1), owner: re(owner, 1), alb: re(alb, 3), vid: re(vid, 3), chunk: re(chunk, 1),
-    face: sharedF(fF), rect: sharedI(fR), polyAt: sharedI(pA), poly: sharedF(poly), rise: sharedF(rise), lmW: lay.w, lmH: lay.h, vPos: sharedF(vPos), vNor: sharedF(vNor), lights: sharedF(L),
+    face: sharedF(fF), rect: sharedI(fR), polyAt: sharedI(pA), poly: sharedF(poly), rise: sharedF(rise), lmW: lay.w, lmH: lay.h, vPos: sharedF(vPos), vNor: sharedF(vNor), vMid: sharedF(vMid), lights: sharedF(L),
     lmDir: sab(nT * 3), lmLamp: sab(nT * 3), lmInd: [sab(nT * 3), sab(nT * 3)], lmGrad: sab(nT * 2), lmAo: sab(nT), lmOk: sab(nT, 1), vDir: sab(nVert * 3), vLamp: sab(nVert * 3), vInd: [sab(nVert * 3), sab(nVert * 3)], vOk: sab(nVert, 1),
     pAt: sharedF(pAt), pSh: sab(P * 12), gAt: sharedF(gAt), gSh: sab(gAt.length * 4), gOk: sab(gAt.length / 3, 1), cAt: sharedF(cAt), cBits: sab(nCell * stride, 1), cStride: stride, counter: sab(1),
   };
@@ -96,7 +100,7 @@ async function bake(id: string): Promise<void> {
   const F = (s: SharedArrayBuffer): Float32Array => new Float32Array(s), k = draft ? 0.35 : 1;
   // props start from plain sky light; everything else is solved
   const amb = [0, 0, 0]; skyRadiance(env, sun, 0, 0, 1, amb); { const s = F(shared.pSh); for (let i = 0; i < P; i++) for (let c = 0; c < 3; c++) s[i * 12 + c * 4] = amb[c]! * 1.2; }
-  await run({ job: 'direct' });
+  await run({ job: 'settle' }); await run({ job: 'direct' });
   await run({ job: 'gather', src: 0, rays: Math.round(36 * k), final: false }); fill(shared, 1, map, lay.w);
   await run({ job: 'props', src: 1, rays: 48 });
   await run({ job: 'gather', src: 1, rays: Math.round(48 * k), final: false }); fill(shared, 0, map, lay.w);

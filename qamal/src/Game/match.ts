@@ -5,7 +5,8 @@
 import { CAM, DT } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import { TEAM, type MapData } from '../Maps/types.ts';
-import { v3, type V3 } from '../Physics/vec.ts';
+import { MASK } from '../Physics/surfaces.ts';
+import { DEG, v3, type V3 } from '../Physics/vec.ts';
 import type { CollisionWorld } from '../Physics/world.ts';
 import { Brain, LEVELS } from '../Bots/brain.ts';
 import type { NavMesh } from '../Bots/navmesh.ts';
@@ -64,9 +65,13 @@ export class Match implements Session {
   /** The side with fewer people. */
   smaller(): number { const n = [0, 0]; for (const f of this.all) if (f.team) n[f.team - 1]!++; return n[1]! < n[0]! ? 2 : 1; }
 
+  /** A few more places to come back at, so that it can happen in every quarter; one looks to where the view is widest. */
+  private elsewhere(): { pos: V3; yaw: number }[] {
+    const n = this.nav; if (!n) return []; return Array.from({ length: 12 }, () => { const pos = n.anywhere(this.rng.next(), true), e = v3(pos.x, pos.y, pos.z + CAM.standEye); let yaw = 0, far = -1; for (let i = 0; i < 8; i++) { const a = i * 45, d = this.world.ray(e, v3(e.x + Math.cos(a * DEG) * 1500, e.y + Math.sin(a * DEG) * 1500, e.z), MASK.SIGHT).fraction; if (d > far + 0.01) { far = d; yaw = a; } } return { pos, yaw }; });
+  }
   /** Puts somebody on their feet: far from enemies, out of their sight, not where they fell. */
   place(f: Fighter, first = false): void {
-    const home = first && f.team ? this.map.spawns.filter((s) => s.team === (f.team === 1 ? TEAM.ATT : TEAM.DEF)) : null, all: { pos: V3; yaw: number }[] = home ?? [...this.map.spawns, ...(this.nav?.spots ?? []).map((s) => ({ pos: v3(s.x, s.y, s.z), yaw: s.yaw }))], near = this.all.filter((o) => o !== f && o.dead <= 0 && o.life > 0), foe = near.filter((o) => foes(f, o)), was = f.life ? f.player.pos : null;
+    const home = first && f.team ? this.map.spawns.filter((s) => s.team === (f.team === 1 ? TEAM.ATT : TEAM.DEF)) : null, all: { pos: V3; yaw: number }[] = home ?? [...this.map.spawns, ...(this.nav?.spots ?? []).map((s) => ({ pos: v3(s.x, s.y, s.z), yaw: s.yaw })), ...this.elsewhere()], near = this.all.filter((o) => o !== f && o.dead <= 0 && o.life > 0), foe = near.filter((o) => foes(f, o)), was = f.life ? f.player.pos : null;
     const list = all.filter((s) => near.every((o) => Math.hypot(o.player.pos.x - s.pos.x, o.player.pos.y - s.pos.y) > 56)).map((s) => { let d = 1500; for (const o of foe) d = Math.min(d, Math.hypot(o.player.pos.x - s.pos.x, o.player.pos.y - s.pos.y) + Math.abs(o.player.pos.z - s.pos.z)); return { s, k: (d < 600 ? d * 4 - 2000 : d) + this.rng.range(0, 700) - (was && Math.hypot(was.x - s.pos.x, was.y - s.pos.y) < 700 ? 900 : 0) }; }).sort((a, b) => b.k - a.k);
     // a place in sight of an enemy is only taken when everything else is far worse
     let at = list[0]?.s ?? all[0]!, best = -Infinity; if (!home) for (const { s, k } of list) { if (k <= best) break; const e = v3(s.pos.x, s.pos.y, s.pos.z + CAM.standEye), score = foe.some((o) => this.world.visible(e, eyePos(o.player))) ? k - 1800 : k; if (score > best) { best = score; at = s; } }

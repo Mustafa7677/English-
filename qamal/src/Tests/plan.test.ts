@@ -27,7 +27,9 @@ describe('a town drawn as a plan', () => {
   it('shows a house only where somebody can stand in front of it', () => {
     const { map } = town((p) => { p.ground(0, 0, 600, 600, 0, SAND); ring(p, 0, 0, 600, 600); });
     // the northern house looks south onto the square, and nowhere else
-    expect(facing(map, v3(0, -1, 0), (q) => q.y === 600).length).toBeGreaterThan(0); expect(facing(map, v3(0, 1, 0), (q) => q.y === 700)).toEqual([]); expect(facing(map, v3(1, 0, 0), (q) => q.y >= 600 && q.x === 700)).toEqual([]);
+    expect(facing(map, v3(0, -1, 0), (q) => q.y === 600).length).toBeGreaterThan(0);
+    // its back is one plain face that keeps the sun out, without windows
+    for (const back of [facing(map, v3(0, 1, 0), (q) => q.y === 700), facing(map, v3(1, 0, 0), (q) => q.y >= 600 && q.x === 700)]) expect(back.map((f) => f.p.length)).toEqual([4]); expect(map.details.every(({ kit }) => kit.pos.every((v, i) => i % 3 !== 1 || v < 705))).toBe(true);
     // only the part that borders on the square, not the ends beside the other houses
     expect(facing(map, v3(0, -1, 0), (q) => q.y === 600).every((f) => f.p.every((q) => q.x >= -0.01 && q.x <= 600.01))).toBe(true);
   });

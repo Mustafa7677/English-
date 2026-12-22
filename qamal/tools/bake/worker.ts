@@ -11,7 +11,7 @@ import { VBLOCK, type Job, type Shared } from './constants.ts';
 
 const S = workerData as Shared;
 const F32 = (b: SharedArrayBuffer): Float32Array => new Float32Array(b), I32 = (b: SharedArrayBuffer): Int32Array => new Int32Array(b), U8 = (b: SharedArrayBuffer): Uint8Array => new Uint8Array(b);
-const kind = U8(S.kind), id = I32(S.id), alb = F32(S.alb), vid = I32(S.vid), chunk = U8(S.chunk), T = F32(S.tris), face = F32(S.face), rect = I32(S.rect), polyAt = I32(S.polyAt), poly = F32(S.poly), rise = F32(S.rise), vPos = F32(S.vPos), vNor = F32(S.vNor), lights = F32(S.lights);
+const kind = U8(S.kind), id = I32(S.id), alb = F32(S.alb), vid = I32(S.vid), chunk = U8(S.chunk), T = F32(S.tris), face = F32(S.face), rect = I32(S.rect), polyAt = I32(S.polyAt), poly = F32(S.poly), rise = F32(S.rise), vPos = F32(S.vPos), vNor = F32(S.vNor), vMid = F32(S.vMid), lights = F32(S.lights);
 const LAMP = F32(S.lmLamp), VLAMP = F32(S.vLamp), lmDir = F32(S.lmDir), lmInd = [F32(S.lmInd[0]), F32(S.lmInd[1])] as const, lmGrad = F32(S.lmGrad), lmAo = F32(S.lmAo), lmOk = U8(S.lmOk), vDir = F32(S.vDir), vInd = [F32(S.vInd[0]), F32(S.vInd[1])] as const, vOk = U8(S.vOk), pAt = F32(S.pAt), pSh = F32(S.pSh), gAt = F32(S.gAt), gSh = F32(S.gSh), gOk = U8(S.gOk), cAt = F32(S.cAt), cBits = U8(S.cBits), counter = I32(S.counter);
 const tr = new Tracer(S.nodes, S.tris, U8(S.flags), I32(S.owner)), W = S.lmW, FAR = 20000, sun = S.sun, sunE = S.env.sunColor.map((c) => c * S.env.sunPower) as [number, number, number], nF = face.length / 16, nV = vPos.length / 3, nL = lights.length / 12;
 
@@ -124,6 +124,20 @@ function facePass(f: number, job: Job): void {
   }
 }
 
+/** Corners of planks and slats often lie under a rail or inside a wall and see nothing. Their light is taken from the nearest open place of their own faces. */
+function settle(b0: number): void {
+  const N = 32;
+  for (let i = b0; i < Math.min(nV, b0 + VBLOCK); i++) {
+    const o = i * 3, nx = vNor[o]!, ny = vNor[o + 1]!, nz = vNor[o + 2]!, s = nz < -0.99999 ? -1 : 1 / (1 + nz), tx = 1 - nx * nx * s, ty = -nx * ny * s, tz = -nx, bx = -nx * ny * s, by = 1 - ny * ny * s, bz = -ny; tr.reseed(i + 1);
+    for (const k of [0, 0.08, 0.2, 0.4, 0.7, 1]) {
+      const x = vPos[o]! + (vMid[o]! - vPos[o]!) * k, y = vPos[o + 1]! + (vMid[o + 1]! - vPos[o + 1]!) * k, z = vPos[o + 2]! + (vMid[o + 2]! - vPos[o + 2]!) * k; let bad = 0;
+      for (let q = 0; q < N; q++) { const ph = frac(0.31 + q * G1) * 6.283185307, a2 = frac(0.17 + q * G2), rr = Math.sqrt(a2), lx = rr * Math.cos(ph), ly = rr * Math.sin(ph), lz = Math.sqrt(1 - a2); if (tr.trace(x + nx * 0.45, y + ny * 0.45, z + nz * 0.45, tx * lx + bx * ly + nx * lz, ty * lx + by * ly + ny * lz, tz * lx + bz * ly + nz * lz, FAR) >= 0 && tr.back) bad++; }
+      // a corner that sees enough stays where it is
+      if (bad > N * (k ? 0.25 : 0.45)) continue; vPos[o] = x; vPos[o + 1] = y; vPos[o + 2] = z; break;
+    }
+  }
+}
+
 function vertexPass(b0: number, job: Job): void {
   for (let i = b0; i < Math.min(nV, b0 + VBLOCK); i++) {
     const o = i * 3, nx = vNor[o]!, ny = vNor[o + 1]!, nz = vNor[o + 2]!, x = vPos[o]! + nx * 0.45, y = vPos[o + 1]! + ny * 0.45, z = vPos[o + 2]! + nz * 0.45; tr.reseed(7);
@@ -153,10 +167,12 @@ function sphere(x: number, y: number, z: number, n: number, skip: number, out: F
   out[0]! += Mr * 0.25; out[4]! += Mg * 0.25; out[8]! += Mb * 0.25; for (let c3 = 0; c3 < 3; c3++) for (let a = 0; a < 3; a++) out[c3 * 4 + 1 + a]! += sumDir[c3 * 3 + a]! * 0.5;
   return bad / n;
 }
-const acc = new Float64Array(12), one = new Float64Array(12);
+const acc = new Float64Array(12), one = new Float64Array(12), spare = new Float64Array(12);
 function propPass(i: number, rays: number): void {
-  const o = i * 6, x = pAt[o]!, y = pAt[o + 1]!, z = pAt[o + 2]!, w = pAt[o + 3]!, d = pAt[o + 4]!, h = pAt[o + 5]!, pts = [[0, 0, 0.55], [0, 0, 1.08], [w, 0, 0.4], [-w, 0, 0.4], [0, d, 0.4], [0, -d, 0.4]]; let n = 0; acc.fill(0);
-  for (const [px, py, pz] of pts as [number, number, number][]) { one.fill(0); tr.reseed(i + 3); if (sphere(x + px, y + py, z + pz * h + 1, rays, i, one) > 0.12) continue; for (let k = 0; k < 12; k++) acc[k]! += one[k]!; n++; }
+  const o = i * 6, x = pAt[o]!, y = pAt[o + 1]!, z = pAt[o + 2]!, w = pAt[o + 3]!, d = pAt[o + 4]!, h = pAt[o + 5]!, pts = [[0, 0, 0.55], [0, 0, 1.08], [w, 0, 0.4], [-w, 0, 0.4], [0, d, 0.4], [0, -d, 0.4]]; let n = 0, best = 0.8; acc.fill(0); spare.fill(0);
+  for (const [px, py, pz] of pts as [number, number, number][]) { one.fill(0); tr.reseed(i + 3); const bad = sphere(x + px, y + py, z + pz * h + 1, rays, i, one); if (bad > 0.12) { if (bad < best) { best = bad; for (let k = 0; k < 12; k++) spare[k] = one[k]! / (1 - bad); } continue; } for (let k = 0; k < 12; k++) acc[k]! += one[k]!; n++; }
+  // a thing in a corner has walls all around it: the freest of its places will do
+  if (!n && best < 0.8) { acc.set(spare); n = 1; }
   if (n) for (let k = 0; k < 12; k++) pSh[i * 12 + k] = acc[k]! / n;
 }
 function probePass(i: number, rays: number): void {
@@ -178,7 +194,8 @@ parentPort!.on('message', (job: Job) => {
   const nB = Math.ceil(nV / VBLOCK);
   for (;;) {
     const i = Atomics.add(counter, 0, 1);
-    if (job.job === 'direct' || job.job === 'gather') { if (i < nF) facePass(i, job); else if (i < nF + nB) vertexPass((i - nF) * VBLOCK, job); else break; }
+    if (job.job === 'settle') { if (i < nB) settle(i * VBLOCK); else break; }
+    else if (job.job === 'direct' || job.job === 'gather') { if (i < nF) facePass(i, job); else if (i < nF + nB) vertexPass((i - nF) * VBLOCK, job); else break; }
     else if (job.job === 'props') { if (i >= pAt.length / 6) break; propPass(i, job.rays); }
     else if (job.job === 'probes') { if (i >= gAt.length / 3) break; probePass(i, job.rays); }
     else { if (i >= cAt.length / 6) break; cellPass(i, job.rays); }

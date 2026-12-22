@@ -179,6 +179,8 @@ OPENING_DECOR.fn = (_b, k, frame, q, g) => {
         break;
       default: break;
     }
+    // the street ends at the wall, so every door stands on a step of stone
+    if (q.fill && !((q.sill ?? 0) > 0)) k.with({ mat: 'sandstone', tint: [0.86, 0.8, 0.72], uv: 0.8 }, () => k.box(x0 - 0.5, -1.8, g.v0 - 3, x1 + 0.5, y, g.v0 + 1.3, 0.4));
     switch (q.frame) {
       case 'wood': k.with({ mat: 'beam', tint: ft }, () => { band(k, outline(q, g), 5, -1.7, 1, 0.5); if ((q.sill ?? 0) > 0) k.box(x0 - 7, -3.4, g.v0 - 3.2, x1 + 7, 1, g.v0, 0.6); }); break;
       case 'stone': k.with({ mat: 'sandstone', tint: ft, uv: 0.8 }, () => { band(k, outline(q, g), 7.5, -2.4, 1, 0.9); if ((q.sill ?? 0) > 0) k.box(x0 - 10, -4.6, g.v0 - 5, x1 + 10, 1, g.v0, 0.9); if (q.arch) k.at(q.at, 0, g.v1, () => k.extrude([[-4.6, -1], [4.6, -1], [6.4, 11], [-6.4, 11]], -4, 1, { bevel: 0.8 })); }); break;
@@ -241,7 +243,11 @@ export function building(b: MapBuilder, x0: number, y0: number, x1: number, y1: 
   const run: [SideSpec | undefined, number, number, number, number][] = [
     [sides.s, x0, y0, x1, y0], [sides.e, x1, y0, x1, y1], [sides.n, x1, y1, x0, y1], [sides.w, x0, y1, x0, y0],
   ];
-  for (const [spec, ax, ay, bx, by] of run) if (spec !== null) facade(b, ax, ay, bx, by, z0, z1, st, spec);
+  for (const [spec, ax, ay, bx, by] of run) {
+    if (spec !== null) { facade(b, ax, ay, bx, by, z0, z1, st, spec); continue; }
+    // a side that nobody sees is closed within the mass: the sun would come in there and shine out at the foot of the other walls
+    if (o.solid !== false && (ay === by ? y1 - y0 : x1 - x0) > 40) { const f = wallFrame(ax, ay, bx, by), P = (q: number): V3 => v3(f[0]! * q + f[1]! * 14 + f[3]!, f[4]! * q + f[5]! * 14 + f[7]!, z0); b.quad(P(1), v3(f[0]!, f[4]!, 0), v3(0, 0, 1), Math.hypot(bx - ax, by - ay) - 2, z1 - z0, { ...st.wall, plinth: undefined, lm: 256 }); }
+  }
   if (o.roof !== false) b.quad(v3(x0, y0, z1), v3(1, 0, 0), v3(0, 1, 0), x1 - x0, y1 - y0, st.roof);
   if (o.clutter !== false && st.clutter && st.clutter !== 'none') roofClutter(b, x0, y0, x1, y1, z1, st.clutter);
 }

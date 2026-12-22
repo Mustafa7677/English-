@@ -165,6 +165,9 @@ export class Plan {
           const ops = facade(b, A[0], A[1], B[0], B[1], g, h.top, st, { auto: !so.plain, doors: so.doors !== false, ground: g, ops: [...mouths, ...own], avoid: spots, ...(level0 ? {} : { rise: (q: number) => street(q) - g }) }); this.fronts.push({ ax: A[0], ay: A[1], bx: B[0], by: B[1], n: v3(l.nx, l.ny, 0), g, top: h.top, ops, st, street });
         } else if (p.house && p.house.top + p.house.st.parapet < over - 1) {
           while (j + 1 < all.length && all[j + 1]!.house === p.house && all[j + 1]!.area?.h !== null) j++; const s0 = p.s0, s1 = all[j]!.s1; facade(b, l.ax + l.ux * s0, l.ay + l.uy * s0, l.ax + l.ux * s1, l.ay + l.uy * s1, p.house.top, h.top, st, 'plain');
+        } else if (!p.area && !p.house) {
+          // the back of the town: nobody sees it, but the sun would come in there and shine out at the foot of the walls inside
+          while (j + 1 < all.length && !all[j + 1]!.area && !all[j + 1]!.house) j++; b.quad(v3(l.ax + l.ux * p.s0, l.ay + l.uy * p.s0, base), v3(l.ux, l.uy, 0), v3(0, 0, 1), all[j]!.s1 - p.s0, over - base, { ...skin(st.wall), plinth: undefined, lm: 256 });
         }
         i = j;
       }

@@ -14,7 +14,7 @@ import { angleDelta, clamp, DEG, len2D, v3, type V3 } from '../Physics/vec.ts';
 import { eyePos } from '../Player/moveState.ts';
 import { inHand } from '../Weapons/arms.ts';
 import { recoilAt } from '../Weapons/defs.ts';
-import { LINK, type PathStep } from './navmesh.ts';
+import { LINK, type NavArea, type PathStep } from './navmesh.ts';
 
 export type Skill = (typeof data.levels)[number];
 export const LEVELS: readonly Skill[] = data.levels;
@@ -22,8 +22,13 @@ export const LEVELS: readonly Skill[] = data.levels;
 const WAYS = [B.FWD, B.FWD | B.LEFT, B.LEFT, B.BACK | B.LEFT, B.BACK, B.BACK | B.RIGHT, B.RIGHT, B.FWD | B.RIGHT] as const;
 /** Distance at which each kind of weapon is at its best, HU. */
 const REACH: Partial<Record<string, number>> = { shotgun: 170, smg: 380, rifle: 640, lmg: 700, sniper: 1100, pistol: 420, melee: 40 };
+/** How often it goes just anywhere, so that no quarter stays empty. Otherwise it goes where one can hold out, or where somebody is. */
+const ROAM = 0.25;
 /** Seconds for which a clue is worth following. */
 const FRESH = 9;
+
+/** How long the ways through a quarter of the town seem to somebody: everybody likes other ones, and in every life anew. */
+function liking(who: number, a: NavArea): number { const k = Math.imul(Math.floor((a.x0 + a.x1) / 1000) * 73856093 ^ Math.floor((a.y0 + a.y1) / 1000) * 19349663 ^ (who + 1) * 83492791, 2654435761) >>> 0; return 1 + 1.3 * ((k >>> 8) / 0x1000000) ** 1.5; }
 
 export class Brain {
   /** Whom it sees now. */ foe: Fighter | null = null; /** Where somebody must be: seen, heard or felt. */ clue: { p: V3; at: number; who: Fighter; sure: boolean } | null = null;
@@ -34,7 +39,7 @@ export class Brain {
 
   constructor(f: Fighter, m: Match, seed: number) { this.f = f; this.m = m; this.rng = new Rng(seed); this.skill = LEVELS[clamp(m.rules.level, 0, LEVELS.length - 1)]!; this.pick = this.rng.int(0, 1000); }
   /** A new life begins. */
-  wake(): void { this.foe = null; this.clue = null; this.way = []; this.goal = null; this.wait = this.hold = this.burst = this.jump = this.stuck = this.aside.t = 0; this.hand.rest(); this.keys = 0; this.gaze = null; this.skill = LEVELS[clamp(this.m.rules.level, 0, LEVELS.length - 1)]!; this.shots = this.f.arms.shots; }
+  wake(): void { this.pick = this.rng.int(0, 1000); this.foe = null; this.clue = null; this.way = []; this.goal = null; this.wait = this.hold = this.burst = this.jump = this.stuck = this.aside.t = 0; this.hand.rest(); this.keys = 0; this.gaze = null; this.skill = LEVELS[clamp(this.m.rules.level, 0, LEVELS.length - 1)]!; this.shots = this.f.arms.shots; }
 
   // ---------------------------------------------------------------- what it notices
   hear(o: Fighter, reach: number): void {
@@ -109,7 +114,7 @@ export class Brain {
 
   /** Where next: often towards others, so that people meet, otherwise a place with a view. */
   private choose(): void {
-    const n = this.m.nav, p = this.f.player.pos; if (!n) return; const spots = n.spots, foe = this.m.all.filter((o) => foes(this.f, o) && o.dead <= 0), o = foe.length && this.rng.chance(0.62) ? this.rng.pick(foe) : null; let best: { x: number; y: number; z: number; yaw: number } | null = null, score = Infinity;
+    const n = this.m.nav, p = this.f.player.pos; if (!n) return; if (this.rng.chance(ROAM)) { this.goal = n.anywhere(this.rng.next()); this.gaze = null; this.way = []; return; } const spots = n.spots, foe = this.m.all.filter((o) => foes(this.f, o) && o.dead <= 0), o = foe.length && this.rng.chance(0.62) ? this.rng.pick(foe) : null; let best: { x: number; y: number; z: number; yaw: number } | null = null, score = Infinity;
     for (const s of spots) { const d = o ? Math.hypot(s.x - o.player.pos.x, s.y - o.player.pos.y) : 0, own = Math.hypot(s.x - p.x, s.y - p.y), k = d + this.rng.range(0, o ? 900 : 1600) + (own < 300 ? 2000 : own * 0.25); if (k < score) { score = k; best = s; } }
     this.goal = best ? v3(best.x, best.y, best.z) : null; this.gaze = best?.yaw ?? null; this.way = [];
   }
@@ -119,7 +124,7 @@ export class Brain {
   /** Direction to walk in to get to `to`; the way is looked up again at least every `every` seconds when the target moves. */
   private follow(to: V3, every: number): number | null {
     const n = this.m.nav, p = this.f.player.pos; if (!n) return null;
-    if (!this.way.length || (this.t > this.until && Math.hypot(to.x - this.target.x, to.y - this.target.y) > 60)) { const own = this.pick, way = n.path(p, to, { danger: (a) => ((a * 7919 + own * 104729) % 97) * 0.9 }); this.target = { ...to }; this.until = this.t + every; this.step = 0; this.from = { ...p }; this.way = way ?? []; if (!way) { this.goal = null; this.clue = null; return null; } }
+    if (!this.way.length || (this.t > this.until && Math.hypot(to.x - this.target.x, to.y - this.target.y) > 60)) { const way = n.path(p, to, { taste: (a) => liking(this.pick, a) }); this.target = { ...to }; this.until = this.t + every; this.step = 0; this.from = { ...p }; this.way = way ?? []; if (!way) { this.goal = null; this.clue = null; return null; } }
     // a ledge counts as reached only from above; until then it keeps pushing towards it
     let s = this.way[this.step]!; while (this.step < this.way.length - 1 && Math.hypot(s.x - p.x, s.y - p.y) < (s.kind === LINK.JUMP ? 26 : 12) && (s.kind === LINK.JUMP ? p.z > s.z - 6 && this.f.player.onGround : Math.abs(s.z - p.z) < 70)) { this.from = s; s = this.way[++this.step]!; }
     if (s.kind === LINK.JUMP && Math.hypot(s.x - p.x, s.y - p.y) < 50 && p.z < s.z - 6) this.jump = Math.max(this.jump, 0.3);
