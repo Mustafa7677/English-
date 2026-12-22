@@ -1,0 +1,59 @@
+/** Turns what happens in the session into light, dust and debris. */
+import { Rng } from '../Engine/random.ts';
+import { Cases, type CaseKind } from '../Effects/cases.ts';
+import { MARK, Marks } from '../Effects/marks.ts';
+import { KIND, Particles } from '../Effects/particles.ts';
+import { breakPane, hitDust, markOf, muzzleFire } from '../Effects/recipes.ts';
+import type { Practice } from '../Game/practice.ts';
+import type { RGB } from '../Models/meshKit.ts';
+import { MASK, surfaceName } from '../Physics/surfaces.ts';
+import { ma, sub, v3, type V3 } from '../Physics/vec.ts';
+import type { DummyView } from '../Rendering/dummyView.ts';
+import { EffectsView } from '../Rendering/effectsView.ts';
+import { GlassView } from '../Rendering/glassView.ts';
+import type { LayerOf } from '../Rendering/meshBuffers.ts';
+import type { GameRenderer, PointLight } from '../Rendering/renderer.ts';
+import { SignView } from '../Rendering/signView.ts';
+import type { Flight } from '../Weapons/ballistics.ts';
+import type { WeaponDef } from '../Weapons/defs.ts';
+import type { FirstPerson } from './firstPerson.ts';
+
+/** Speed and length of a visible bullet trail, HU/s and HU. */
+const TRACER = { speed: 9000, length: 340 };
+interface Flash { p: V3; power: number; age: number }
+
+export class Effects {
+  readonly parts: Particles; readonly marks: Marks; readonly cases: Cases; private view: EffectsView; private glass: GlassView; private signs: SignView; private g: GameRenderer; private game: Practice; private first: FirstPerson; private dummies: DummyView; private r = new Rng(77); private much: number; private flash: Flash | null = null; private lights: PointLight[] = []; private sun: V3; private sunLight: RGB;
+  constructor(g: GameRenderer, layer: LayerOf, game: Practice, first: FirstPerson, dummies: DummyView, ring: (k: CaseKind, p: V3, speed: number, surface: number) => void) {
+    this.g = g; this.game = game; this.first = first; this.dummies = dummies; this.much = g.q.particles; this.parts = new Particles(Math.round(900 * this.much)); this.marks = new Marks(Math.round(320 * Math.max(0.5, this.much))); this.cases = new Cases(game.world, Math.round(36 * Math.max(0.4, this.much)), ring);
+    this.view = new EffectsView(g, layer, this.parts, this.marks, this.cases); this.glass = new GlassView(g, game.map); this.signs = new SignView(g, game.map); const s = g.shared.uSunDir!.value as V3, e = game.map.meta.env; this.sun = v3(s.x, s.y, s.z); this.sunLight = [e.sunColor[0] * e.sunPower, e.sunColor[1] * e.sunPower, e.sunColor[2] * e.sunPower];
+  }
+  /** Radiance of a white cloud at a point: light from all sides and, in the open, the sun. */
+  private light(p: V3): RGB { const s = this.g.irradiance(p.x, p.y, p.z), k = this.game.world.visible(p, ma(p, this.sun, 3000)) ? 0.2 : 0; return [s[0]! / Math.PI + this.sunLight[0] * k, s[4]! / Math.PI + this.sunLight[1] * k, s[8]! / Math.PI + this.sunLight[2] * k]; }
+  private ground(p: V3): number { const t = this.game.world.ray(p, v3(p.x, p.y, p.z - 400), MASK.SHOT); return t.hit ? t.end.z : p.z - 400; }
+
+  shot(w: WeaponDef, flights: readonly Flight[], tracer: boolean): void {
+    const m = this.first.muzzle, s = this.game.player.vel, d = flights[0]!.dir, scoped = this.first.scope > 0.5; if (!scoped) { muzzleFire(m, d, s, w.fx.flash, w.fx.smoke, this.light(m), this.r, this.much, this.parts.add); if (w.fx.flash > 0) this.flash = { p: ma(m, d, 10), power: w.fx.flash, age: 0 }; }
+    if (tracer) { const f = flights[0]!, a = this.first.tracerFrom, l = sub(f.end, a), len = Math.hypot(l.x, l.y, l.z); if (len > 250) { const k = TRACER.speed / len; this.parts.add({ kind: KIND.STREAK, p: ma(a, l, 30 / len), v: v3(l.x * k, l.y * k, l.z * k), size: 0.42, life: Math.max(0.02, (len - 30) / TRACER.speed), color: [15, 9.5, 4], alpha: 0, trail: TRACER.length / TRACER.speed, rise: 0 }); } }
+    let budget = 26; for (const f of flights) for (const i of f.impacts) if (budget-- > 0) this.impact(i.p, i.n, f.dir, i.surface, i.kind === 'body' ? i.body! : 0, flights.length > 1 ? 0.45 : i.kind === 'exit' ? 0.7 : 1, i.kind, w);
+  }
+  /** A bolt or pump throws its case only when it is worked. */
+  eject(w: WeaponDef): void { if (this.first.scope > 0.5) return; const o = this.first.port; this.cases.eject(w.fx.case, o.p, o.d, this.game.player.vel, this.r); }
+
+  private impact(p: V3, n: V3, dir: V3, surface: number, body: number, much: number, kind: 'wall' | 'exit' | 'glass' | 'body', w: WeaponDef): void {
+    hitDust(surface, p, n, kind === 'exit' ? v3(-dir.x, -dir.y, -dir.z) : dir, this.light(ma(p, n, 4)), this.r, this.much * much, this.parts.add, this.ground(ma(p, n, 2)));
+    if (body) { this.dummies.hole(body, p, dir, 0.42 + 0.1 * Math.min(2, w.penetration)); return; } const m = markOf(surface); if (m !== null && kind !== 'glass') this.marks.add(p, n, m, (surfaceName(surface) === 'metal' ? 1.5 : 2.1) * (0.8 + 0.18 * w.penetration) * this.r.range(0.85, 1.2) * (kind === 'exit' ? 1.25 : 1) * (w.pellets > 1 ? 0.75 : 1), m === MARK.WOOD ? this.r.range(-0.15, 0.15) : this.r.range(0, 6.28));
+  }
+  /** The blade meets a wall or a dummy. */
+  cut(p: V3, n: V3, surface: number, body: boolean): void { hitDust(surface, p, n, v3(-n.x, -n.y, -n.z), this.light(ma(p, n, 4)), this.r, this.much * 0.6, this.parts.add, this.ground(ma(p, n, 2))); if (!body && markOf(surface) !== null) this.marks.add(p, n, MARK.CUT, 3.4, this.r.range(-0.7, 0.7)); }
+  pane(i: number, p: V3, dir: V3): void { this.glass.open(i); const c = this.game.map.glass[i]!.corners; breakPane(c, dir, p, this.light(ma(p, dir, -6)), this.r, this.much, this.ground(ma(p, dir, 12)), this.parts.add); }
+  /** Dust from under something that falls or lands. */
+  puff(p: V3, surface: number, power: number): void { const l = this.light(v3(p.x, p.y, p.z + 6)), c: RGB = ['sand', 'dirt', 'grass'].includes(surfaceName(surface)) ? [0.6, 0.48, 0.32] : [0.52, 0.47, 0.4]; for (let i = Math.round(9 * this.much * Math.min(1.6, power)); i > 0; i--) { const a = this.r.range(0, 6.283), s = this.r.range(25, 85) * power; this.parts.add({ p: v3(p.x + Math.cos(a) * 5, p.y + Math.sin(a) * 5, p.z + 1), v: v3(Math.cos(a) * s, Math.sin(a) * s, this.r.range(4, 22)), size: this.r.range(2, 4), grow: this.r.range(9, 18), life: this.r.range(0.5, 1.1), color: [c[0] * l[0], c[1] * l[1], c[2] * l[2]], alpha: this.r.range(0.12, 0.26), drag: 3.4, spin: this.r.range(-1, 1), rise: 0.12 }); } }
+
+  frame(dt: number): void {
+    this.parts.step(dt); for (let t = dt; t > 1e-6; t -= 1 / 60) this.cases.step(Math.min(t, 1 / 60)); this.lights.length = 0;
+    if (this.flash) { const f = this.flash; if (f.age > 0.05) this.flash = null; else { const k = (1 - f.age / 0.06) * f.power; this.lights.push({ x: f.p.x, y: f.p.y, z: f.p.z, radius: 330, r: 30 * k, g: 19 * k, b: 9 * k }); } f.age += dt; } this.g.setLights(this.lights);
+  }
+  draw(): void { this.view.update(this.first.cam); }
+  dispose(): void { this.view.dispose(); this.glass.dispose(); this.signs.dispose(); }
+}

@@ -1,0 +1,60 @@
+/** What comes off a surface when something hits it. */
+import type { Rng } from '../Engine/random.ts';
+import type { RGB } from '../Models/meshKit.ts';
+import { surfaceName, type SurfaceName } from '../Physics/surfaces.ts';
+import { cross, dot, norm, v3, type V3 } from '../Physics/vec.ts';
+import { MARK } from './marks.ts';
+import { KIND, type Grain } from './particles.ts';
+
+type Add = (g: Partial<Grain>) => void;
+interface Recipe { /** Colour of the dust and of the pieces. */ dust: RGB; bits: RGB; /** Clouds, pieces, sparks. */ puffs: number; chips: number; sparks: number; size: number; mark: number | null }
+const STONE: Recipe = { dust: [0.62, 0.52, 0.38], bits: [0.5, 0.41, 0.29], puffs: 5, chips: 9, sparks: 0, size: 1, mark: MARK.STONE };
+const RECIPES: Record<SurfaceName, Recipe> = {
+  stone: { ...STONE, sparks: 2 },
+  concrete: { ...STONE, dust: [0.5, 0.48, 0.45], bits: [0.38, 0.37, 0.35], sparks: 1 },
+  plaster: { ...STONE, dust: [0.72, 0.66, 0.56], bits: [0.66, 0.6, 0.5], puffs: 6, chips: 11 },
+  tile: { ...STONE, dust: [0.5, 0.52, 0.5], bits: [0.16, 0.38, 0.42], chips: 12, sparks: 1, mark: MARK.TILE },
+  sand: { dust: [0.62, 0.49, 0.32], bits: [0.55, 0.43, 0.28], puffs: 7, chips: 5, sparks: 0, size: 1.25, mark: MARK.SOFT },
+  dirt: { dust: [0.34, 0.25, 0.17], bits: [0.2, 0.14, 0.09], puffs: 6, chips: 7, sparks: 0, size: 1.1, mark: MARK.SOFT },
+  grass: { dust: [0.32, 0.28, 0.16], bits: [0.13, 0.2, 0.06], puffs: 4, chips: 8, sparks: 0, size: 0.9, mark: MARK.SOFT },
+  wood: { dust: [0.4, 0.29, 0.18], bits: [0.42, 0.28, 0.15], puffs: 3, chips: 10, sparks: 0, size: 0.75, mark: MARK.WOOD },
+  metal: { dust: [0.3, 0.29, 0.28], bits: [0.2, 0.2, 0.2], puffs: 2, chips: 0, sparks: 11, size: 0.6, mark: MARK.METAL },
+  fabric: { dust: [0.66, 0.54, 0.32], bits: [0.85, 0.64, 0.26], puffs: 3, chips: 7, sparks: 0, size: 0.7, mark: MARK.SOFT },
+  glass: { dust: [0.6, 0.66, 0.68], bits: [0.7, 0.8, 0.82], puffs: 2, chips: 8, sparks: 0, size: 0.5, mark: null },
+  water: { dust: [0.6, 0.7, 0.72], bits: [0.7, 0.8, 0.82], puffs: 4, chips: 9, sparks: 0, size: 0.9, mark: null },
+  flesh: { dust: [0.5, 0.42, 0.34], bits: [0.4, 0.3, 0.2], puffs: 3, chips: 0, sparks: 0, size: 0.7, mark: null },
+};
+export const markOf = (surface: number): number | null => RECIPES[surfaceName(surface)].mark;
+
+const times = (c: RGB, l: RGB, k = 1): RGB => [c[0] * l[0] * k, c[1] * l[1] * k, c[2] * l[2] * k];
+/** A random direction within a cone around an axis; `wide` 0 is the axis itself, 1 the half space. */
+function around(n: V3, wide: number, r: Rng): V3 { const t = norm(Math.abs(n.z) < 0.9 ? cross(v3(0, 0, 1), n) : v3(1, 0, 0)), b = cross(n, t), a = r.range(0, Math.PI * 2), s = Math.sqrt(r.next()) * wide, z = Math.sqrt(Math.max(0, 1 - s * s)); return v3(n.x * z + (t.x * Math.cos(a) + b.x * Math.sin(a)) * s, n.y * z + (t.y * Math.cos(a) + b.y * Math.sin(a)) * s, n.z * z + (t.z * Math.cos(a) + b.z * Math.sin(a)) * s); }
+
+/**
+ * `light` is the radiance a white surface has here, `much` the share of particles that this machine shows,
+ * `floor` the height of the ground below.
+ */
+export function hitDust(surface: number, p: V3, n: V3, dir: V3, light: RGB, r: Rng, much: number, add: Add, floor = -Infinity): void {
+  const q = RECIPES[surfaceName(surface)], some = (k: number): number => Math.max(k ? 1 : 0, Math.round(k * much)), k = -2 * dot(dir, n), back = norm(v3(dir.x + n.x * k, dir.y + n.y * k, dir.z + n.z * k)), out = norm(v3(n.x * 1.4 + back.x * 0.6, n.y * 1.4 + back.y * 0.6, n.z * 1.4 + back.z * 0.6)), away = (d: V3, s: number): V3 => { const k2 = Math.min(0, dot(d, n)); return v3((d.x - n.x * k2) * s, (d.y - n.y * k2) * s, (d.z - n.z * k2) * s); }, at = v3(p.x + n.x * 0.5, p.y + n.y * 0.5, p.z + n.z * 0.5);
+  for (let i = some(q.puffs); i > 0; i--) { const jet = i % 3 === 0; add({ p: at, v: away(around(out, jet ? 0.25 : 0.75, r), r.range(20, 70) * (jet ? 2.4 : 1) * q.size), size: r.range(1.2, 2.6) * q.size, grow: r.range(8, 17) * q.size, life: r.range(0.5, 1.25) * (0.7 + q.size * 0.3), color: times(q.dust, light, r.range(0.85, 1.1)), alpha: r.range(0.32, 0.55), drag: 3.6, gravity: -0.012, spin: r.range(-1, 1), rise: 0.04 }); }
+  for (let i = some(q.chips); i > 0; i--) add({ kind: KIND.CHIP, p: at, v: away(around(out, 0.85, r), r.range(50, 210)), size: r.range(0.16, 0.5) * (0.6 + q.size * 0.4), life: r.range(0.7, 1.8), color: times(q.bits, light, r.range(0.7, 1.15)), alpha: 1, gravity: 1, drag: 0.6, spin: r.range(-18, 18), rise: 0, floor });
+  for (let i = some(q.sparks); i > 0; i--) add({ kind: KIND.STREAK, p: at, v: away(around(back, 0.7, r), r.range(160, 620)), size: r.range(0.07, 0.15), life: r.range(0.12, 0.4), color: times([1, 0.62, 0.26], [1, 1, 1], r.range(9, 26)), alpha: 0, gravity: 0.8, drag: 2, trail: 0.024, rise: 0 });
+  if (q.sparks > 5) add({ kind: KIND.GLOW, p: at, size: 3.2, grow: 10, life: 0.07, color: [9, 5.6, 2.6], alpha: 0, rise: 0 });
+}
+
+/** A pane bursts: pieces from all over it, thrown along the shot, and fine dust. */
+export function breakPane(c: readonly [V3, V3, V3, V3], dir: V3, p: V3, light: RGB, r: Rng, much: number, floor: number, add: Add): void {
+  const on = (): V3 => { const s = r.next(), t = r.next(), m = (k: 'x' | 'y' | 'z'): number => (c[0][k] * (1 - s) + c[1][k] * s) * (1 - t) + (c[3][k] * (1 - s) + c[2][k] * s) * t; return v3(m('x'), m('y'), m('z')); };
+  for (let i = Math.round(90 * Math.max(0.4, much)); i > 0; i--) { const q = on(), near = 1 / (1 + Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) / 14), s = r.range(20, 60) + 220 * near * r.next(); add({ kind: KIND.CHIP, p: q, v: v3(dir.x * s + r.range(-30, 30), dir.y * s + r.range(-30, 30), dir.z * s + r.range(-20, 40)), size: r.range(0.35, 1.7), life: r.range(1.4, 3), color: times([0.75, 0.9, 0.92], light, r.range(0.35, 1.5)), alpha: 0.62, gravity: 1, drag: 0.4, spin: r.range(-12, 12), rise: 0, floor }); }
+  for (let i = 0; i < 6; i++) add({ p: on(), v: v3(dir.x * 40, dir.y * 40, dir.z * 40), size: 5, grow: 16, life: r.range(0.5, 0.9), color: times([0.7, 0.75, 0.76], light), alpha: 0.13, drag: 2, spin: r.range(-1, 1) });
+}
+
+/** Flash and smoke of a shot, at the muzzle. */
+export function muzzleFire(p: V3, dir: V3, vel: V3, power: number, smoke: number, light: RGB, r: Rng, much: number, add: Add): void {
+  if (power > 0) {
+    add({ kind: KIND.FLASH, p: v3(p.x + dir.x * 2.5, p.y + dir.y * 2.5, p.z + dir.z * 2.5), v: vel, size: r.range(5.6, 7.6) * power, life: 0.045, color: [26, 15.5, 6.6], alpha: 0, rise: 0, spin: 0 });
+    add({ kind: KIND.GLOW, p: v3(p.x + dir.x * 6, p.y + dir.y * 6, p.z + dir.z * 6), v: vel, size: 4.6 * power, grow: 40, life: 0.05, color: [15, 8, 3], alpha: 0, rise: 0 });
+    for (let i = Math.round(3 * much * power); i > 0; i--) { const d = around(dir, 0.5, r), s = r.range(300, 900); add({ kind: KIND.STREAK, p, v: v3(d.x * s, d.y * s, d.z * s), size: 0.06, life: r.range(0.04, 0.11), color: [22, 12, 4], alpha: 0, drag: 3, trail: 0.012, rise: 0 }); }
+  }
+  for (let i = Math.max(1, Math.round(2.4 * smoke * much)); i > 0; i--) { const d = around(dir, 0.3, r), s = r.range(40, 130); add({ p: v3(p.x + dir.x * 3, p.y + dir.y * 3, p.z + dir.z * 3), v: v3(d.x * s + vel.x * 0.6, d.y * s + vel.y * 0.6, d.z * s + 8), size: r.range(1, 2), grow: r.range(7, 13), life: r.range(0.35, 0.95), color: times([0.6, 0.58, 0.55], light), alpha: 0.13 * smoke + 0.05, drag: 4.5, gravity: -0.03, spin: r.range(-1.5, 1.5), rise: 0.12 }); }
+}

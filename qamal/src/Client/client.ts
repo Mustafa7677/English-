@@ -6,24 +6,32 @@ import type { GameRenderer } from '../Rendering/renderer.ts';
 import { DEG } from '../Physics/vec.ts';
 import { CAM } from '../Config/index.ts';
 import type { Assets } from './assets.ts';
+import { Effects } from './effects.ts';
 import { FirstPerson } from './firstPerson.ts';
 import { Ticker } from './ticker.ts';
 
 export class Client {
-  readonly g: GameRenderer; readonly game: Practice; readonly controls: Controls; readonly first: FirstPerson; readonly dummies: DummyView; paused = true;
+  readonly g: GameRenderer; readonly game: Practice; readonly controls: Controls; readonly first: FirstPerson; readonly dummies: DummyView; readonly fx: Effects; paused = true;
   private ticker = new Ticker(); private since = 0;
   constructor(g: GameRenderer, assets: Assets, controls: Controls, loadout: readonly string[]) {
     this.g = g; this.controls = controls; this.game = new Practice(assets.map, loadout, (Date.now() & 0xffff) + 1); this.game.emit = (e) => this.on(e);
-    this.first = new FirstPerson(g, assets.arrays.layer, assets.arms, this.game); this.dummies = new DummyView(g, assets.arrays.layer, this.game.dummies); controls.yaw = this.game.spawnYaw; controls.pitch = 0; this.tick();
+    this.first = new FirstPerson(g, assets.arrays.layer, assets.arms, this.game); this.dummies = new DummyView(g, assets.arrays.layer, this.game.dummies); this.fx = new Effects(g, assets.arrays.layer, this.game, this.first, this.dummies, () => {}); this.first.hands.vm.onEvent = (n) => this.motion(n); controls.yaw = this.game.spawnYaw; controls.pitch = 0; this.tick();
   }
   private on(e: GameEvent): void {
     switch (e.type) {
       case 'draw': case 'fire': case 'dry': case 'cycle': case 'reload': case 'shellStart': case 'shell': case 'shellEnd': case 'break': case 'swing': case 'strike': case 'zoom': case 'inspect': this.first.onArms(e); break;
-      case 'land': this.first.onLand(e.speed); break;
+      case 'shot': this.fx.shot(e.w, e.flights, e.tracer); if (!e.w.time.cycle) this.fx.eject(e.w); break;
+      case 'cut': this.fx.cut(e.p, e.n, e.surface, e.body); break;
+      case 'glass': this.fx.pane(e.pane, e.p, e.dir); break;
+      case 'thud': this.fx.puff(e.p, 2, Math.min(1.4, e.speed / 3)); break;
+      case 'rise': this.dummies.mend(e.id); break;
+      case 'land': this.first.onLand(e.speed); if (e.speed > 320) this.fx.puff(this.game.player.pos, e.surface, e.speed / 520); break;
       case 'spawn': this.controls.yaw = this.game.spawnYaw; this.controls.pitch = 0; this.first.reset(); break;
       default:
     }
   }
+  /** Something happens in the motion of the hands: a magazine clicks, a case flies out. */
+  private motion(name: string): void { if (name === 'case') this.fx.eject(this.game.arms.items[this.game.arms.active]!.w); }
   /** One step of the simulation with the input gathered so far. */
   tick(): void {
     const c = this.controls, a = this.game.arms, i = c.take(); c.slots = a.items.map((x) => x.w.slot); this.game.tick({ ...i, yaw: c.yaw, pitch: c.pitch }); c.slot = a.items[a.active]!.w.slot; c.lastSlot = a.items[a.previous]?.w.slot ?? c.slot; this.first.tick(); this.dummies.tick();
@@ -31,8 +39,8 @@ export class Client {
   /** Moves everything on by a part of a second; nothing is drawn. */
   advance(dt: number): void {
     if (!this.paused) for (let n = this.ticker.advance(dt); n > 0; n--) this.tick();
-    const c = this.controls, step = this.paused ? 0 : dt, cam = this.first.frame(c.yaw, c.pitch, this.ticker.alpha, step); c.zoom = Math.tan((cam.fov / 2) * DEG) / Math.tan((CAM.fovVertical / 2) * DEG); this.since += step;
+    const c = this.controls, step = this.paused ? 0 : dt, cam = this.first.frame(c.yaw, c.pitch, this.ticker.alpha, step); c.zoom = Math.tan((cam.fov / 2) * DEG) / Math.tan((CAM.fovVertical / 2) * DEG); this.fx.frame(step); this.since += step;
   }
-  draw(): void { const cam = this.first.cam; this.first.draw(); this.dummies.update(cam, this.ticker.alpha); this.g.render(cam, this.since, this.first.armsVisible); this.since = 0; }
+  draw(): void { const cam = this.first.cam; this.first.draw(); this.dummies.update(cam, this.ticker.alpha); this.fx.draw(); this.g.render(cam, this.since, this.first.armsVisible); this.since = 0; }
   frame(dt: number): void { this.advance(dt); this.draw(); }
 }

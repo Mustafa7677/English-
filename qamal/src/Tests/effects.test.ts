@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest';
+import { Rng } from '../Engine/random.ts';
+import { Cases } from '../Effects/cases.ts';
+import { Marks, MARK } from '../Effects/marks.ts';
+import { KIND, Particles } from '../Effects/particles.ts';
+import { breakPane, hitDust, markOf } from '../Effects/recipes.ts';
+import { SURFACES, surfaceId } from '../Physics/surfaces.ts';
+import { dot, v3, type V3 } from '../Physics/vec.ts';
+import { CollisionWorld } from '../Physics/world.ts';
+import { box, floor } from './helpers.ts';
+
+const LIGHT = [1, 0.9, 0.8] as const;
+describe('particles', () => {
+  const run = (p: Particles, sec: number, dt = 1 / 60): void => { for (let t = 0; t < sec - 1e-9; t += dt) p.step(dt); };
+  it('live for their time and are gone', () => { const p = new Particles(50); p.add({ life: 0.5, p: v3(1, 2, 3) }); run(p, 0.4); expect(p.write()).toBe(1); expect([...p.a.slice(0, 3)]).toEqual([1, 2, 3]); run(p, 0.2); expect(p.write()).toBe(0); });
+  it('fall, slow down and grow', () => { const p = new Particles(9); p.add({ life: 5, p: v3(0, 0, 500), v: v3(100, 0, 0), gravity: 1, drag: 0, size: 2, grow: 3 }); run(p, 1); p.write(); expect(p.a[0]).toBeCloseTo(100, 0); expect(p.a[2]).toBeCloseTo(500 - 400, -1.2); expect(p.a[3]).toBeCloseTo(5, 1); p.add({ life: 5, v: v3(100, 0, 0), drag: 4 }); run(p, 3); p.write(); expect(p.a[4]).toBeCloseTo(25, 0); });
+  it('stay on the floor that is under them', () => { const p = new Particles(9); p.add({ life: 5, p: v3(0, 0, 40), v: v3(30, 0, 0), gravity: 1, floor: 0 }); run(p, 3); p.write(); expect(p.a[2]).toBeGreaterThanOrEqual(0); expect(p.a[2]).toBeLessThan(2); const x = p.a[0]!; run(p, 0.5); p.write(); expect(p.a[0]! - x).toBeLessThan(1); });
+  it('never outgrow their room; the oldest give way', () => { const p = new Particles(20); for (let i = 0; i < 100; i++) p.add({ life: 9, p: v3(i, 0, 0) }); expect(p.write()).toBe(20); expect(Math.min(...Array.from({ length: 20 }, (_, i) => p.a[i * 4]!))).toBe(80); });
+  it('fade out softly', () => { const p = new Particles(5); p.add({ life: 1, color: [1, 1, 1], alpha: 0.8 }); run(p, 0.5); p.write(); const mid = p.c[3]!; run(p, 0.45); p.write(); expect(mid).toBeGreaterThan(0.2); expect(p.c[3]).toBeLessThan(mid * 0.35); });
+  it('stretch a streak behind its head', () => { const p = new Particles(5); p.add({ kind: KIND.STREAK, life: 1, v: v3(1000, 0, 0), trail: 0.1 }); run(p, 0.2); p.write(); expect(p.b[0]! - p.a[0]!).toBeCloseTo(100, 0); expect(p.b[0]).toBeCloseTo(200, -1); expect(p.b[7 - 4]).toBe(KIND.STREAK); });
+});
+
+describe('what a bullet throws up', () => {
+  const N = v3(0, -1, 0), D = v3(0.2, 0.95, -0.2);
+  it('differs by surface and always leaves the wall', () => {
+    for (let s = 0; s < SURFACES.length; s++) { const list: { kind?: number; v?: V3; life?: number; size?: number; color?: readonly number[] }[] = []; hitDust(s, v3(), N, D, LIGHT, new Rng(4), 1, (x) => list.push(x)); expect(list.length, SURFACES[s]).toBeGreaterThan(2); for (const x of list) { expect(dot(x.v ?? v3(), N), SURFACES[s]).toBeGreaterThanOrEqual(-1e-6); expect(x.life).toBeGreaterThan(0); expect((x.color ?? [1]).every((c) => Number.isFinite(c) && c >= 0)).toBe(true); } }
+    const sparks = (s: 'metal' | 'sand'): number => { let n = 0; hitDust(surfaceId(s), v3(), N, D, LIGHT, new Rng(1), 1, (x) => { if (x.kind === KIND.STREAK) n++; }); return n; }; expect(sparks('metal')).toBeGreaterThan(3); expect(sparks('sand')).toBe(0);
+  });
+  it('is less on weak machines', () => { const count = (k: number): number => { let n = 0; hitDust(0, v3(), N, D, LIGHT, new Rng(1), k, () => n++); return n; }; expect(count(0.4)).toBeLessThan(count(1)); });
+  it('leaves a mark that suits the surface', () => { expect(markOf(surfaceId('metal'))).toBe(MARK.METAL); expect(markOf(surfaceId('wood'))).toBe(MARK.WOOD); expect(markOf(surfaceId('sand'))).toBe(MARK.SOFT); expect(markOf(surfaceId('water'))).toBeNull(); for (let s = 0; s < SURFACES.length; s++) expect(markOf(s) === null || Number.isInteger(markOf(s))).toBe(true); });
+  it('spreads the pieces of a pane over the whole pane', () => { const c = [v3(0, 0, 100), v3(60, 0, 100), v3(60, 0, 160), v3(0, 0, 160)] as const, list: V3[] = []; breakPane([...c] as [V3, V3, V3, V3], v3(0, 1, 0), v3(30, 0, 130), LIGHT, new Rng(2), 1, 0, (x) => { if (x.kind === KIND.CHIP) list.push(x.p!); }); expect(list.length).toBeGreaterThan(30); expect(Math.min(...list.map((p) => p.x))).toBeLessThan(10); expect(Math.max(...list.map((p) => p.x))).toBeGreaterThan(50); expect(list.every((p) => p.x >= 0 && p.x <= 60 && p.z >= 100 && p.z <= 160)).toBe(true); });
+});
+
+describe('bullet marks', () => {
+  it('use the room of the oldest when all is taken', () => { const m = new Marks(4); for (let i = 0; i < 6; i++) m.add(v3(i, 0, 0), v3(0, 0, 1), MARK.STONE, 2, 0.3); expect(m.count).toBe(4); expect([0, 1, 2, 3].map((i) => m.place[i * 4])).toEqual([4, 5, 2, 3]); expect(m.changed).toBe(true); m.clear(); expect(m.count).toBe(0); });
+});
+
+describe('spent cases', () => {
+  it('fly, ring on the floor and lie down', () => {
+    const w = new CollisionWorld([floor()]), rings: number[] = [], c = new Cases(w, 8, (_k, _p, speed) => rings.push(speed)); c.eject('rifle', v3(0, 0, 60), v3(0, -1, 0.5), v3(), new Rng(3)); let high = 0; for (let i = 0; i < 240; i++) { c.step(1 / 60); high = Math.max(high, c.list[0]!.xf.z); }
+    const e = c.list[0]!, axis = e.xf.dir(0, 0, 1); expect(high).toBeGreaterThan(62); expect(e.xf.z).toBeGreaterThan(0); expect(e.xf.z).toBeLessThan(0.6); expect(Math.abs(axis[2]!)).toBeLessThan(0.15); expect(Math.hypot(e.xf.x, e.xf.y)).toBeLessThan(220); expect(e.xf.y).toBeLessThan(-15); expect(rings.length).toBeGreaterThanOrEqual(1); expect(rings.length).toBeLessThan(6); const x = e.xf.x; c.step(1 / 60); expect(e.xf.x).toBe(x);
+  });
+  it('do not go through walls', () => { const w = new CollisionWorld([floor(), box(-100, -40, 0, 100, -30, 200)]), c = new Cases(w, 8, () => {}); for (let i = 0; i < 8; i++) c.eject('pistol', v3(0, -14, 60), v3(0, -1, 0.3), v3(), new Rng(i)); for (let i = 0; i < 200; i++) c.step(1 / 60); for (const e of c.list) expect(e.xf.y).toBeGreaterThan(-30.1); });
+  it('are taken away after a while, the oldest first', () => { const c = new Cases(new CollisionWorld([floor()]), 3, () => {}); for (let i = 0; i < 5; i++) c.eject('shell', v3(i * 50, 0, 40), v3(0, 1, 0), v3(), new Rng(i)); expect(c.list.filter((x) => x.live)).toHaveLength(3); for (let i = 0; i < 60 * 30; i++) c.step(1 / 60); expect(c.list.filter((x) => x.live)).toHaveLength(0); });
+  it('come from every weapon that throws one', () => { const c = new Cases(new CollisionWorld([floor()]), 3, () => {}); c.eject('none', v3(), v3(0, 1, 0), v3(), new Rng(1)); expect(c.list.filter((x) => x.live)).toHaveLength(0); });
+});
