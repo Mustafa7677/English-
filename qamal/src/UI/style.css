@@ -9,7 +9,9 @@
 :root {
   --brick: #c69c6d; --clay: #d6b387; --lapis: #15265c; --lapis-light: #2f4f9f; --firuza: #1fb3ab; --firuza-dark: #0f7f80; --ganch: #f6eddd; --anar: #a81f2b; --safran: #f5b731;
   /* one course of brick; everything is laid out in courses. Text grows in steps of 5:4 */
-  --u: 8px; --t: max(14px, calc(var(--u) * 1.75)); --t2: calc(var(--t) * 1.25); --t3: calc(var(--t) * 1.5625); --t5: calc(var(--t) * 2.44); --edge-l: env(safe-area-inset-left, 0px); --edge-r: env(safe-area-inset-right, 0px);
+  --u: 8px; --t: max(14px, calc(var(--u) * 1.75)); --t2: calc(var(--t) * 1.25); --t3: calc(var(--t) * 1.5625); --t5: calc(var(--t) * 2.44); 
+  /* strips that a notch, rounded corners or the bar of an app may cover; the wall moves aside and down by whole bricks */
+  --edge-l: env(safe-area-inset-left, 0px); --edge-r: env(safe-area-inset-right, 0px); --edge-t: env(safe-area-inset-top, 0px); --edge-b: env(safe-area-inset-bottom, 0px); --aside: 0px; --down: 0px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--lapis); color: var(--lapis); font: 500 var(--t)/1.4 Rubik, system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; touch-action: none; }
@@ -25,7 +27,7 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 .playing, .playing * { cursor: none; }
 
 /* ---------------------------------------------------------------- menus */
-.menu { position: fixed; left: calc(var(--u) * 5 - 6px); padding: 6px; top: calc(var(--u) * 21 - 6px); bottom: calc(var(--u) * 5); width: calc(var(--u) * 56); display: flex; flex-direction: column; gap: calc(var(--u) * 2.5); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--lapis) transparent; touch-action: pan-y; }
+.menu { position: fixed; left: calc(var(--u) * 5 - 6px + var(--aside)); padding: 6px; top: calc(var(--u) * 21 - 6px + var(--down)); bottom: calc(var(--u) * 5 + var(--edge-b)); width: calc(var(--u) * 56); display: flex; flex-direction: column; gap: calc(var(--u) * 2.5); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--lapis) transparent; touch-action: pan-y; }
 .menu > * { flex: none; }
 .menu h2 { font-size: var(--t3); font-weight: 700; line-height: 1.15; }
 .title { display: flex; justify-content: space-between; align-items: center; gap: calc(var(--u) * 2); }
@@ -68,7 +70,7 @@ input[type=checkbox] { appearance: none; width: calc(var(--u) * 5); height: max(
 input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-dark) 50%, var(--lapis) 0); }
 
 /* ---------------------------------------------------------------- rack: the weapons hang on the wall, all at one scale */
-.rack { position: fixed; left: calc(var(--u) * 79); right: calc(var(--u) * 4); top: calc(var(--u) * 4); bottom: calc(var(--u) * 4); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)) minmax(0, .8fr); gap: calc(var(--u) * 1.2) calc(var(--u) * 2); }
+.rack { position: fixed; left: calc(var(--u) * 79 + var(--aside)); right: calc(var(--u) * 4 + var(--edge-r)); top: calc(var(--u) * 4 + var(--edge-t)); bottom: calc(var(--u) * 4 + var(--edge-b)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)) minmax(0, .8fr); gap: calc(var(--u) * 1.2) calc(var(--u) * 2); }
 .gun { position: relative; grid-column: span 2; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-height: 0; }
 .gun.small { grid-column: span 1; }
 .gun canvas { position: absolute; left: 50%; top: 40%; translate: -50% -50%; filter: drop-shadow(0 calc(var(--u) * .5) 0 rgba(74, 44, 20, .28)); transition: translate .12s ease-out; }
@@ -84,13 +86,13 @@ input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-d
 .plate { position: absolute; background: var(--plate); }
 .plate::after { content: ''; position: absolute; top: 0; bottom: 0; width: var(--u); background: repeating-linear-gradient(var(--plate) 0 var(--u), transparent 0 calc(var(--u) * 2)); }
 .west { left: 0; padding-left: calc(var(--u) * 2 + var(--edge-l)); } .west::after { left: 100%; } .east { right: 0; padding-right: calc(var(--u) * 2 + var(--edge-r)); } .east::after { right: 100%; }
-.map { top: calc(var(--u) * 3); padding-top: var(--u); padding-right: var(--u); width: calc(var(--u) * 24 + var(--edge-l)); }
+.map { top: calc(var(--u) * 3 + var(--edge-t)); padding-top: var(--u); padding-right: var(--u); width: calc(var(--u) * 24 + var(--edge-l)); }
 .map canvas { width: calc(var(--u) * 21); height: calc(var(--u) * 21); }
 .map p { min-height: calc(var(--u) * 4); padding: calc(var(--u) * .5) 0; display: flex; align-items: center; font-weight: 700; line-height: 1.1; }
-.score { top: calc(var(--u) * 3); min-height: calc(var(--u) * 10); padding-block: var(--u); padding-left: calc(var(--u) * 2); display: grid; align-content: center; }
+.score { top: calc(var(--u) * 3 + var(--edge-t)); min-height: calc(var(--u) * 10); padding-block: var(--u); padding-left: calc(var(--u) * 2); display: grid; align-content: center; }
 .score div { display: flex; justify-content: space-between; gap: calc(var(--u) * 3); }
 .score dd { font-weight: 700; min-width: 3.2em; text-align: right; }
-.health, .ammo { bottom: calc(var(--u) * 3); height: calc(var(--u) * 6); padding-right: calc(var(--u) * 2); display: flex; align-items: center; gap: calc(var(--u) * 2); }
+.health, .ammo { bottom: calc(var(--u) * 3 + var(--edge-b)); height: calc(var(--u) * 6); padding-right: calc(var(--u) * 2); display: flex; align-items: center; gap: calc(var(--u) * 2); }
 .ammo { padding: 0 calc(var(--u) * 2 + var(--edge-r)) 0 calc(var(--u) * 2); }
 .health b, .ammo b { font-size: var(--t5); line-height: 1; min-width: 1.9em; } .ammo b { min-width: 1.25em; text-align: right; }
 .course { display: grid; grid-template-columns: repeat(5, calc(var(--u) * 2.6)); gap: calc(var(--u) * .3); }
@@ -99,7 +101,7 @@ input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-d
 .endless { display: inline-block; font-size: var(--t2); font-weight: 700; rotate: 90deg; }
 .rounds { display: grid; gap: max(1px, calc(var(--u) * .25)); width: calc(var(--u) * 21); }
 .rounds i { height: calc(var(--u) * 2.6); background: var(--ganch); } .rounds.two i { height: calc(var(--u) * 1.1); } .rounds i.gone { background: rgba(198, 156, 109, .28); }
-.belt { bottom: calc(var(--u) * 10); padding: var(--u) calc(var(--u) * 2 + var(--edge-r)) var(--u) calc(var(--u) * 2); list-style: none; opacity: 0; transition: opacity .3s; } .belt.shown { opacity: 1; transition: none; }
+.belt { bottom: calc(var(--u) * 10 + var(--edge-b)); padding: var(--u) calc(var(--u) * 2 + var(--edge-r)) var(--u) calc(var(--u) * 2); list-style: none; opacity: 0; transition: opacity .3s; } .belt.shown { opacity: 1; transition: none; }
 .belt li { display: flex; gap: 1em; min-height: calc(var(--u) * 3); align-items: center; opacity: .72; } .belt li.now { opacity: 1; font-weight: 700; color: #8fe9e1; }
 .cross { position: absolute; left: 50%; top: 50%; }
 .cross i, .cross b { position: absolute; background: var(--ganch); box-shadow: 0 0 0 1px rgba(13, 26, 68, .6); }
@@ -113,7 +115,7 @@ input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-d
 .dealt { position: absolute; left: calc(50% + var(--u) * 3); top: calc(50% - var(--u) * 4.5); font-size: var(--t3); font-weight: 700; opacity: 0; text-shadow: 0 0 3px #0d1a44, 0 1px 2px #0d1a44; }
 .head { color: var(--safran); }
 .hint, .tips, .news { position: absolute; left: 50%; translate: -50% 0; padding: calc(var(--u) * .6) calc(var(--u) * 1.6); background: var(--plate); text-align: center; text-wrap: balance; width: max-content; max-width: 80vw; }
-.hint { top: calc(50% + var(--u) * 9); } .tips { bottom: calc(var(--u) * 11); } .news { top: 32%; font-size: var(--t2); font-weight: 700; }
+.hint { top: calc(50% + var(--u) * 9); } .tips { bottom: calc(var(--u) * 11 + var(--edge-b)); } .news { top: 32%; font-size: var(--t2); font-weight: 700; }
 .lens { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent calc(44vh - 3px), rgba(6, 11, 30, .85) calc(44vh - 1px), #060b1e 44.5vh); }
 .lens svg { position: absolute; left: 50%; top: 50%; width: 88vh; height: 88vh; translate: -50% -50%; }
 
@@ -125,13 +127,15 @@ input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-d
 .pad button { position: absolute; width: var(--s, 13vmin); height: var(--s, 13vmin); display: grid; place-items: center; background: rgba(17, 31, 78, .55); color: var(--ganch); border-radius: 22%; touch-action: none; } .pad button.on { background: rgba(31, 179, 171, .8); }
 .pad button svg { width: 58%; height: 58%; fill: currentColor; } .pad .b-fire { --s: 21vmin; border-radius: 50%; }
 /* the corners below belong to the thumbs */
-.fingers .health, .fingers .ammo { bottom: auto; top: calc(var(--u) * 3); } .fingers .health { left: auto; right: calc(50% + var(--u)); padding-left: calc(var(--u) * 2); } .fingers .ammo { right: auto; left: calc(50% + var(--u)); padding-right: calc(var(--u) * 2); }
-.fingers .rounds, .fingers .ammo > :first-child { display: none; } .fingers .belt { inset: calc(50% + var(--u) * 9) auto auto 50%; translate: -50% 0; padding: calc(var(--u) * .6) calc(var(--u) * 1.6); } .fingers .belt::after, .fingers .belt li:not(.now) { display: none; } .fingers .belt li { min-height: 0; } .fingers .tips { bottom: auto; top: calc(var(--u) * 12); max-width: min(80vw, 100vw - 30em); }
-.pad .b-pause, .pad .b-rack { top: calc(var(--u) * 4.5 + max(var(--u) * 10, var(--t) * 4.2 + var(--u) * 2)); } /* below the score */
+.fingers .health, .fingers .ammo { bottom: auto; top: calc(var(--u) * 3 + var(--edge-t)); } .fingers .health { left: auto; right: calc(50% + var(--u)); padding-left: calc(var(--u) * 2); } .fingers .ammo { right: auto; left: calc(50% + var(--u)); padding-right: calc(var(--u) * 2); }
+.fingers .rounds, .fingers .ammo > :first-child { display: none; } .fingers .belt { inset: auto calc(81vmin + var(--edge-r)) calc(18.5vmin + var(--edge-b)) auto; translate: 0 50%; padding: calc(var(--u) * .6) calc(var(--u) * 1.6); } .fingers .belt::after, .fingers .belt li:not(.now) { display: none; } .fingers .belt li { min-height: 0; } .fingers .tips { bottom: auto; top: calc(var(--u) * 12 + var(--edge-t)); max-width: min(80vw, 100vw - max(30em, 68vmin) - var(--edge-l) - var(--edge-r)); }
+.pad .b-pause, .pad .b-rack { top: calc(var(--u) * 4.5 + max(var(--u) * 10, var(--t) * 4.2 + var(--u) * 2) + var(--edge-t)); } /* below the score */
 
+/* no room beside the stick, but above the fire button */
+@media (max-aspect-ratio: 13/10) { .pad .b-swap { right: calc(10vmin + var(--edge-r)) !important; bottom: calc(45.5vmin + var(--edge-b)) !important; } .fingers .belt { inset: calc(50% + var(--u) * 9) auto auto 50%; translate: -50% 0; } }
 @media (max-aspect-ratio: 1/1) {
-  .rack { left: calc(var(--u) * 3); right: calc(var(--u) * 3); top: 56vh; } .menu:has(+ .rack:not([hidden])) { bottom: 46vh; }
-  .fingers .health, .fingers .ammo { top: calc(var(--u) * 34); } .fingers .tips { top: calc(var(--u) * 43); max-width: 80vw; }
+  .rack { left: calc(var(--u) * 3 + var(--edge-l)); right: calc(var(--u) * 3 + var(--edge-r)); top: 56vh; } .menu:has(+ .rack:not([hidden])) { bottom: 46vh; }
+  .fingers .health, .fingers .ammo { top: calc(var(--u) * 34 + var(--edge-t)); } .fingers .tips { top: calc(var(--u) * 43 + var(--edge-t)); max-width: 80vw; }
 }
 @media (max-height: 420px) { .menu { gap: calc(var(--u) * 1.6); } }
 /* the names of the pistols need two rows */
