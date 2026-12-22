@@ -1,7 +1,7 @@
 /**
- * Plays the built game in headless Chromium the way a person does: once with keys and mouse, once with fingers, both at
- * the same time. Usage: node tools/e2e/run.ts [folder for pictures] [keys | fingers]. Draws in software, so the picture is
- * small and only what happens is judged, not the speed.
+ * Plays the built game in headless Chromium the way a person does: once with keys and mouse, once with fingers, and once
+ * where things go wrong, all at the same time. Usage: node tools/e2e/run.ts [folder for pictures] [keys | fingers |
+ * trouble]. Draws in software, so the picture is small and only what happens is judged, not the speed.
  */
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -13,6 +13,7 @@ interface Finger { x: number; y: number; id: number }
 interface Page {
   on(e: 'console', f: (m: { text(): string; type(): string }) => void): void; on(e: 'pageerror', f: (e: Error) => void): void; goto(u: string): Promise<unknown>; evaluate<T>(f: string): Promise<T>; waitForFunction(f: string, a: undefined, o: { timeout: number }): Promise<unknown>;
   click(s: string): Promise<void>; textContent(s: string): Promise<string | null>; screenshot(o: { path: string }): Promise<unknown>; waitForTimeout(ms: number): Promise<void>; keyboard: { down(k: string): Promise<void>; up(k: string): Promise<void>; press(k: string): Promise<void> }; mouse: { down(o?: object): Promise<void>; up(o?: object): Promise<void> };
+  route(u: string, f: (r: { fulfill(o: { status: number; body: string }): Promise<void> }) => Promise<void>): Promise<void>; unroute(u: string): Promise<void>; addInitScript(f: string): Promise<void>;
   context(): { newCDPSession(p: Page): Promise<{ send(m: 'Input.dispatchTouchEvent', o: { type: 'touchStart' | 'touchMove' | 'touchEnd'; touchPoints: Finger[] }): Promise<unknown> }> };
 }
 interface Browser { newPage(o: object): Promise<Page>; close(): Promise<void> }
@@ -33,7 +34,8 @@ class Visitor {
     await this.page.goto(`${base}/?test&quality=low`); await this.until('the wall says how far loading is, in Kazakh', "document.querySelector('.laying p')?.textContent.length > 3 && document.documentElement.lang === 'kk'"); await this.shot('1-loading');
     await this.until('the town loads and the first page opens', "document.querySelector('.go')?.textContent === 'Ойнау'", 120); await this.page.waitForTimeout(1200); await this.shot('2-first-page');
   }
-  async play(scenario: (v: Visitor) => Promise<void>): Promise<void> { try { await scenario(this); } catch (e) { this.say(false, 'the check itself', (e as Error).message); } this.say(this.wrong.length === 0, 'the browser has nothing to complain about', this.wrong.join('\n')); }
+  /** `calm`: nothing may go wrong in the browser's own opinion either. */
+  async play(scenario: (v: Visitor) => Promise<void>, calm: boolean): Promise<void> { try { await scenario(this); } catch (e) { this.say(false, 'the check itself', (e as Error).message); } if (calm) this.say(this.wrong.length === 0, 'the browser has nothing to complain about', this.wrong.join('\n')); }
 }
 const PLACE = 'qamal.game.player.pos.x + 7 * qamal.game.player.pos.y', STILL = 'Math.hypot(qamal.game.player.vel.x, qamal.game.player.vel.y) < 1', NAME = "document.querySelector('.ammo span').textContent";
 
@@ -73,7 +75,15 @@ async function fingers(v: Visitor): Promise<void> {
   await tap('.b-pause'); await v.until('the two bars pause and the town stays in sight', "app.mode === 'pause' && app.menu.page === 'pause' && app.wall.open === 1"); await v.shot('6-pause'); await tap('.go'); await v.until('a tap goes on', "app.mode === 'play'");
 }
 
+const ALERT = "document.querySelector('[role=alert]')?.textContent ?? ''";
+async function trouble(v: Visitor, base: string): Promise<void> {
+  const { page } = v; await page.route('**/*.qmap', (r) => r.fulfill({ status: 404, body: '' })); await page.goto(`${base}/?test&quality=low`); await v.until('a missing file is told in Kazakh', `/файл/i.test(${ALERT}) && document.documentElement.lang === 'kk'`);
+  await page.waitForTimeout(2500); v.say((await v.ask<string>(ALERT)).length > 9, 'and that stays, although other files still arrive', await v.ask<string>("document.querySelector('.menu').textContent")); await v.shot('1-no-files');
+  await page.click('.tongues [lang=ru]'); await v.until('in another language if one likes', `/файл/i.test(${ALERT}) && document.documentElement.lang === 'ru'`); await page.unroute('**/*.qmap'); await page.click('.go'); await v.until('the button tries again', "app.mode === 'laying'");
+  await page.addInitScript("(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return k === 'webgl2' ? null : get.call(this, k, o); }; })()"); await page.goto(`${base}/?test&quality=low`); await v.until('a browser without WebGL 2 is told what it needs', `/WebGL 2/.test(${ALERT})`); await v.shot('2-no-webgl');
+}
+
 await build({ logLevel: 'error' }); const server = await preview({ preview: { port: 0, host: '127.0.0.1' }, logLevel: 'error' }), base = server.resolvedUrls!.local[0]!.replace(/\/$/, ''), browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const parts = [{ name: 'keys', run: keys, screen: { viewport: { width: 640, height: 360 } } }, { name: 'fingers', run: fingers, screen: { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true } }].filter((p) => !only || p.name === only);
-await Promise.all(parts.map(async (p) => new Visitor(await browser.newPage({ ...p.screen, deviceScaleFactor: 1 }), p.name).play(async (v) => { await v.arrive(base); await p.run(v); })));
+const parts = [{ name: 'trouble', run: trouble, screen: { viewport: { width: 640, height: 360 } } }, { name: 'keys', run: keys, screen: { viewport: { width: 640, height: 360 } } }, { name: 'fingers', run: fingers, screen: { viewport: { width: 740, height: 360 }, hasTouch: true, isMobile: true } }].filter((p) => !only || p.name === only);
+await Promise.all(parts.map(async (p) => new Visitor(await browser.newPage({ ...p.screen, deviceScaleFactor: 1 }), p.name).play(async (v) => { if (p.run !== trouble) await v.arrive(base); await p.run(v, base); }, p.run !== trouble)));
 await browser.close(); await server.close(); console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);

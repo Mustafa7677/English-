@@ -27,7 +27,7 @@ interface KeyboardLock { lock?(keys?: string[]): Promise<void>; unlock?(): void 
 function graphics(): string | null { const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return null; const e = gl.getExtension('WEBGL_debug_renderer_info'), name = String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getExtension('WEBGL_lose_context')?.loseContext(); return name; }
 
 export class App {
-  client: Client | null = null; mode: Mode = 'laying'; readonly settings: Settings; readonly controls = new Controls(); readonly input: BrowserInput; readonly menu: Menu; readonly wall = new WallView(); hud: Hud | null = null; private memory = new Memory(() => localStorage); private pad: TouchPad | null = null; private stage = el('div', 'stage'); private view = el('canvas'); private pace = new Pace(); private quality: QualityName = 'medium'; private last = 0; private t = 0; private still = true; private touch = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0; private wish: QualityName | null;
+  client: Client | null = null; mode: Mode = 'laying'; private turn = 0; readonly settings: Settings; readonly controls = new Controls(); readonly input: BrowserInput; readonly menu: Menu; readonly wall = new WallView(); hud: Hud | null = null; private memory = new Memory(() => localStorage); private pad: TouchPad | null = null; private stage = el('div', 'stage'); private view = el('canvas'); private pace = new Pace(); private quality: QualityName = 'medium'; private last = 0; private t = 0; private still = true; private touch = matchMedia('(pointer: coarse)').matches && navigator.maxTouchPoints > 0; private wish: QualityName | null;
 
   constructor(root: HTMLElement, wish: QualityName | null) {
     this.settings = this.memory.load(); this.wish = wish; this.view.id = 'view'; this.stage.append(this.view); const s = this.settings;
@@ -41,7 +41,8 @@ export class App {
 
   /** Builds the town. May be called again to change the quality. */
   async load(): Promise<void> {
-    const tell = (key: TextKey, share: number): void => { this.menu.laying(key, share); this.wall.raise(share); }; this.mode = 'laying'; this.menu.hide(); tell('files', 0); await this.wall.uncover(false); await breathe(); this.leave();
+    // files that are still on their way when something went wrong must not cover the message about it
+    const turn = ++this.turn, on = (): boolean => this.turn === turn && this.mode === 'laying', tell = (key: TextKey, share: number): void => { if (on()) { this.menu.laying(key, share); this.wall.raise(share); } }; this.mode = 'laying'; this.menu.hide(); tell('files', 0); await this.wall.uncover(false); await breathe(); this.leave();
     const card = graphics(); if (card === null) { this.trouble('noWebgl'); return; } this.quality = this.wish ?? (this.settings.quality === 'auto' ? guessQuality({ gpu: card, touch: this.touch, cores: navigator.hardwareConcurrency || 4 }) : this.settings.quality); this.menu.loaded = this.settings.quality;
     try {
       const g = new GameRenderer(this.view, { ...QUALITY[this.quality] }); const view = this.view; view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.view === view && this.client) this.trouble('lost'); }); this.pace.reset();
@@ -49,7 +50,7 @@ export class App {
       tell('level', 0.88); await breathe(); const s = this.settings, c = (this.client = new Client(g, assets, this.controls, [s.primary, s.sidearm, 'qanjar'])); this.hud = new Hud(c, assets.baked.radar, this.touch); this.hud.root.hidden = true; this.stage.append(this.hud.root); if (this.touch) { this.pad = new TouchPad(this.controls, { pause: () => { this.input.stop(); this.pause(); }, rack: () => this.rack() }); this.pad.root.hidden = true; this.stage.append(this.pad.root); }
       c.onEvent = (e) => this.hud?.on(e); this.change({}); this.fit(); tell('warm', 0.92); await breathe(); c.scenery(VIEW, 0); await breathe(); c.warm(); tell('warm', 1); await breathe(); c.scenery(VIEW, 0);
     } catch (e) { console.error(e); this.trouble(e instanceof Offline ? 'noFiles' : 'broken'); return; }
-    this.mode = 'menu'; this.menu.show('main');
+    if (on()) { this.mode = 'menu'; this.menu.show('main'); }
   }
   /** Throws away the town that was there. */
   private leave(): void {
