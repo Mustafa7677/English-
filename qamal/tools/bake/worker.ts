@@ -3,13 +3,15 @@
  * scene, and what it sees was lit by the previous pass, so each pass adds one bounce.
  */
 import { parentPort, workerData } from 'node:worker_threads';
+import { bendAt, faceSolve } from '../../src/Maps/lightmap.ts';
+import { cross, dot, norm, v3 } from '../../src/Physics/vec.ts';
 import { skyRadiance } from '../../src/Rendering/skyModel.ts';
 import { Tracer } from './bvh.ts';
 import { VBLOCK, type Job, type Shared } from './constants.ts';
 
 const S = workerData as Shared;
 const F32 = (b: SharedArrayBuffer): Float32Array => new Float32Array(b), I32 = (b: SharedArrayBuffer): Int32Array => new Int32Array(b), U8 = (b: SharedArrayBuffer): Uint8Array => new Uint8Array(b);
-const kind = U8(S.kind), id = I32(S.id), alb = F32(S.alb), vid = I32(S.vid), chunk = U8(S.chunk), T = F32(S.tris), face = F32(S.face), rect = I32(S.rect), polyAt = I32(S.polyAt), poly = F32(S.poly), vPos = F32(S.vPos), vNor = F32(S.vNor), lights = F32(S.lights);
+const kind = U8(S.kind), id = I32(S.id), alb = F32(S.alb), vid = I32(S.vid), chunk = U8(S.chunk), T = F32(S.tris), face = F32(S.face), rect = I32(S.rect), polyAt = I32(S.polyAt), poly = F32(S.poly), rise = F32(S.rise), vPos = F32(S.vPos), vNor = F32(S.vNor), lights = F32(S.lights);
 const LAMP = F32(S.lmLamp), VLAMP = F32(S.vLamp), lmDir = F32(S.lmDir), lmInd = [F32(S.lmInd[0]), F32(S.lmInd[1])] as const, lmGrad = F32(S.lmGrad), lmAo = F32(S.lmAo), lmOk = U8(S.lmOk), vDir = F32(S.vDir), vInd = [F32(S.vInd[0]), F32(S.vInd[1])] as const, vOk = U8(S.vOk), pAt = F32(S.pAt), pSh = F32(S.pSh), gAt = F32(S.gAt), gSh = F32(S.gSh), gOk = U8(S.gOk), cAt = F32(S.cAt), cBits = U8(S.cBits), counter = I32(S.counter);
 const tr = new Tracer(S.nodes, S.tris, U8(S.flags), I32(S.owner)), W = S.lmW, FAR = 20000, sun = S.sun, sunE = S.env.sunColor.map((c) => c * S.env.sunPower) as [number, number, number], nF = face.length / 16, nV = vPos.length / 3, nL = lights.length / 12;
 
@@ -93,14 +95,16 @@ function inside(f: number, s: number, t: number, d: number): number {
 const G1 = 0.7548776662466927, G2 = 0.5698402909980532, frac = (x: number): number => x - Math.floor(x), hash = (n: number): number => frac(Math.sin(n * 12.9898) * 43758.5453);
 
 function facePass(f: number, job: Job): void {
-  const q = f * 16, e = f * 4, X = rect[e]!, Y = rect[e + 1]!, w = rect[e + 2]!, h = rect[e + 3]!, nx = face[q]!, ny = face[q + 1]!, nz = face[q + 2]!, ux = face[q + 3]!, uy = face[q + 4]!, uz = face[q + 5]!, vx = face[q + 6]!, vy = face[q + 7]!, vz = face[q + 8]!, s0 = face[q + 9]!, t0 = face[q + 10]!, ds = face[q + 11]! / (w - 1), dt = face[q + 12]! / (h - 1), D = face[q + 13]! + 0.3, ca = face[q + 14]!, sa = face[q + 15]!;
-  const tx = ux * ca + vx * sa, ty = uy * ca + vy * sa, tz = uz * ca + vz * sa, bx = -ux * sa + vx * ca, by = -uy * sa + vy * ca, bz = -uz * sa + vz * ca, reach = Math.hypot(ds, dt) * 1.5 + 1.5;
+  const q = f * 16, e = f * 4, X = rect[e]!, Y = rect[e + 1]!, w = rect[e + 2]!, h = rect[e + 3]!, nx = face[q]!, ny = face[q + 1]!, nz = face[q + 2]!, ux = face[q + 3]!, uy = face[q + 4]!, uz = face[q + 5]!, vx = face[q + 6]!, vy = face[q + 7]!, vz = face[q + 8]!, s0 = face[q + 9]!, t0 = face[q + 10]!, ds = face[q + 11]! / (w - 1), dt = face[q + 12]! / (h - 1), ca = face[q + 14]!, sa = face[q + 15]!;
+  // from the atlas to the world: point = O + A * s + B * t, and for bent faces some way along C
+  const N3 = v3(nx, ny, nz), { s: A, t: B, d: C } = faceSolve(N3, v3(ux, uy, uz), v3(vx, vy, vz)), D = face[q + 13]!, Ox = C.x * D + nx * 0.3, Oy = C.y * D + ny * 0.3, Oz = C.z * D + nz * 0.3, T0 = v3(ux * ca + vx * sa, uy * ca + vy * sa, uz * ca + vz * sa), lean = dot(T0, N3), { x: tx, y: ty, z: tz } = norm(v3(T0.x - nx * lean, T0.y - ny * lean, T0.z - nz * lean)), { x: bx, y: by, z: bz } = cross(N3, v3(tx, ty, tz)), reach = Math.hypot(ds, dt) * 1.5 + 1.5;
+  const at = polyAt[f * 2]! / 2, nP = polyAt[f * 2 + 1]!; let bent = false; for (let k = 0; k < nP; k++) if (Math.abs(rise[at + k]!) > 0.02) bent = true; const off = (): number => (bent ? bendAt(poly, rise, at, nP, ps, pt) : 0);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const o = (Y + j) * W + X + i, o3 = o * 3; tr.reseed(o + 1);
     if (inside(f, s0 + i * ds, t0 + j * dt, 0.7) > reach) { if (job.job === 'direct') lmOk[o] = 0; continue; }
     if (job.job === 'direct') {
       let r = 0, g = 0, b = 0, lr = 0, lg = 0, lb = 0;
-      for (let k = 0; k < 4; k++) { inside(f, s0 + (i + ((k & 1) - 0.5) * 0.55) * ds, t0 + (j + ((k >> 1) - 0.5) * 0.55) * dt, 0.7); const x = ux * ps + vx * pt + nx * D, y = uy * ps + vy * pt + ny * D, z = uz * ps + vz * pt + nz * D; direct(x, y, z, nx, ny, nz, true); r += Er; g += Eg; b += Eb; lamps(x, y, z, nx, ny, nz, false, -1); lr += Mr; lg += Mg; lb += Mb; }
+      for (let k = 0; k < 4; k++) { inside(f, s0 + (i + ((k & 1) - 0.5) * 0.55) * ds, t0 + (j + ((k >> 1) - 0.5) * 0.55) * dt, 0.7); const c = off(), x = A.x * ps + B.x * pt + C.x * c + Ox, y = A.y * ps + B.y * pt + C.y * c + Oy, z = A.z * ps + B.z * pt + C.z * c + Oz; direct(x, y, z, nx, ny, nz, true); r += Er; g += Eg; b += Eb; lamps(x, y, z, nx, ny, nz, false, -1); lr += Mr; lg += Mg; lb += Mb; }
       lmDir[o3] = (r + lr) / 4; lmDir[o3 + 1] = (g + lg) / 4; lmDir[o3 + 2] = (b + lb) / 4; LAMP[o3] = lr / 4; LAMP[o3 + 1] = lg / 4; LAMP[o3 + 2] = lb / 4; continue;
     }
     if (job.job !== 'gather') return;
@@ -108,7 +112,7 @@ function facePass(f: number, job: Job): void {
     for (let k = 0; k < n; k++) {
       const a1 = frac(ja + k * G1), a2 = frac(jb + k * G2), ph = a1 * 6.283185307, rr = Math.sqrt(a2), lx = rr * Math.cos(ph), ly = rr * Math.sin(ph), lz = Math.sqrt(1 - a2);
       inside(f, s0 + (i + frac(k * 0.618034) - 0.5) * ds, t0 + (j + frac(k * 0.381966 + 0.3) - 0.5) * dt, 0.7);
-      const t = look(ux * ps + vx * pt + nx * D, uy * ps + vy * pt + ny * D, uz * ps + vz * pt + nz * D, tx * lx + bx * ly + nx * lz, ty * lx + by * ly + ny * lz, tz * lx + bz * ly + nz * lz, -1);
+      const c = off(), t = look(A.x * ps + B.x * pt + C.x * c + Ox, A.y * ps + B.y * pt + C.y * c + Oy, A.z * ps + B.z * pt + C.z * c + Oz, tx * lx + bx * ly + nx * lz, ty * lx + by * ly + ny * lz, tz * lx + bz * ly + nz * lz, -1);
       if (t < 0) { bad++; continue; }
       if (Lr > 14) Lr = 14; if (Lg > 14) Lg = 14; if (Lb > 14) Lb = 14;
       r += Lr; g += Lg; b += Lb; const Y1 = (Lr * 0.2126 + Lg * 0.7152 + Lb * 0.0722) / Math.max(lz, 0.22); gx += Y1 * lx; gy += Y1 * ly; ao += t > 72 ? 1 : t / 72;

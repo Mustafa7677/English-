@@ -67,10 +67,10 @@ async function bake(id: string): Promise<void> {
   const re = <T extends Uint8Array | Int32Array | Float32Array>(a: T, k: number): SharedArrayBuffer => { const b = new SharedArrayBuffer(a.byteLength), o = new (a.constructor as new (b: SharedArrayBuffer) => T)(b); for (let i = 0; i < nTri; i++) { const s = B.order[i]! * k; for (let j = 0; j < k; j++) o[i * k + j] = a[s + j]!; } return b; };
 
   // ---------------------------------------------------------------- shared inputs and outputs
-  const fF = new Float32Array(map.faces.length * 16), fR = new Int32Array(map.faces.length * 4), pA = new Int32Array(map.faces.length * 2), poly: number[] = [];
-  map.faces.forEach((f, i) => { const a = (f.uvRot * Math.PI) / 180; fF.set([f.n.x, f.n.y, f.n.z, f.u.x, f.u.y, f.u.z, f.v.x, f.v.y, f.v.z, f.s0, f.t0, Math.max(1e-3, f.w), Math.max(1e-3, f.h), dot(f.p[0]!, f.n), Math.cos(a), Math.sin(a)], i * 16); fR.set([f.lm!.x, f.lm!.y, f.lm!.w, f.lm!.h], i * 4); pA.set([poly.length, f.p.length], i * 2); for (const p of f.p) poly.push(dot(p, f.u), dot(p, f.v)); });
-  // outlines must run counter-clockwise in face space for the inside test
-  for (let i = 0; i < map.faces.length; i++) { const at = pA[i * 2]!, n = pA[i * 2 + 1]!; let A = 0; for (let k = 0; k < n; k++) { const a = at + k * 2, b = at + ((k + 1) % n) * 2; A += poly[a]! * poly[b + 1]! - poly[b]! * poly[a + 1]!; } if (A < 0) { const pts: number[] = []; for (let k = n - 1; k >= 0; k--) pts.push(poly[at + k * 2]!, poly[at + k * 2 + 1]!); for (let k = 0; k < n * 2; k++) poly[at + k] = pts[k]!; } }
+  const fF = new Float32Array(map.faces.length * 16), fR = new Int32Array(map.faces.length * 4), pA = new Int32Array(map.faces.length * 2), poly: number[] = [], rise: number[] = [];
+  map.faces.forEach((f, i) => { const a = (f.uvRot * Math.PI) / 180; fF.set([f.n.x, f.n.y, f.n.z, f.u.x, f.u.y, f.u.z, f.v.x, f.v.y, f.v.z, f.s0, f.t0, Math.max(1e-3, f.w), Math.max(1e-3, f.h), dot(f.p[0]!, f.n), Math.cos(a), Math.sin(a)], i * 16); fR.set([f.lm!.x, f.lm!.y, f.lm!.w, f.lm!.h], i * 4); pA.set([poly.length, f.p.length], i * 2); for (const p of f.p) { poly.push(dot(p, f.u), dot(p, f.v)); rise.push(dot(p, f.n) - dot(f.p[0]!, f.n)); } });
+  // outlines must run counter-clockwise in face space for the inside test; the first corner stays, so the fan of triangles does too
+  for (let i = 0; i < map.faces.length; i++) { const at = pA[i * 2]!, n = pA[i * 2 + 1]!; let A = 0; for (let k = 0; k < n; k++) { const a = at + k * 2, b = at + ((k + 1) % n) * 2; A += poly[a]! * poly[b + 1]! - poly[b]! * poly[a + 1]!; } if (A < 0) { const pts: number[] = [], up: number[] = []; for (let k = 0; k < n; k++) { const c = (n - k) % n; pts.push(poly[at + c * 2]!, poly[at + c * 2 + 1]!); up.push(rise[at / 2 + c]!); } for (let k = 0; k < n * 2; k++) poly[at + k] = pts[k]!; for (let k = 0; k < n; k++) rise[at / 2 + k] = up[k]!; } }
   const L: number[] = []; for (const l of map.lights) { const d = l.dir ?? v3(0, 0, -1), c = l.cone ? Math.cos((l.cone * Math.PI) / 180) : -1; L.push(l.pos.x, l.pos.y, l.pos.z, l.color[0] * l.power, l.color[1] * l.power, l.color[2] * l.power, l.radius, l.dir ? c : -1, d.x, d.y, d.z, 0); }
   const grid = walkGrid(world, map.spawns.map((s) => s.pos)), nav = generateNav(world, map); say(`navigation: ${grid.nodes.length} cells, ${nav.areas.length} areas, ${nav.spots.length} holding spots`);
 
@@ -87,7 +87,7 @@ async function bake(id: string): Promise<void> {
   const nT = lay.w * lay.h, P = map.props.length;
   const shared: Shared = {
     env, sun, nodes: B.nodes, tris: B.tris, kind: re(kind, 1), id: re(tid, 1), flags: re(flag, 1), owner: re(owner, 1), alb: re(alb, 3), vid: re(vid, 3), chunk: re(chunk, 1),
-    face: sharedF(fF), rect: sharedI(fR), polyAt: sharedI(pA), poly: sharedF(poly), lmW: lay.w, lmH: lay.h, vPos: sharedF(vPos), vNor: sharedF(vNor), lights: sharedF(L),
+    face: sharedF(fF), rect: sharedI(fR), polyAt: sharedI(pA), poly: sharedF(poly), rise: sharedF(rise), lmW: lay.w, lmH: lay.h, vPos: sharedF(vPos), vNor: sharedF(vNor), lights: sharedF(L),
     lmDir: sab(nT * 3), lmLamp: sab(nT * 3), lmInd: [sab(nT * 3), sab(nT * 3)], lmGrad: sab(nT * 2), lmAo: sab(nT), lmOk: sab(nT, 1), vDir: sab(nVert * 3), vLamp: sab(nVert * 3), vInd: [sab(nVert * 3), sab(nVert * 3)], vOk: sab(nVert, 1),
     pAt: sharedF(pAt), pSh: sab(P * 12), gAt: sharedF(gAt), gSh: sab(gAt.length * 4), gOk: sab(gAt.length / 3, 1), cAt: sharedF(cAt), cBits: sab(nCell * stride, 1), cStride: stride, counter: sab(1),
   };

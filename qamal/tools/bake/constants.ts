@@ -4,8 +4,8 @@ import type { EnvDef } from '../../src/Maps/types.ts';
 export interface Shared {
   env: EnvDef; sun: { x: number; y: number; z: number };
   nodes: SharedArrayBuffer; tris: SharedArrayBuffer; kind: SharedArrayBuffer; id: SharedArrayBuffer; flags: SharedArrayBuffer; owner: SharedArrayBuffer; alb: SharedArrayBuffer; vid: SharedArrayBuffer; chunk: SharedArrayBuffer;
-  /** 16 floats per face: n u v s0 t0 w h d cos sin; then the outline in face space. */
-  face: SharedArrayBuffer; rect: SharedArrayBuffer; polyAt: SharedArrayBuffer; poly: SharedArrayBuffer; lmW: number; lmH: number;
+  /** 16 floats per face: n u v s0 t0 w h d cos sin; then the outline in face space and how far each corner stands off the plane. */
+  face: SharedArrayBuffer; rect: SharedArrayBuffer; polyAt: SharedArrayBuffer; poly: SharedArrayBuffer; rise: SharedArrayBuffer; lmW: number; lmH: number;
   vPos: SharedArrayBuffer; vNor: SharedArrayBuffer; lights: SharedArrayBuffer;
   lmDir: SharedArrayBuffer; lmLamp: SharedArrayBuffer; lmInd: [SharedArrayBuffer, SharedArrayBuffer]; lmGrad: SharedArrayBuffer; lmAo: SharedArrayBuffer; lmOk: SharedArrayBuffer;
   vDir: SharedArrayBuffer; vLamp: SharedArrayBuffer; vInd: [SharedArrayBuffer, SharedArrayBuffer]; vOk: SharedArrayBuffer;
