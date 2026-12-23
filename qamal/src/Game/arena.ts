@@ -1,4 +1,5 @@
 /** The town as a place where bullets and blades land: walls, panes, and whoever stands in the way. */
+import { LOB } from '../Config/index.ts';
 import { seat } from '../Maps/recess.ts';
 import type { MapData } from '../Maps/types.ts';
 import { MASK } from '../Physics/surfaces.ts';
@@ -8,7 +9,7 @@ import { fly, type Flight, type HitGroup, type Shootable } from '../Weapons/ball
 import { carried, usable, type ArmsState } from '../Weapons/arms.ts';
 import { weapon, type WeaponDef } from '../Weapons/defs.ts';
 import { Airborne } from './airborne.ts';
-import type { CutEvent } from './session.ts';
+import { HOW, type CutEvent } from './session.ts';
 
 /** Directions in which a swinging blade looks for something, degrees sideways and down. */
 const FAN = [[0, 0], [8, 0], [-8, 0], [0, 9], [16, 3], [-16, 3], [24, 5], [-24, 5]] as const;
@@ -32,8 +33,10 @@ export class Arena {
   volley(from: V3, dirs: readonly V3[], w: WeaponDef, bodies: readonly Shootable[]): Flight[] { return dirs.map((d) => this.seated(fly(this.world, bodies, from, d, w))); }
   /** Holes in a door are where the door is, though the solid of the wall goes straight across it. */
   private seated(f: Flight): Flight { const { recesses } = this.map; for (const i of f.impacts) if (i.kind === 'wall' || i.kind === 'exit') Object.assign(i, seat(recesses, i, i.kind === 'exit' ? scale(f.dir, -1) : f.dir)); return f; }
-  /** Panes break and smoke is torn; everything that hit a body is handed over in order. */
-  spend(flights: readonly Flight[], onBody: (id: number, damage: number, group: HitGroup, dir: V3, p: V3) => void): void { for (const f of flights) { this.air.pierce(f.from, f.end); for (const i of f.impacts) { if (i.kind === 'glass') this.smash(i.brush!.id, i.p, f.dir); else if (i.kind === 'body') onBody(i.body!, i.damage, i.group!, f.dir, i.p); } } }
+  /** Panes break and smoke is torn; everything that hit a body is handed over in order, with what the bullet had to go through (bits of HOW). */
+  spend(flights: readonly Flight[], onBody: (id: number, damage: number, group: HitGroup, dir: V3, p: V3, how: number) => void): void {
+    for (const f of flights) { const veiled = this.air.clouds.length > 0 && this.air.murk(f.from, f.end) > LOB.blind; this.air.pierce(f.from, f.end); let how = veiled ? HOW.SMOKE : 0; for (const i of f.impacts) { if (i.kind === 'glass') this.smash(i.brush!.id, i.p, f.dir); else if (i.kind === 'wall') how |= HOW.WALL; else if (i.kind === 'body') onBody(i.body!, i.damage, i.group!, f.dir, i.p, how); } }
+  }
 
   /** What a blast does to the town: panes near by break, smoke is blown away. */
   blast(p: V3, radius: number): void {

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BOMB } from '../Config/index.ts';
 import { ATTACK, DEFEND, turn } from '../Game/siege.ts';
 import { B } from '../Input/buttons.ts';
+import { v3 } from '../Physics/vec.ts';
 import { atRim } from '../UI/hudMath.ts';
 import { deedOf, endOf } from '../UI/matchMath.ts';
 import { apart, blipsOf, callOf, clock, plateOf, pointersOf } from '../UI/siegeMath.ts';
@@ -12,7 +13,7 @@ import { Pilot } from './pilot.ts';
 describe('the plate of a round with the bomb', () => {
   it('shows time as on a clock, and a second that has begun counts whole', () => { expect([100, 99.2, 60, 59.01, 9.5, 0.2, 0, -3].map(clock)).toEqual(['1:40', '1:40', '1:00', '1:00', '0:10', '0:01', '0:00', '0:00']); });
   it('tells the round, who still stands and how many rounds are won, the own side first', () => {
-    const p = new Pilot().go(), a = plateOf(p.m, p.s); expect(a).toMatchObject({ round: 1, site: null, time: '1:40' }); expect(a.halves).toEqual([{ up: 3, all: 3, wins: 0 }, { up: 3, all: 3, wins: 0 }]);
+    const p = new Pilot().go(), a = plateOf(p.m, p.s); expect(a).toMatchObject({ round: 1, site: null, time: '1:55' }); expect(a.halves).toEqual([{ up: 3, all: 3, wins: 0 }, { up: 3, all: 3, wins: 0 }]);
     p.fell(p.side(DEFEND)[0]!); expect(plateOf(p.m, p.s).halves.map((h) => h.up)).toEqual([3, 2]); p.s.wins = [1, 4]; expect(plateOf(p.m, p.s).halves.map((h) => h.wins)).toEqual([1, 4]); turn(p.m.me); expect(plateOf(p.m, p.s).halves.map((h) => h.wins)).toEqual([4, 1]);
   });
   it('says where the bomb ticks, and for how long', () => { const p = new Pilot().planted('B'), a = plateOf(p.m, p.s); expect(a.site).toBe('B'); expect(a.time).toBe(clock(BOMB.fuse)); });
@@ -35,7 +36,7 @@ describe('what the picture and the small map point out', () => {
     const p = new Pilot().go(); expect(pointersOf(p.m, p.s, p.m.me, false).map((q) => q.id)).toEqual(['A', 'B']); const at = p.at('A'); p.put(p.m.me, at).wait(0.1); const l = pointersOf(p.m, p.s, p.m.me, false); expect(l.map((q) => q.id)).toEqual(['B']); const b = p.m.map.sites.find((x) => x.id === 'B')!; expect(l[0]!.p.x).toBe((b.x0 + b.x1) / 2); expect(l[0]!.p.z).toBeGreaterThan(b.z0 + 40);
   });
   it('a bomb that lies there: attackers know of it, defenders only when they see it', () => {
-    const p = new Pilot().go(); expect(pointersOf(p.m, p.s, p.m.me, false).some((q) => q.kind === 'bomb'), 'it is carried').toBe(false); p.wait(0.05, B.DROP); expect(p.s.bomb.by).toBeNull(); p.m.me.player.pos.x -= 300; const bomb = (sees: boolean): boolean => pointersOf(p.m, p.s, p.m.me, sees).some((q) => q.kind === 'bomb'), blip = (sees: boolean): boolean => blipsOf(p.m, p.s, p.m.me, sees).some((q) => q.kind === 'bomb');
+    const p = new Pilot().go(); expect(pointersOf(p.m, p.s, p.m.me, false).some((q) => q.kind === 'bomb'), 'it is carried').toBe(false); p.put(p.m.me, v3(-350, -1300, 0)).wait(0.3).wait(0.05, B.DROP); expect(p.s.bomb.by).toBeNull(); p.m.me.player.pos.x -= 300; const bomb = (sees: boolean): boolean => pointersOf(p.m, p.s, p.m.me, sees).some((q) => q.kind === 'bomb'), blip = (sees: boolean): boolean => blipsOf(p.m, p.s, p.m.me, sees).some((q) => q.kind === 'bomb');
     expect([bomb(false), blip(false)]).toEqual([true, true]); turn(p.m.me); expect([bomb(false), blip(false)]).toEqual([false, false]); expect([bomb(true), blip(true)]).toEqual([true, true]);
   });
   it('nothing of the bomb as long as nobody has been given it', () => { const p = new Pilot(); p.s.bomb.by = null; expect(p.s.stage).toBe('ready'); expect(pointersOf(p.m, p.s, p.m.me, true).map((q) => q.kind)).toEqual(['site', 'site']); expect(blipsOf(p.m, p.s, p.m.me, true).map((q) => q.kind)).toEqual(['site', 'site']); });

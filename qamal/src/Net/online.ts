@@ -7,23 +7,25 @@ import { Brain } from '../Bots/brain.ts';
 import type { NavMesh } from '../Bots/navmesh.ts';
 import { DT } from '../Config/index.ts';
 import type { Arena } from '../Game/arena.ts';
+import { absorb } from '../Game/armor.ts';
 import { newFighter, type Fighter } from '../Game/fighter.ts';
 import { kitOf } from '../Game/kit.ts';
 import { AGAIN, alone, Match, type Rules } from '../Game/match.ts';
 import { BOT_NAMES } from '../Game/names.ts';
+import type { Thing } from '../Game/loot.ts';
 import type { Command, GameEvent } from '../Game/session.ts';
 import { turn } from '../Game/siege.ts';
 import type { MapData } from '../Maps/types.ts';
 import { add, ma, scale, v3, type V3 } from '../Physics/vec.ts';
 import { eyePos } from '../Player/moveState.ts';
-import { fromBelow, inHand, newArms } from '../Weapons/arms.ts';
+import { carried, fromBelow, inHand, insert, newArms, type Carried } from '../Weapons/arms.ts';
 import type { HitGroup } from '../Weapons/ballistics.ts';
 import { weapon, type WeaponDef } from '../Weapons/defs.ts';
 import type { Launch } from '../Weapons/lob.ts';
 import type { Link } from './link.ts';
 import { Puppet } from './puppet.ts';
 import { Timeline } from './timeline.ts';
-import { pack, unpack, type Fall, type Hit, type News, type Person, type Toss } from './wire.ts';
+import { pack, unpack, type Fall, type Hit, type Laid, type News, type Person, type Toss } from './wire.ts';
 
 /** Ticks between two messages; seconds after which a page that says nothing is taken out; seconds for which hits and falls are repeated. */
 const EVERY = 3, SILENT = 3, REPEAT = 1.2;
@@ -45,7 +47,7 @@ interface Deeds { uses: number; stab: boolean; empty: boolean }
 export class Online extends Match {
   readonly link: Link; private now: () => number; private peers = new Map<string, Peer>(); /** When pages have gone. */ private gone = new Map<string, number>(); /** Everybody whom other pages move. */ private folk = new Map<number, Puppet>();
   /** How often the room has had a keeper, if this page is it; otherwise 0. */ private term = 0; /** Who keeps the room, if it is another page, and that page's term. */ private boss: string | null = null; private bossTerm = 0; /** Number of the round, 0 as long as nothing is known. */ private round = 0;
-  /** The player has not come in yet. */ absent = true; /** The player is not at the keys: once down, they stay down. */ away = false; /** So a round has begun without them. */ private missed = false; /** The town in which the room plays, if this page has another one; nobody can come in from here. */ abroad: string | null = null; /** The town in which it will go on. */ private next: string | null = null; /** Since when the line is broken, and whether for good. */ private cut: number | null = null; private shut = false; private hits: (Hit & { at: number })[] = []; private falls: (Fall & { at: number })[] = []; /** Grenades of those who are played here. */ private thrown: (Toss & { at: number; /** Seconds for which it is worth a word. */ long: number })[] = []; /** Numbers of the grenades of other pages that have been shown. */ private shown = new Map<string, Set<number>>(); private tells = 0; private count = 0; private quiet = 0; private was: number; private deeds = new WeakMap<Fighter, Deeds>(); private struck: Extract<GameEvent, { type: 'hit' }> | null = null; /** Kills of people who have left. */ private past = new Map<number, { team: number; kills: number }>(); /** The same as the keeper of the room says. */ private told: [number, number] = [0, 0];
+  /** The player has not come in yet. */ absent = true; /** The player is not at the keys: once down, they stay down. */ away = false; /** So a round has begun without them. */ private missed = false; /** The town in which the room plays, if this page has another one; nobody can come in from here. */ abroad: string | null = null; /** The town in which it will go on. */ private next: string | null = null; /** Since when the line is broken, and whether for good. */ private cut: number | null = null; private shut = false; private hits: (Hit & { at: number })[] = []; private falls: (Fall & { at: number })[] = []; /** Things that people who are played here have let go or taken. */ private laid: (Laid & { at: number })[] = []; private taken: { id: number; at: number }[] = []; /** Grenades of those who are played here. */ private thrown: (Toss & { at: number; /** Seconds for which it is worth a word. */ long: number })[] = []; /** Numbers of the grenades of other pages that have been shown. */ private shown = new Map<string, Set<number>>(); private tells = 0; private count = 0; private quiet = 0; private was: number; private deeds = new WeakMap<Fighter, Deeds>(); private struck: Extract<GameEvent, { type: 'hit' }> | null = null; /** What people who are played elsewhere carry. */ private packs = new Map<number, string[]>(); /** Kills of people who have left. */ private past = new Map<number, { team: number; kills: number }>(); /** The same as the keeper of the room says. */ private told: [number, number] = [0, 0];
 
   constructor(place: MapData | Arena, loadout: readonly string[], o: Entry) {
     super(place, loadout, o.rules ?? NOTHING, o.seed, o.nav, o.name); this.link = o.link; this.now = o.now ?? ((): number => performance.now() / 1000); this.was = this.now(); this.me.dead = Infinity; if (o.rules) { this.term = o.before ? o.before.term + 2 : 1; this.round = 1; } // more than somebody who has begun to keep the room meanwhile, because they had not heard where it goes
@@ -67,8 +69,11 @@ export class Online extends Match {
 
   /** The player comes in: on the smaller side, away from enemies, in a race where the last one is. */
   enter(): void {
-    if (!this.absent || !this.open) return; const m = this.me, mode = this.rules.mode; this.absent = false; m.team = 0; m.team = alone(mode) ? 0 : mode === 'together' ? 1 : this.smaller(); if (mode === 'race' && this.people.length) m.kills = Math.max(m.kills, Math.min(...this.people.map((f) => f.kills))); m.look = m.team ? (m.team === 1 ? 'att' : 'def') : [...this.folk.values()].filter((p) => !p.bot).length % 2 ? 'def' : 'att'; this.place(m, true); if (this.siege && !this.siege.open) m.dead = Infinity; this.missed = false; this.quiet = 0;
+    if (!this.absent || !this.open) return; const m = this.me, mode = this.rules.mode; this.absent = false; m.team = 0; m.team = alone(mode) ? 0 : mode === 'together' ? 1 : this.siege ? this.fewer() : this.smaller(); if (this.siege) m.money = this.purse(m.team); if (mode === 'race' && this.people.length) m.kills = Math.max(m.kills, Math.min(...this.people.map((f) => f.kills))); m.look = m.team ? (m.team === 1 ? 'att' : 'def') : [...this.folk.values()].filter((p) => !p.bot).length % 2 ? 'def' : 'att'; this.place(m, true); if (this.siege && !this.siege.open) m.dead = Infinity; this.missed = false; this.quiet = 0;
   }
+  override bot(f: Fighter): boolean { return f.kind === 'bot' || (this.folk?.get(f.id)?.bot ?? false); }
+  /** With the bomb bots make room, so only people count: the side with fewer of them, or the one that has fewer in all. */
+  private fewer(): number { const n = [0, 0]; for (const f of this.people) if (f.team && !this.bot(f)) n[f.team - 1]!++; return n[0] === n[1] ? this.smaller() : n[1]! < n[0]! ? 2 : 1; }
   leave(): void { this.release().leave(); }
   /** Stops listening and gives the line back, for a room that goes on in another town. */
   release(): Link { const l = this.link; l.onState = l.onLeave = l.onLine = l.onEnd = () => {}; return l; }
@@ -79,20 +84,20 @@ export class Online extends Match {
   override tick(c: Command): void {
     const now = this.now(); if (now - this.was > 0.5) for (const p of this.peers.values()) if (p.here) p.heard = Math.max(p.heard, now - 0.1); this.was = now; // this page has slept, not the others
     this.watch(now); this.follow(now); if (this.away && this.me.dead > 0) this.me.dead = Math.max(this.me.dead, 0.4); if (this.missed && this.present) { this.missed = false; if (this.siege?.open) { this.place(this.me, true); this.emit({ type: 'spawn' }); } }
-    super.tick(c); if (this.term && this.phase === 'play' && !this.siege) for (const f of this.all) { const n = f.team ? this.sides[f.team - 1]! : f.kills; if (n >= this.rules.goal) { super.judge(f); break; } } if (--this.quiet <= 0) { this.quiet = EVERY; this.tell(); }
+    super.tick(c); if (this.term && this.phase === 'play' && !this.siege) for (const f of this.all) { const n = f.team ? this.sides[f.team - 1]! : f.kills; if (n >= this.rules.goal) { super.judge(f); break; } } if (this.term && this.siege?.open && this.people.filter((f) => f.kind === 'bot').length > this.wanted) this.fill(); if (--this.quiet <= 0) { this.quiet = EVERY; this.tell(); }
   }
   /** Only the keeper ends a round, and once in every tick is enough. */
   protected override judge(): void {}
   protected override over(): void { if (this.term) this.restart(); else this.left = 0; }
   /** Begins anew for everybody; only the keeper can. */
   override restart(): void { if (this.term) super.restart(); }
-  override renew(clean = false): void { if (this.term) this.round++; this.hits = []; this.falls = []; this.thrown = []; if (clean) { this.past.clear(); this.told = [0, 0]; for (const p of this.folk.values()) p.f.kills = p.f.deaths = 0; } super.renew(clean); this.missed = !this.absent && !this.present; }
+  override renew(clean = false): void { if (this.term) this.round++; this.hits = []; this.falls = []; this.thrown = []; this.laid = []; this.taken = []; if (clean) { this.past.clear(); this.told = [0, 0]; for (const p of this.folk.values()) p.f.kills = p.f.deaths = p.f.assists = p.f.stars = p.f.dealt = 0; } super.renew(clean); this.missed = !this.absent && !this.present; }
 
   // ---------------------------------------------------------------- what others do
   /** Puts everybody whom other pages play where they were a moment ago. */
   private follow(now: number): void {
     const seen = new Set<number>(); for (const p of this.peers.values()) {
-      const m = p.here ? p.line.look(now, DT) : null; if (!m) continue; for (const b of m.b.people) { if (!this.may(p, m.b, b)) continue; const o = this.puppet(p, b, m.b); if (!o) continue; seen.add(b.id); const f = o.f, had = f.works; f.works = b.works && !b.down; if (had && !f.works) f.arms.phase = 'none'; f.sheds = b.sheds ? DT : 0; if (m.b.round === this.round) { Object.assign(f, { team: b.team, look: b.look, kills: b.kills, deaths: b.deaths, wish: b.wish ? 3 - b.team : 0 }); }
+      const m = p.here ? p.line.look(now, DT) : null; if (!m) continue; for (const b of m.b.people) { if (!this.may(p, m.b, b)) continue; const o = this.puppet(p, b, m.b); if (!o) continue; seen.add(b.id); this.packs.set(b.id, b.pack); const f = o.f, had = f.works; f.works = b.works && !b.down; if (had && !f.works) f.arms.phase = 'none'; f.sheds = b.sheds ? DT : 0; if (m.b.round === this.round) { Object.assign(f, { team: b.team, look: b.look, kills: b.kills, deaths: b.deaths, wish: b.wish ? 3 - b.team : 0, money: b.money, armor: b.armor, helmet: b.helmet, tools: b.tools, ready: b.ready, assists: b.assists, stars: b.stars, dealt: b.dealt }); }
         if (o.step(m.a.people.find((x) => x.id === b.id) ?? b, b, m.k, m.ahead, { world: this.world, bodies: [], rng: this.rng, frozen: false, emit: (e) => this.does(f, e) })) this.emit({ type: 'revive', who: f }); }
     }
     // bots stay as they are until somebody keeps the room again
@@ -115,37 +120,43 @@ export class Online extends Match {
   protected override voice(f: Fighter): (e: GameEvent) => void {
     const say = super.voice(f); if (f.kind === 'far') return say; let d = this.deeds.get(f); if (!d) this.deeds.set(f, (d = { uses: 0, stab: false, empty: false })); const own = d; return (e) => { if (e.type === 'fire' || e.type === 'swing' || e.type === 'throw') { own.uses++; if (e.type === 'swing') own.stab = e.stab; else if (e.type === 'throw') own.stab = fromBelow(e.power); } else if (e.type === 'reload') own.empty = e.empty; say(e); };
   }
-  protected override strike(f: Fighter, o: Fighter, damage: number, group: HitGroup, w: WeaponDef, dir: V3, p: V3, from?: V3): void { if (f === this.me) this.struck = { type: 'hit', id: o.id, group, damage, killed: false, p }; super.strike(f, o, damage, group, w, dir, p, from); }
+  protected override strike(f: Fighter, o: Fighter, damage: number, group: HitGroup, w: WeaponDef, dir: V3, p: V3, from?: V3, how = 0): void { if (f === this.me) this.struck = { type: 'hit', id: o.id, group, damage: Math.min(o.hp, absorb(o, damage, group, w).health), killed: false, p }; super.strike(f, o, damage, group, w, dir, p, from, how); }
   protected override toss(f: Fighter, w: WeaponDef, l: Launch): void { const g = w.grenade!; this.thrown.push({ n: ++this.count, by: f.id, w: w.id, age: 0, pos: l.pos, vel: l.vel, at: this.time, long: g.trigger === 'rest' ? SPENT + (g.duration ?? 0) + (g.fade ?? 0) : REPEAT }); super.toss(f, w, l); }
   /** Blows to people who are played elsewhere are sent there. */
-  override hurt(o: Fighter, damage: number, by: Fighter | null, group: HitGroup, w: WeaponDef | null, dir: V3, from?: V3): boolean {
-    if (o.kind !== 'far') return super.hurt(o, damage, by, group, w, dir, from); if (o.dead > 0 || o.safe > 0 || this.phase !== 'play' || !by || !w) return false; this.hits.push({ n: ++this.count, who: o.id, by: by.id, w: w.id, group, damage, dir, at: this.time }); return false;
+  override hurt(o: Fighter, damage: number, by: Fighter | null, group: HitGroup, w: WeaponDef | null, dir: V3, from?: V3, how = 0): boolean {
+    if (o.kind !== 'far') return super.hurt(o, damage, by, group, w, dir, from, how); if (o.dead > 0 || o.safe > 0 || this.phase !== 'play' || !by || !w) return false; if (this.siege?.stage !== 'ready') by.dealt += Math.min(o.hp, absorb(o, damage, group, w).health); this.hits.push({ n: ++this.count, who: o.id, by: by.id, w: w.id, group, damage, dir, how, at: this.time }); return false;
   }
-  protected override fell(o: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean, dir: V3): void { this.falls.push({ n: ++this.count, who: o.id, by: by?.id ?? 0, w: w?.id ?? null, head, dir, at: this.time }); super.fell(o, by, w, head, dir); }
+  protected override fell(o: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean, dir: V3, how = 0): void { this.falls.push({ n: ++this.count, who: o.id, by: by?.id ?? 0, w: w?.id ?? null, head, dir, how, aid: this.aid(o, by)?.id ?? 0, at: this.time }); super.fell(o, by, w, head, dir, how); }
+  protected override lay(f: Fighter, c: Carried | null, far: number, turn = 0): Thing | null { const t = super.lay(f, c, far, turn); if (t) this.laid.push({ ...this.lying(t), at: this.time }); return t; }
+  override take(f: Fighter, t: Thing): void { this.taken.push({ id: t.id, at: this.time }); super.take(f, t); }
+  private lying(t: Thing): Laid { return { id: t.id, w: t.w?.id ?? null, mag: t.mag, reserve: t.reserve, p: t.p, yaw: t.yaw, by: t.by }; }
 
   // ---------------------------------------------------------------- messages
   private tell(): void {
-    const t = this.time, fresh = <T extends { at: number }>(l: T[]): T[] => l.filter((x) => t - x.at < REPEAT); this.hits = fresh(this.hits); this.falls = fresh(this.falls); this.thrown = this.thrown.filter((x) => t - x.at < x.long); const old = ++this.tells % SELDOM === 0; const gone = this.next !== null, own = gone ? [] : this.all.filter((f) => f.kind === 'bot' || (f === this.me && !this.absent)), w = this.winner;
-    this.link.send(pack({ t, me: this.me.id, name: this.me.name, term: this.term, round: gone ? 0 : this.round, people: own.map((f) => this.report(f)), hits: this.hits, falls: this.falls, throws: this.thrown.filter((x) => old || t - x.at < REPEAT).map((x) => ({ ...x, age: t - x.at })), glass: this.arena.broken, keeper: this.term ? { map: this.next ?? this.map.meta.id, over: this.phase === 'end', left: Math.max(0, this.left), winner: w === null ? 0 : typeof w === 'number' ? -w : w.id, rules: this.rules, past: this.before } : null, siege: this.term && !gone ? this.siege?.state ?? null : null }));
+    const t = this.time, fresh = <T extends { at: number }>(l: T[]): T[] => l.filter((x) => t - x.at < REPEAT); this.hits = fresh(this.hits); this.falls = fresh(this.falls); this.thrown = this.thrown.filter((x) => t - x.at < x.long); this.laid = fresh(this.laid); this.taken = fresh(this.taken); const old = ++this.tells % SELDOM === 0, lie = this.loot.things, all = old && this.term > 0 && lie.length ? Array.from({ length: Math.min(8, lie.length) }, (_, i) => this.lying(lie[((this.tells / SELDOM) * 8 + i) % lie.length]!)).filter((x) => !this.laid.some((y) => y.id === x.id)) : []; const gone = this.next !== null, own = gone ? [] : this.all.filter((f) => f.kind === 'bot' || (f === this.me && !this.absent)), w = this.winner;
+    this.link.send(pack({ t, me: this.me.id, name: this.me.name, term: this.term, round: gone ? 0 : this.round, people: own.map((f) => this.report(f)), hits: this.hits, falls: this.falls, throws: this.thrown.filter((x) => old || t - x.at < REPEAT).map((x) => ({ ...x, age: t - x.at })), laid: gone ? [] : [...all, ...this.laid], taken: gone ? [] : this.taken.map((x) => x.id), glass: this.arena.broken, keeper: this.term ? { map: this.next ?? this.map.meta.id, over: this.phase === 'end', left: Math.max(0, this.left), winner: w === null ? 0 : typeof w === 'number' ? -w : w.id, rules: this.rules, past: this.before } : null, siege: this.term && !gone ? this.siege?.state ?? null : null }));
   }
   private report(f: Fighter): Person {
-    const s = f.player, a = f.arms, d = this.deeds.get(f), loads = a.phase === 'reload' || a.phase === 'shellStart' || a.phase === 'shell' || a.phase === 'pin' || a.phase === 'held'; return { id: f.id, team: f.team, look: f.look, pos: s.pos, vel: s.vel, yaw: f.yaw, pitch: f.pitch, duck: s.duck, ground: s.onGround, ladder: s.onLadder, down: f.dead > 0, safe: f.safe > 0, reload: loads ? (a.phase === 'reload' && d?.empty ? 'full' : 'part') : 'no', weapon: inHand(a).w.id, hp: f.hp, uses: d?.uses ?? 0, stab: d?.stab ?? false, kills: f.kills, deaths: f.deaths, life: f.life, bot: f.kind === 'bot' ? BOT_NAMES.indexOf(f.name) : -1, works: f.works, sheds: f.sheds > 0, wish: f.wish !== 0 };
+    const s = f.player, a = f.arms, d = this.deeds.get(f), loads = a.phase === 'reload' || a.phase === 'shellStart' || a.phase === 'shell' || a.phase === 'pin' || a.phase === 'held'; return { id: f.id, team: f.team, look: f.look, pos: s.pos, vel: s.vel, yaw: f.yaw, pitch: f.pitch, duck: s.duck, ground: s.onGround, ladder: s.onLadder, down: f.dead > 0, safe: f.safe > 0, reload: loads ? (a.phase === 'reload' && d?.empty ? 'full' : 'part') : 'no', weapon: inHand(a).w.id, hp: f.hp, uses: d?.uses ?? 0, stab: d?.stab ?? false, kills: f.kills, deaths: f.deaths, life: f.life, bot: f.kind === 'bot' ? BOT_NAMES.indexOf(f.name) : -1, works: f.works, sheds: f.sheds > 0, wish: f.wish !== 0, money: f.money, armor: f.armor, helmet: f.helmet, tools: f.tools, ready: f.ready, assists: f.assists, stars: f.stars, dealt: f.dealt, pack: this.siege ? a.items.flatMap((x) => (x.w.melee ? [] : x.w.grenade ? Array<string>(x.mag).fill(x.w.id) : [x.w.id])) : [] };
   }
   private hear(from: string, x: unknown): void {
     const n = unpack(x), now = this.now(); if (!n || from === this.link.me || now - (this.gone.get(from) ?? -ECHO) < ECHO) return; let p = this.peers.get(from); if (p && p.last.me !== n.me) { this.lose(from); p = undefined; }
     if (!p) { p = { label: from, line: new Timeline(), last: n, heard: now, here: true, hit: Math.max(0, ...n.hits.map((h) => h.n)), fall: Math.max(0, ...n.falls.map((h) => h.n)) }; this.peers.set(from, p); } if (!p.line.push(n, now)) return; p.last = n; p.heard = now; p.here = true; this.obey(p, n);
     // hits and falls count once, and only in the round in which they happen
     const same = n.round === this.round; for (const h of n.hits) if (h.n > p.hit) { p.hit = h.n; if (same) this.struckBy(p, h); } for (const d of n.falls) if (d.n > p.fall) { p.fall = d.n; if (same) this.fallen(p, d); }
+    if (same && this.siege) { for (const id of n.taken) { const t = this.loot.take(id); if (t) this.emit({ type: 'loot', what: 'taken', thing: t, who: null }); } for (const x of n.laid) this.lies(x); }
     if (same) for (const x of n.throws) this.fly(p, x); if (same && n.glass) this.map.glass.forEach((g, i) => { if (n.glass & (1 << i) && !(this.arena.broken & (1 << i))) this.arena.break(i, scale(g.corners.reduce((s, c) => add(s, c), v3()), 1 / g.corners.length), g.n); });
   }
   /** Somebody who is played by that page. */
   private of(p: Peer, id: number): Fighter | null { const o = this.folk.get(id); return o && o.by === p.label ? o.f : null; }
   /** A grenade of another page takes the same way here. */
   private fly(p: Peer, x: Toss): void { let s = this.shown.get(p.label); if (!s) this.shown.set(p.label, (s = new Set())); if (s.has(x.n)) return; s.add(x.n); this.air.toss(weapon(x.w), { pos: x.pos, vel: x.vel }, this.of(p, x.by), this.onAir, x.age + WAY); }
-  private struckBy(p: Peer, h: Hit): void { const by = this.of(p, h.by), o = this.all.find((f) => f.id === h.who && f.kind !== 'far'), w = weapon(h.w); if (by && o) this.hurt(o, h.damage, by, h.group, w, h.dir, w.grenade ? ma(o.player.pos, h.dir, -100) : undefined); }
+  /** Something lies there that somebody elsewhere has let go. */
+  private lies(x: Laid): void { const who = this.all.find((f) => f.id === x.by) ?? null, at = who?.player.pos ?? x.p, t: Thing = { ...x, w: x.w ? weapon(x.w) : null, from: v3(at.x, at.y, at.z + 40), age: 0 }; if (this.loot.lay(t)) this.emit({ type: 'loot', what: 'laid', thing: t, who }); }
+  private struckBy(p: Peer, h: Hit): void { const by = this.of(p, h.by), o = this.all.find((f) => f.id === h.who && f.kind !== 'far'), w = weapon(h.w); if (by && o) this.hurt(o, h.damage, by, h.group, w, h.dir, w.grenade ? ma(o.player.pos, h.dir, -100) : undefined, h.how); }
   private fallen(p: Peer, d: Fall): void {
-    const o = this.of(p, d.who), q = this.folk.get(d.who); if (!o || !q || o.dead > 0) return; const by = d.by ? this.all.find((f) => f.id === d.by) ?? null : null, w = d.w ? weapon(d.w) : null; q.over = o.life; o.dead = Infinity; o.hp = 0; o.deaths++; if (by && by !== o && by.kind !== 'far' && this.phase === 'play') by.kills++;
-    this.emit({ type: 'kill', who: o, by, w, head: d.head, dir: d.dir }); if (by === this.me && this.struck?.id === o.id) this.emit({ ...this.struck, killed: true });
+    const o = this.of(p, d.who), q = this.folk.get(d.who); if (!o || !q || o.dead > 0) return; const by = d.by ? this.all.find((f) => f.id === d.by) ?? null : null, w = d.w ? weapon(d.w) : null; q.over = o.life; o.dead = Infinity; o.hp = 0; o.deaths++; const aid = d.aid ? this.all.find((f) => f.id === d.aid) ?? null : null; if (this.phase === 'play') { if (by && by !== o) { this.siege?.note(by); if (by.kind !== 'far') this.credit(by, w); } if (aid && aid.kind !== 'far') aid.assists++; }
+    this.emit({ type: 'kill', who: o, by, w, head: d.head, dir: d.dir, aid, how: d.how }); if (by === this.me && this.struck?.id === o.id) this.emit({ ...this.struck, killed: true });
   }
 
   // ---------------------------------------------------------------- who keeps the room
@@ -153,7 +164,7 @@ export class Online extends Match {
   private obey(p: Peer, n: News): void {
     if (!n.term) { if (this.boss === p.label) this.boss = null; return; } const mine = this.term || this.bossTerm, who = this.term ? this.link.me : this.boss ?? '\uffff'; if (this.boss !== p.label && (n.term < mine || (n.term === mine && p.label > who))) return; if (this.term) this.resign(p.label); this.boss = p.label; this.bossTerm = n.term;
     const k = n.keeper; if (!k) return; this.abroad = k.map === this.map.meta.id ? null : k.map; if (this.abroad) return; this.rules = { ...k.rules }; this.told = k.past; const first = !this.round, x = n.siege; if (first) this.arrange(); const s = this.siege;
-    if (n.round !== this.round) { this.round = n.round; if (first) this.arena.mend(); else { if (s && x && (x.turns - s.turns) % 2) turn(this.me); this.renew(!s || !x || x.match !== s.match); } if (s && x) { s.follow(x, this.carrier(x.by), first); if (!first && !s.open) this.me.dead = Infinity; } } else if (s && x) s.follow(x, this.carrier(x.by));
+    if (n.round !== this.round) { this.round = n.round; if (first) this.arena.mend(); else { if (s && x) { s.settle(x); if ((x.turns - s.turns) % 2) { turn(this.me); this.anew(); } } this.renew(!s || !x || x.match !== s.match); } if (s && x) { s.follow(x, this.carrier(x.by), first); if (!first && !s.open) this.me.dead = Infinity; } } else if (s && x) s.follow(x, this.carrier(x.by));
     if (k.over && this.phase !== 'end') { this.phase = 'end'; this.winner = k.winner < 0 ? -k.winner : this.all.find((f) => f.id === k.winner) ?? null; this.emit({ type: 'round', phase: 'end' }); } if (this.phase === 'end') this.left = k.left;
   }
   private carrier(id: number): Fighter | null { return id ? this.all.find((f) => f.id === id) ?? null : null; }
@@ -162,7 +173,7 @@ export class Online extends Match {
     for (const p of this.peers.values()) if (p.here && now - p.heard > SILENT) { p.here = false; if (this.boss === p.label) this.boss = null; }
     // the first of those who know the room keeps it from now on
     if (this.term || this.boss || !this.round) return; for (const p of this.peers.values()) if (p.here && p.last.round && p.label < this.link.me) return; this.term = this.bossTerm + 1;
-    for (const o of [...this.folk.values()]) if (o.bot) { const f = o.f; this.folk.delete(f.id); f.kind = 'bot'; f.dead = f.dead > 0 ? (this.siege ? Infinity : AGAIN) : 0; const w = inHand(f.arms).w; f.arms = newArms(kitOf(w.slot === 1 ? w.id : 'qasqyr', w.slot === 2 ? w.id : 'tulki').map(weapon)); this.deeds.set(f, { uses: o.uses ?? 0, stab: false, empty: false }); if (this.nav) this.brains.set(f, new Brain(f, this, this.rng.int(1, 1e9))); } this.fill();
+    for (const o of [...this.folk.values()]) if (o.bot) { const f = o.f; this.folk.delete(f.id); f.kind = 'bot'; f.dead = f.dead > 0 ? (this.siege ? Infinity : AGAIN) : 0; const w = inHand(f.arms).w; if (this.siege) { const l = this.packs.get(f.id) ?? [], own = [...l, 'qanjar']; f.arms = newArms([weapon('qanjar')]); for (const id of own) { const g = f.arms.items.find((i) => i.w.id === id); if (!g) insert(f.arms, { ...carried(weapon(id)), ...(weapon(id).grenade ? { mag: 1 } : {}) }); else if (g.w.grenade) g.mag++; } f.arms.active = Math.max(0, f.arms.items.findIndex((i) => i.w === w)); this.keep(f); } else f.arms = newArms(kitOf(w.slot === 1 ? w.id : 'qasqyr', w.slot === 2 ? w.id : 'tulki').map(weapon)); this.deeds.set(f, { uses: o.uses ?? 0, stab: false, empty: false }); if (this.nav) this.brains.set(f, new Brain(f, this, this.rng.int(1, 1e9))); } this.fill();
   }
   /** Another page keeps the room, and its bots are the right ones. */
   private resign(to: string): void { this.term = 0; for (const f of this.people) if (f.kind === 'bot') { f.kind = 'far'; this.brains.delete(f); const o = new Puppet(f, to, true); o.uses = this.deeds.get(f)?.uses ?? null; this.folk.set(f.id, o); } }

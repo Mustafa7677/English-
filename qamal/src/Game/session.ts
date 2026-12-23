@@ -11,7 +11,11 @@ import type { Launch } from '../Weapons/lob.ts';
 import type { Airborne, AirEvent } from './airborne.ts';
 import type { Dummy, DummyEvent } from './dummies.ts';
 import type { Fighter } from './fighter.ts';
+import type { LootEvent } from './loot.ts';
 import type { SiegeEvent } from './siege.ts';
+
+/** How somebody was brought down: through a wall, through smoke, by somebody who could not see, or with a long rifle without its scope. Bits, so that all of it fits together. */
+export const HOW = { WALL: 1, SMOKE: 2, BLIND: 4, BARE: 8 } as const;
 
 /** What the player asks for in one tick. */
 export interface Command { buttons: number; /** Went down since the last tick. */ pressed: number; yaw: number; pitch: number; /** Weapon slot. */ select: number | null; /** Where a bullet goes, wherever view and weapon point; asked only when one is fired. */ sure?: (() => Aim) | null; /** How a grenade leaves the hand, asked only when one does; null for the usual way. */ lob?: ((w: WeaponDef, power: number) => Launch | null) | null }
@@ -19,14 +23,15 @@ export interface Command { buttons: number; /** Went down since the last tick. *
 export interface Aim { yaw: number; pitch: number }
 /** The blade met something. */
 export type CutEvent = { type: 'cut'; p: V3; n: V3; surface: number; body: boolean };
-export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent | AirEvent | SiegeEvent
+export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent | AirEvent | SiegeEvent | LootEvent
   | { type: 'shot'; w: WeaponDef; flights: Flight[]; tracer: boolean }
   /** The player hit somebody or something. */ | { type: 'hit'; id: number; group: HitGroup; damage: number; killed: boolean; p: V3 }
   | { type: 'glass'; pane: number; p: V3; dir: V3 }
   /** `from`: where the one who did it stands. */ | { type: 'hurt'; amount: number; from?: V3 } | { type: 'died'; /** The grenade that did it; null for a fall from high up. */ w: WeaponDef | null } | { type: 'spawn' } /** All is as in the beginning. */ | { type: 'restart' }
   /** Somebody else does something. */ | { type: 'person'; who: Fighter; e: GameEvent }
-  /** Somebody falls; `dir` is where the last hit pushes. */ | { type: 'kill'; who: Fighter; by: Fighter | null; w: WeaponDef | null; head: boolean; dir: V3 }
+  /** Somebody falls; `dir` is where the last hit pushes. */ | { type: 'kill'; who: Fighter; by: Fighter | null; w: WeaponDef | null; head: boolean; dir: V3; /** Who else has helped. */ aid: Fighter | null; /** Bits of HOW. */ how: number }
   | { type: 'revive'; who: Fighter } | { type: 'round'; phase: 'play' | 'end' }
+  /** Somebody who is played here has bought something at the stall, or has given it back. */ | { type: 'bought'; who: Fighter; id: string; back: boolean }
   /** A friend comes into the match or leaves it. */ | { type: 'visit'; who: Fighter; here: boolean };
 
 /** Somebody whom the player may shoot at: where head, chest and feet are, and which way they look. */

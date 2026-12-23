@@ -63,6 +63,21 @@ export const inHand = (s: ArmsState): Carried => s.items[s.active]!;
 /** Can it be taken in hand? A grenade only while one is left. */
 export const usable = (i: Carried): boolean => !i.w.grenade || i.mag > 0;
 export const speedOf = (s: ArmsState): number => { const w = inHand(s).w; return s.zoom > 0 ? w.speedScoped : w.speed; };
+/** Place of a weapon among the rest: guns, the blade, then grenades in the order of their keys. */
+const RANK = ['he', 'flash', 'smoke', 'molotov', 'incendiary', 'decoy'], rank = (w: WeaponDef): number => (w.grenade ? KIND + RANK.indexOf(w.id) : w.slot);
+/** What the hands could go back to: the first gun that is not in them now, or the blade. */
+const other = (s: ArmsState): number => Math.max(0, s.items.findIndex((x, i) => i !== s.active && !x.w.grenade));
+/** Puts something in its place, and on demand into the hands. A gun replaces the one that has been there, and that is returned. */
+export function insert(s: ArmsState, c: Carried, hands = false): Carried | null {
+  const r = rank(c.w), at = s.items.findIndex((x) => rank(x.w) >= r), i = at < 0 ? s.items.length : at, old = s.items[i], same = old !== undefined && rank(old.w) === r, shift = (k: number): number => (k >= i ? k + 1 : k);
+  if (same) { s.items[i] = c; if (i === s.active) s.phase = 'none'; } else { s.items.splice(i, 0, c); s.active = shift(s.active); s.previous = shift(s.previous); s.then = shift(s.then); }
+  if (hands && i !== s.active) { if (!inHand(s).w.grenade) s.previous = s.active; s.active = i; if (s.previous === i) s.previous = other(s); s.then = -1; s.phase = 'none'; } return same ? old : null;
+}
+/** Takes something away. The hands go to the best that is left. The blade cannot be taken. */
+export function remove(s: ArmsState, i: number): Carried | null {
+  const c = s.items[i]; if (!c || c.w.melee) return null; const was = s.active, prev = s.previous, shift = (k: number): number => (k > i ? k - 1 : k); s.items.splice(i, 1); s.then = s.then === i ? -1 : shift(s.then);
+  if (was === i) { s.active = 0; s.phase = 'none'; } else s.active = shift(was); s.previous = prev === i || shift(prev) === s.active ? other(s) : shift(prev); return c;
+}
 /** Vertical field of view, degrees, of the current scope level. Levels are written as horizontal angles of a 4:3 picture. */
 export function zoomFov(s: ArmsState, normal: number): number { const h = s.zoom > 0 ? inHand(s).w.zoom[s.zoom - 1] : undefined; return h === undefined ? normal : (2 * Math.atan(Math.tan((h / 2) * DEG) * 0.75)) / DEG; }
 

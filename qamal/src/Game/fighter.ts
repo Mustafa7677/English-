@@ -3,6 +3,7 @@ import { carry, wayOf } from '../Animation/carry.ts';
 import { BONE, Figure, type Posture } from '../Animation/figure.ts';
 import { DT } from '../Config/index.ts';
 import type { Rng } from '../Engine/random.ts';
+import { B } from '../Input/buttons.ts';
 import type { Look } from '../Models/person.ts';
 import { surfaceId } from '../Physics/surfaces.ts';
 import { DEG, len2D, v3, type V3 } from '../Physics/vec.ts';
@@ -14,6 +15,7 @@ import { inHand, newArms, speedOf, stepArms, type ArmsEvent, type ArmsState } fr
 import type { Shootable } from '../Weapons/ballistics.ts';
 import { weapon } from '../Weapons/defs.ts';
 import type { Command } from './session.ts';
+import type { Receipt } from './shop.ts';
 
 /** Who moves this person: the player here, this page, or another page. */
 export type Kind = 'me' | 'bot' | 'far';
@@ -22,10 +24,13 @@ export interface Fighter extends Shootable {
   hp: number; /** Seconds until the next life, 0 while alive. */ dead: number; /** Seconds for which nothing hurts. */ safe: number; /** Seconds until they see again after a flash. */ blind: number; /** When health was lost last, seconds of the session. */ hurtAt: number;
   /** The middle of the head as everybody sees it. */ head(): V3; kills: number; deaths: number; /** Lives so far; another number means another place. */ life: number;
   /** Plants or defuses the bomb. */ works: boolean; /** Wants to be rid of the bomb: seconds for which that is still to be said. */ sheds: number; /** The side on which they want to be from the next round on, or 0. */ wish: number;
+  // ---- what counts in the mode with the bomb only
+  money: number; /** 0..100, what is left of the vest. */ armor: number; helmet: boolean; /** Defuses in half the time. */ tools: boolean; /** What has been bought in this round and may be given back. */ bought: Receipt[]; /** Has bought everything and wants the round to begin. */ ready: boolean;
+  /** Falls to which they have helped, rounds in which they were the best, health taken from enemies in this match. */ assists: number; stars: number; dealt: number; /** Health that others have taken from them in this life, by the number of the other. */ harmed: Map<number, number>; /** Number of the one whose flash has blinded them last. */ dazed: number;
 }
 
 export function newFighter(o: Pick<Fighter, 'id' | 'name' | 'team' | 'look' | 'kind'>, loadout: readonly string[]): Fighter {
-  const figure = new Figure(), body = { ...o, surface: surfaceId('flesh'), player: newMoveState(), arms: newArms(loadout.map(weapon)), yaw: 90, pitch: 0, hp: 100, dead: 0, safe: 0, blind: 0, hurtAt: -99, kills: 0, deaths: 0, life: 0, works: false, sheds: 0, wish: 0 };
+  const figure = new Figure(), body = { ...o, surface: surfaceId('flesh'), player: newMoveState(), arms: newArms(loadout.map(weapon)), yaw: 90, pitch: 0, hp: 100, dead: 0, safe: 0, blind: 0, hurtAt: -99, kills: 0, deaths: 0, life: 0, works: false, sheds: 0, wish: 0, money: 0, armor: 0, helmet: false, tools: false, bought: [], ready: false, assists: 0, stars: 0, dealt: 0, harmed: new Map<number, number>(), dazed: 0 };
   let posed = ''; const pose = (): void => { const p = f.player.pos, key = `${p.x},${p.y},${p.z},${f.yaw},${f.pitch},${f.player.duck},${f.player.gait},${inHand(f.arms).w.id}`; if (key !== posed) { posed = key; figure.solve(postureOf(f), carry(inHand(f.arms).w.id)); } };
   const f: Fighter = Object.assign(body, {
     head: (): V3 => { pose(); const p = f.player.pos, s = Math.sin(f.yaw * DEG), c = Math.cos(f.yaw * DEG), h = figure.bones[BONE.head]!.point(0.6, 0, 3.6); return v3(p.x + h[0]! * c - h[1]! * s, p.y + h[0]! * s + h[1]! * c, p.z + h[2]!); },
@@ -46,10 +51,10 @@ export const foes = (a: Fighter, b: Fighter): boolean => a !== b && (a.team === 
 /** The room somebody takes from others. */
 export const roomOf = (f: Fighter): HullBody => { const p = f.player.pos; return { id: f.id, mins: v3(p.x - 14, p.y - 14, p.z), maxs: v3(p.x + 14, p.y + 14, p.z + hullHeight(f.player)) }; };
 
-export interface StepContext { world: CollisionWorld; bodies: HullBody[]; rng: Rng; /** Nobody may move or fire. */ frozen: boolean; /** The hands have something else to do than to hold a weapon. */ busy?: boolean; emit: (e: MoveEvent | ArmsEvent) => void }
+export interface StepContext { world: CollisionWorld; bodies: HullBody[]; rng: Rng; /** Nobody may move or fire. */ frozen: boolean; /** The hands have something else to do than to hold a weapon. */ busy?: boolean; /** Rounds run out once the reserve is used up. */ scarce?: boolean; emit: (e: MoveEvent | ArmsEvent) => void }
 /** One tick of moving and handling weapons. */
 export function stepFighter(f: Fighter, c: Command, x: StepContext): void {
-  const buttons = x.frozen ? 0 : c.buttons, pressed = x.frozen ? 0 : c.pressed; f.yaw = c.yaw; f.pitch = c.pitch;
+  const buttons = x.frozen ? 0 : c.buttons, pressed = x.frozen ? c.pressed & (B.INSPECT | B.RELOAD) : c.pressed; f.yaw = c.yaw; f.pitch = c.pitch;
   stepPlayer(f.player, { world: x.world, bodies: x.bodies, maxSpeed: speedOf(f.arms), buttons, pressed, yaw: c.yaw, pitch: c.pitch, autoBhop: false, noclip: false, frozen: x.frozen, emit: x.emit });
-  if (f.dead <= 0 && !x.busy) stepArms(f.arms, { buttons, pressed, select: c.select, yaw: c.yaw, pitch: c.pitch, sure: c.sure ?? null, rng: x.rng, infinite: true, emit: x.emit, stance: stanceOf(f) });
+  if (f.dead <= 0 && !x.busy) stepArms(f.arms, { buttons, pressed, select: c.select, yaw: c.yaw, pitch: c.pitch, sure: c.sure ?? null, rng: x.rng, infinite: !x.scarce, emit: x.emit, stance: stanceOf(f) });
 }

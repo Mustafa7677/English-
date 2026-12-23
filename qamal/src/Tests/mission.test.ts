@@ -27,7 +27,7 @@ class Field {
   /** A free place on a site. */
   at(id: 'A' | 'B'): V3 { const { m } = this, s = m.map.sites.find((x) => x.id === id)!, n = m.nav!, c = v3((s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, s.z0); return n.areas.filter((a) => a.x1 - a.x0 > 50 && a.y1 - a.y0 > 50).map((a) => n.center(a)).filter((p) => m.siege!.siteAt(p) === id).sort((a, b) => dist(a, c) - dist(b, c))[0]!; }
   /** The player plants the bomb and falls. */
-  plant(id: 'A' | 'B'): this { this.here = true; this.m.asleep = true; this.until(() => this.s.stage === 'hunt', 9); const { m } = this; m.me.team = 1; this.s.bomb.by = m.me; this.put(m.me, this.at(id)); for (let i = 0; i < 20; i++) this.tick(); this.keys = B.USE; expect(this.until(() => this.s.stage === 'ticking', 6)).toBeLessThan(6); this.keys = 0; this.here = this.m.asleep = false; return this; }
+  plant(id: 'A' | 'B'): this { this.here = true; this.m.asleep = true; this.until(() => this.s.stage === 'hunt', BOMB.ready + 1); const { m } = this; m.me.team = 1; this.s.bomb.by = m.me; this.put(m.me, this.at(id)); for (let i = 0; i < 20; i++) this.tick(); this.keys = B.USE; expect(this.until(() => this.s.stage === 'ticking', 6)).toBeLessThan(6); this.keys = 0; this.here = this.m.asleep = false; return this; }
 }
 
 describe.each(MAP_IDS)('bots with the bomb in %s', (town) => {
@@ -41,16 +41,16 @@ describe.each(MAP_IDS)('bots with the bomb in %s', (town) => {
   it('defuse it when nobody hinders them', () => { for (const id of ['A', 'B'] as const) { const f = new Field(town, 0, 4, 7).plant(id), { s } = f; f.until(() => s.stage === 'over', BOMB.fuse + 1); expect([s.winner, s.cause], id).toEqual([2, 'defused']); } });
 
   it('have rounds that either side can win', () => {
-    const won = [0, 0], why = new Map<string, number>(); let long = 0, sum = 0; for (const seed of [11, 12]) { const f = new Field(town, 4, 4, seed), { s } = f; for (let r = 0; r < 6; r++) { sum += f.until(() => s.stage === 'over', 200); won[s.winner - 1]!++; why.set(s.cause!, (why.get(s.cause!) ?? 0) + 1); f.until(() => s.stage === 'ready', 20); long++; } }
+    const won = [0, 0], why = new Map<string, number>(); let long = 0, sum = 0; for (const seed of [11, 12]) { const f = new Field(town, 4, 4, seed), { s } = f; for (let r = 0; r < 6; r++) { sum += f.until(() => s.stage === 'over', 200); won[s.winner - 1]!++; why.set(s.cause!, (why.get(s.cause!) ?? 0) + 1); f.until(() => s.stage === 'ready', 20); f.until(() => s.stage === 'hunt', 20); long++; } }
     const text = `${won.join(' : ')}, ${[...why].map(([k, n]) => `${k} ${n}`).join(', ')}, ${(sum / long).toFixed(0)} s each`; expect(won[0], text).toBeGreaterThan(1); expect(won[1], text).toBeGreaterThan(1); expect(sum / long, text).toBeGreaterThan(18);
   });
 });
 
 describe('bots with the bomb', () => {
-  it('take it up when its carrier has fallen, and go on', () => { const f = new Field('sarai', 4, 0, 9), { m, s } = f; f.until(() => s.stage === 'hunt' && s.left < BOMB.round - 7, 20); const first = s.bomb.by!; expect(first.kind).toBe('bot'); m.hurt(first, 500, null, 'chest', null, v3(1, 0, 0)); f.tick(); expect(s.bomb.by).toBeNull(); expect(f.until(() => !!s.bomb.by, 20)).toBeLessThan(20); expect(s.bomb.by).not.toBe(first); expect(f.until(() => s.stage === 'ticking', 80)).toBeLessThan(80); });
+  it('take it up when its carrier has fallen, and go on', () => { const f = new Field('sarai', 4, 0, 9), { m, s } = f; f.until(() => s.stage === 'hunt' && s.left < BOMB.round - 7, BOMB.ready + 9); const first = s.bomb.by!; expect(first.kind).toBe('bot'); m.hurt(first, 500, null, 'chest', null, v3(1, 0, 0)); f.tick(); expect(s.bomb.by).toBeNull(); expect(f.until(() => !!s.bomb.by, 20)).toBeLessThan(20); expect(s.bomb.by).not.toBe(first); expect(f.until(() => s.stage === 'ticking', 80)).toBeLessThan(80); });
 
   it('go along with the player who carries it, to whichever site that is', () => {
-    for (const id of ['A', 'B'] as const) for (const seed of [3, 4]) { const f = new Field('sarai', 4, 0, seed), { m, s } = f; f.here = true; m.me.team = 1; f.until(() => s.stage === 'hunt', 9); s.bomb.by = m.me; f.put(m.me, f.at(id)); f.until(() => false, 22); expect(m.people.filter((x) => dist(x.player.pos, m.player.pos) < 1300).length, `${id}, ${seed}`).toBeGreaterThan(2); expect(s.bomb.by).toBe(m.me); f.keys = B.USE; f.until(() => s.stage === 'ticking', 6); expect(s.bomb.site).toBe(id); }
+    for (const id of ['A', 'B'] as const) for (const seed of [3, 4]) { const f = new Field('sarai', 4, 0, seed), { m, s } = f; f.here = true; m.me.team = 1; f.until(() => s.stage === 'hunt', BOMB.ready + 1); s.bomb.by = m.me; f.put(m.me, f.at(id)); f.until(() => false, 22); expect(m.people.filter((x) => dist(x.player.pos, m.player.pos) < 1300).length, `${id}, ${seed}`).toBeGreaterThan(2); expect(s.bomb.by).toBe(m.me); f.keys = B.USE; f.until(() => s.stage === 'ticking', 6); expect(s.bomb.site).toBe(id); }
   });
 
   it('stop for an enemy, unless they are nearly done', () => {

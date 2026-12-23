@@ -62,6 +62,6 @@ describe('other people', () => {
   });
   it('walk loudly near by and are not heard far away or on tiptoe', () => { expect(does(200, step(true))[0]!.at!.x).toBe(200); expect(does(3000, step(true))).toEqual([]); expect(does(500, step(false))).toEqual([]); });
   it('keep to themselves what only they should hear', () => { for (const e of [{ type: 'hurt', amount: 20 }, { type: 'died', w: null }, { type: 'spawn' }, { type: 'hit', id: 1, group: 'head', damage: 9, killed: false, p: v3() }] as GameEvent[]) expect(does(100, e)).toEqual([]); });
-  it('fall with a thud', () => { const f = who(300), c = cuesOf({ type: 'kill', who: f, by: null, w: null, head: false, dir: v3(1, 0, 0) }, EAR); expect(c.length).toBeGreaterThan(0); for (const x of c) expect(x.at!.x).toBe(300); f.kind = 'me'; expect(cuesOf({ type: 'kill', who: f, by: null, w: null, head: false, dir: v3(1, 0, 0) }, EAR)).toEqual([]); });
+  it('fall with a thud', () => { const f = who(300), c = cuesOf({ type: 'kill', who: f, by: null, w: null, head: false, dir: v3(1, 0, 0), aid: null, how: 0 }, EAR); expect(c.length).toBeGreaterThan(0); for (const x of c) expect(x.at!.x).toBe(300); f.kind = 'me'; expect(cuesOf({ type: 'kill', who: f, by: null, w: null, head: false, dir: v3(1, 0, 0), aid: null, how: 0 }, EAR)).toEqual([]); });
   it('work their weapons audibly from near', () => { expect(handCueAt('magOut', v3(120, 0, 50), EAR)!.at!.x).toBe(120); expect(handCueAt('magOut', v3(1500, 0, 50), EAR)).toBeNull(); });
 });

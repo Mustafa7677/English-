@@ -1,0 +1,23 @@
+{
+  "meta": { "description": "Money in the mode with the bomb: what everybody begins with, what a round is worth, and what the gear costs. Prices of weapons and rewards for their falls are in their own files.", "gameVersion": "own" },
+  "params": {
+    "start": { "value": 800, "unit": "$", "source": "asked for by the player", "confidence": "DESIGN", "note": "At the beginning of each half: enough for a vest or a better pistol." },
+    "most": { "value": 16000, "unit": "$", "source": "own", "confidence": "DESIGN" },
+    "winRound": { "value": 3250, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "For everybody of the side that has won by falls or by the clock." },
+    "winBomb": { "value": 3500, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "The same when the bomb has gone off or has been defused." },
+    "loss": { "value": 1400, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "For everybody of the side that has lost, with no row of lost rounds behind them." },
+    "lossStep": { "value": 500, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "So much more for each step of that row." },
+    "lossMost": { "value": 4, "unit": "steps", "source": "own", "confidence": "DESIGN" },
+    "lossFirst": { "value": 1, "unit": "steps", "source": "own", "confidence": "DESIGN", "note": "Both sides begin a half with so many, so that the pistol round does not decide the next three." },
+    "planted": { "value": 800, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "More for attackers who have lost although they had planted the bomb." },
+    "hand": { "value": 300, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "For the one who plants the bomb, and for the one who defuses it." },
+    "vest": { "value": 650, "unit": "$", "source": "own", "confidence": "DESIGN" },
+    "helmet": { "value": 350, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "On top of a vest." },
+    "tools": { "value": 400, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "With them defusing takes half the time." },
+    "grenades": { "value": 4, "unit": "", "source": "own", "confidence": "DESIGN", "note": "More of them nobody can carry." },
+    "open": { "value": 20, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "For so long after the start of a round one can still buy at home." },
+    "last": { "value": 10000, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "Everybody has at least this in the one round that decides a match in which both sides have won the same number." },
+    "wear": { "value": 0.5, "unit": "", "source": "own", "confidence": "DESIGN", "note": "Share of what armor holds back that it loses itself." },
+    "helped": { "value": 40, "unit": "hp", "source": "own", "confidence": "DESIGN", "note": "Whoever has taken so much from somebody has helped to bring them down." }
+  }
+}

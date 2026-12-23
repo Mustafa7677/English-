@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BOMB, DT } from '../Config/index.ts';
 import type { Fighter } from '../Game/fighter.ts';
-import { RESULT } from '../Game/match.ts';
 import { B } from '../Input/buttons.ts';
 import { dist, v3 } from '../Physics/vec.ts';
 import { inHand } from '../Weapons/arms.ts';
@@ -59,7 +58,7 @@ describe('the bomb', () => {
     const p = new Pilot().go(), { m, s } = p, mate = p.side(1).find((f) => f !== m.me)!, foe = p.side(2)[0]!, at = { ...m.player.pos }; p.fell(m.me).tick(); expect(s.bomb.by).toBeNull(); expect(s.bomb.set).toBe(false); expect(dist(s.bomb.p, at)).toBeLessThan(20); expect(p.bomb('dropped')).toHaveLength(1); p.put(foe, s.bomb.p).wait(0.3); expect(s.bomb.by).toBeNull(); p.put(mate, s.bomb.p).wait(0.1); expect(s.bomb.by).toBe(mate); expect(p.bomb('taken').at(-1)).toMatchObject({ who: mate });
   });
   it('can be put down for others, and does not jump back into the same hands', () => {
-    const p = new Pilot().go(), { m, s } = p; p.tick(B.DROP).wait(0.3); expect(s.bomb.by).toBeNull(); expect(dist(s.bomb.p, m.player.pos)).toBeLessThan(110); const at = { ...s.bomb.p }, mate = p.side(1).find((f) => f !== m.me)!; p.put(mate, at).wait(0.1); expect(s.bomb.by).toBe(mate); p.fell(mate).tick(); p.put(m.me, v3(at.x, at.y, at.z)).wait(1.6); expect(s.bomb.by).toBe(m.me);
+    const p = new Pilot().go(), { m, s } = p; p.put(m.me, v3(-350, -1300, 0)).wait(0.3).tick(B.DROP).wait(0.3); expect(s.bomb.by).toBeNull(); expect(dist(s.bomb.p, m.player.pos)).toBeLessThan(110); const at = { ...s.bomb.p }, mate = p.side(1).find((f) => f !== m.me)!; p.put(mate, at).wait(0.1); expect(s.bomb.by).toBe(mate); p.fell(mate).tick(); p.put(m.me, v3(at.x, at.y, at.z)).wait(1.6); expect(s.bomb.by).toBe(m.me);
   });
   it('does not get lost where nobody can go', () => { const p = new Pilot().go().wait(0.5), { m, s } = p, at = { ...m.player.pos }; p.put(m.me, v3(at.x, at.y, m.map.bounds.z0 + 4)); p.wait(0.6); expect(m.dead).toBeGreaterThan(0); expect(s.bomb.by).toBeNull(); expect(dist(s.bomb.p, at)).toBeLessThan(30); });
   it('is not left with somebody who goes away', () => { const p = new Pilot().go(), mate = p.side(1).find((f) => f !== p.m.me)!; p.s.bomb.by = mate; p.m.drop(mate); p.tick(); expect(p.s.bomb.by).toBeNull(); });
@@ -75,7 +74,7 @@ describe('a match with the bomb', () => {
     const p = new Pilot({ goal: 3 }), { m, s } = p, mine = p.side(1), theirs = p.side(2); p.go().fell(...theirs).wait(BOMB.shown + 0.2); expect(m.sides).toEqual([1, 0]); p.go().fell(...mine).tick(0, 2); expect(m.sides).toEqual([1, 1]); p.wait(BOMB.shown + 0.2); expect(s.round).toBe(3); expect(m.me.team).toBe(2); expect(m.me.look).toBe('def'); for (const f of mine) expect(f.team).toBe(2); for (const f of theirs) expect(f.team).toBe(1); expect(theirs).toContain(s.bomb.by);
     p.go().fell(...mine).wait(BOMB.shown + 0.2); expect(m.sides, 'the others are the first side now').toEqual([2, 1]); expect(m.me.team, 'only once').toBe(2); p.go().fell(...theirs).wait(BOMB.shown + 0.2); expect(m.sides).toEqual([2, 2]); expect(m.phase).toBe('play');
     p.go().fell(...theirs).tick(0, 2); expect(m.sides).toEqual([2, 3]); expect(m.phase).toBe('end'); expect(m.winner).toBe(2); expect(p.of('round').at(-1)).toMatchObject({ phase: 'end' });
-    m.me.kills = 4; p.wait(RESULT + 0.2); expect(m.phase).toBe('play'); expect(m.sides).toEqual([0, 0]); expect(m.me.kills).toBe(0); expect(s.round).toBe(1); expect(s.stage).toBe('ready');
+    m.me.kills = 4; p.wait(BOMB.result + 0.2); expect(m.phase).toBe('play'); expect(m.sides).toEqual([0, 0]); expect(m.me.kills).toBe(0); expect(s.round).toBe(1); expect(s.stage).toBe('ready');
   });
   it('is not decided by falls', () => { const p = new Pilot({ goal: 2 }).go(), { m } = p, foe = p.side(2)[0]!; m.me.kills = 9; m.hurt(foe, 500, m.me, 'head', inHand(m.arms).w, v3(1, 0, 0)); p.tick(0, 3); expect(m.phase).toBe('play'); expect(m.sides).toEqual([0, 0]); });
   it('is something that other modes know nothing of', () => { const p = new Pilot({ mode: 'teams' }); expect(p.m.siege).toBeNull(); p.wait(1, B.USE); expect(p.of('bomb')).toHaveLength(0); expect(p.of('siege')).toHaveLength(0); });
