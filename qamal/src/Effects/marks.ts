@@ -1,8 +1,8 @@
 /** Holes and scratches on walls. When all places are taken, the oldest mark is replaced. */
 import type { V3 } from '../Physics/vec.ts';
 
-/** Broken stone or plaster, splintered wood, dented metal, a dent in something loose, a burst tile, a cut of the blade. */
-export const MARK = { STONE: 0, WOOD: 1, METAL: 2, SOFT: 3, TILE: 4, CUT: 5 } as const;
+/** Broken stone or plaster, splintered wood, dented metal, a dent in something loose, a burst tile, a cut of the blade, soot of a blast. */
+export const MARK = { STONE: 0, WOOD: 1, METAL: 2, SOFT: 3, TILE: 4, CUT: 5, SOOT: 6 } as const;
 
 export class Marks {
   readonly max: number; /** Per mark: place and radius | normal and turn | kind, seed. */ readonly place: Float32Array; readonly normal: Float32Array; readonly look: Float32Array;

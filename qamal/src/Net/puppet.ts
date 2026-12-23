@@ -1,4 +1,5 @@
 /** Somebody whom another page moves: stands where that page says, a moment later, and works the weapon again as it is told. */
+import { DT } from '../Config/index.ts';
 import { equip } from '../Game/arena.ts';
 import { stanceOf, type Fighter, type StepContext } from '../Game/fighter.ts';
 import { B } from '../Input/buttons.ts';
@@ -23,12 +24,13 @@ export class Puppet {
     const vel = one ? lerp3(a.vel, b.vel, k) : { ...now.vel }, pos = one ? lerp3(a.pos, b.pos, k) : { x: now.pos.x + vel.x * ahead, y: now.pos.y + vel.y * ahead, z: now.pos.z + (now.ground ? 0 : vel.z * ahead) }; f.yaw = one ? wrap180(a.yaw + angleDelta(a.yaw, b.yaw) * k) : now.yaw; f.pitch = one ? lerp(a.pitch, b.pitch, k) : now.pitch;
     this.drop = Math.max(this.drop, -now.vel.z); placePlayer(f.player, { pos, vel, duck: one ? lerp(a.duck, b.duck, k) : now.duck, ground: now.ground, ladder: now.ladder }, this.drop, x); if (now.ground || now.ladder) this.drop = 0; this.hands(now, one ? a.uses + Math.floor((b.uses - a.uses) * k + 1e-6) : now.uses, x); return fresh;
   }
-  /** Pulls the trigger as often as the other page has done, and loads when it loads. */
+  /** Pulls the trigger as often as the other page has done, and loads when it loads. A grenade that leaves this hand is only seen to do so: the one that flies comes from the other page. */
   private hands(now: Person, want: number, x: StepContext): void {
     const f = this.f, s = f.arms; let keys = 0; if (inHand(s).w.id !== now.weapon) { equip(s, now.weapon); this.load = 'no'; } const g = inHand(s); if (want - this.uses! > BEHIND || want < this.uses!) this.uses = want;
-    if (want > this.uses! && s.phase !== 'none') { ready(s); g.mag = Math.max(g.mag, 2); keys = g.w.melee && now.stab ? B.ALT : B.FIRE; } else if (now.reload !== 'no' && this.load === 'no') { g.mag = now.reload === 'full' ? 0 : Math.max(1, g.w.mag - 9); s.wantReload = true; }
-    if (now.reload === 'no' && this.load !== 'no') g.mag = g.w.mag; this.load = now.reload;
-    stepArms(s, { buttons: keys, pressed: keys, select: null, yaw: f.yaw, pitch: f.pitch, stance: stanceOf(f), rng: x.rng, infinite: true, emit: (e) => { if (e.type === 'fire' || e.type === 'swing') this.uses!++; x.emit(e); } });
+    if (g.w.grenade) { if (s.phase === 'throw' && s.loaded && s.t + DT * 1.5 >= s.dur) return; g.mag = 2; if (want > this.uses! && s.phase !== 'none' && s.phase !== 'throw') { ready(s); s.phase = 'held'; s.dur = Infinity; s.power = now.stab ? 0 : 1; } else if (now.reload !== 'no' && s.phase !== 'throw') keys = B.FIRE; } // it stays in the last moment of a throw until something else is in that hand
+    else if (want > this.uses! && s.phase !== 'none') { ready(s); g.mag = Math.max(g.mag, 2); keys = g.w.melee && now.stab ? B.ALT : B.FIRE; } else if (now.reload !== 'no' && this.load === 'no') { g.mag = now.reload === 'full' ? 0 : Math.max(1, g.w.mag - 9); s.wantReload = true; }
+    if (now.reload === 'no' && this.load !== 'no' && !g.w.grenade) g.mag = g.w.mag; this.load = now.reload;
+    stepArms(s, { buttons: keys, pressed: keys, select: null, yaw: f.yaw, pitch: f.pitch, stance: stanceOf(f), rng: x.rng, infinite: true, emit: (e) => { if (e.type === 'fire' || e.type === 'swing' || e.type === 'throw') this.uses!++; x.emit(e); } });
   }
 }
 /** Whatever the hands were doing is over. */

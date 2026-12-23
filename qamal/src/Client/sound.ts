@@ -1,15 +1,15 @@
 /** Lets the session be heard. Silent until the first click, as browsers demand. */
 import { STARTERS } from '../Audio/bank.ts';
-import { caseCue, cuesOf, handCue, handCueAt, roomAt, type Cue } from '../Audio/cues.ts';
+import { caseCue, cuesOf, handCue, handCueAt, ringCue, roomAt, type Cue } from '../Audio/cues.ts';
 import { Mixer, Shelf, type Levels, type Loop } from '../Audio/mixer.ts';
 import type { AmbienceKind } from '../Audio/synth.ts';
 import type { CaseKind } from '../Effects/cases.ts';
 import type { GameEvent, Session, Stage } from '../Game/session.ts';
-import { forwardVec, type V3 } from '../Physics/vec.ts';
+import { forwardVec, smooth, type V3 } from '../Physics/vec.ts';
 import type { CameraState } from '../Rendering/renderer.ts';
 
 export class Sound {
-  mixer: Mixer | null = null; readonly shelf = new Shelf(); private stage: Stage; private cam: CameraState; private hrtf: boolean; private volume: Levels = { master: 0.8, effects: 1, ambience: 0.7 }; private loops: { l: Loop; p: V3 }[] = []; private wind: Loop | null = null; private since = 1; private turn = 0; private mute = false;
+  mixer: Mixer | null = null; readonly shelf = new Shelf(); private stage: Stage; private cam: CameraState; private hrtf: boolean; private volume: Levels = { master: 0.8, effects: 1, ambience: 0.7 }; private loops: { l: Loop; p: V3 }[] = []; private wind: Loop | null = null; private since = 1; private turn = 0; private mute = false; private dazed = 0;
   constructor(stage: Stage, cam: CameraState, hrtf: boolean) { this.stage = stage; this.cam = cam; this.hrtf = hrtf; this.shelf.prepare(STARTERS(stage.game.arms.items.map((i) => i.w.id))); }
   private get game(): Session { return this.stage.game; }
   /** Call from a click or key press. */
@@ -40,8 +40,10 @@ export class Sound {
   weapon(id: string): void { this.shelf.prepare([`shot:${id}`]); }
 
   frame(dt: number): void { this.shelf.work(4); if (this.mixer) this.safe(() => this.follow(this.mixer!, dt)); }
+  /** After a flash the ears ring, and all else is dull until the eyes see again. */
+  private daze(m: Mixer): void { const b = this.game.blind; if (b > this.dazed + 0.3) this.play(ringCue(b)); this.dazed = b; m.deafen(smooth(b / 1.8)); }
   private follow(m: Mixer, dt: number): void {
-    const c = this.cam, f = forwardVec(c.pitch, c.yaw), u = forwardVec(c.pitch - 90, c.yaw); m.listen({ x: c.x, y: c.y, z: c.z, fx: f.x, fy: f.y, fz: f.z, ux: u.x, uy: u.y, uz: u.z });
+    const c = this.cam, f = forwardVec(c.pitch, c.yaw), u = forwardVec(c.pitch - 90, c.yaw); this.daze(m); m.listen({ x: c.x, y: c.y, z: c.z, fx: f.x, fy: f.y, fz: f.z, ux: u.x, uy: u.y, uz: u.z });
     this.since += dt; if (this.since < 0.12) return; this.since = 0; const r = roomAt(this.game.map, c); m.enter(r); this.wind?.gain.setTargetAtTime(r === 'court' ? 0.12 : 0.03, m.ctx.currentTime, 0.3);
     const o = this.loops[(this.turn = (this.turn + 1) % Math.max(1, this.loops.length))]; if (o) m.muffle(o.l, Math.hypot(o.p.x - c.x, o.p.y - c.y, o.p.z - c.z) > 40 && !this.game.world.visible(c, { x: o.p.x, y: o.p.y, z: o.p.z + 12 }));
   }

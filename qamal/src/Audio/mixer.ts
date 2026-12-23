@@ -11,7 +11,7 @@ export interface Loop { gain: AudioParam; dull: AudioParam; stop(): void }
 interface Voice { src: AudioBufferSourceNode; loud: number; end: number }
 interface Hall { at: ConvolverNode; in: GainNode; kind: RoomKind | null }
 /** Sounds at the same time; more only cost time and blur each other. */
-const VOICES = 36, OPEN = 20000, WALL = 850;
+const VOICES = 36, OPEN = 20000, WALL = 850, DEAF = 420;
 
 const buffer = (w: Wave | [Wave, Wave]): AudioBuffer => { const c = Array.isArray(w) ? w : [w], b = new AudioBuffer({ length: c[0]!.length, sampleRate: RATE, numberOfChannels: c.length }); c.forEach((x, i) => b.copyToChannel(x, i)); return b; };
 
@@ -29,12 +29,12 @@ export class Shelf {
 }
 
 export class Mixer {
-  readonly ctx: AudioContext; readonly meter: AnalyserNode; private master: GainNode; private world: GainNode; private signals: GainNode; private air: GainNode; private send: GainNode; private halls: Hall[] = []; private hall = 0; private voices: Voice[] = []; private shelf: Shelf; private rooms = new Map<RoomKind, AudioBuffer>(); private hrtf: boolean;
+  readonly ctx: AudioContext; readonly meter: AnalyserNode; private master: GainNode; private world: GainNode; private signals: GainNode; private air: GainNode; /** All that comes from the world passes here. */ private ears: BiquadFilterNode; private dull = 0; private send: GainNode; private halls: Hall[] = []; private hall = 0; private voices: Voice[] = []; private shelf: Shelf; private rooms = new Map<RoomKind, AudioBuffer>(); private hrtf: boolean;
   constructor(shelf: Shelf, hrtf: boolean) {
     this.shelf = shelf;
     const c = (this.ctx = new AudioContext({ latencyHint: 'interactive', /* the answer of a room is refused at any other rate, and phones like 48000 */ sampleRate: RATE })), gain = (to: AudioNode, v = 1): GainNode => { const g = c.createGain(); g.gain.value = v; g.connect(to); return g; }; this.hrtf = hrtf;
     const limit = c.createDynamicsCompressor(); limit.threshold.value = -9; limit.knee.value = 7; limit.ratio.value = 9; limit.attack.value = 0.002; limit.release.value = 0.16; limit.connect(c.destination);
-    this.meter = c.createAnalyser(); this.meter.fftSize = 2048; this.master = gain(limit, 0.8); this.master.connect(this.meter); this.world = gain(this.master); this.signals = gain(this.master); this.air = gain(this.master); this.send = c.createGain();
+    this.meter = c.createAnalyser(); this.meter.fftSize = 2048; this.master = gain(limit, 0.8); this.master.connect(this.meter); this.ears = c.createBiquadFilter(); this.ears.type = 'lowpass'; this.ears.Q.value = 0.3; this.ears.frequency.value = OPEN; this.ears.connect(this.master); this.world = gain(this.ears); this.signals = gain(this.master); this.air = gain(this.ears); this.send = c.createGain();
     for (let i = 0; i < 2; i++) { const at = c.createConvolver(), g = gain(at, 0); this.send.connect(g); at.connect(this.world); this.halls.push({ at, in: g, kind: null }); }
   }
   levels(l: Levels): void { const t = this.ctx.currentTime, set = (g: GainNode, v: number): void => { g.gain.setTargetAtTime(v * v, t, 0.03); }; set(this.master, l.master); set(this.world, l.effects); set(this.signals, l.effects); set(this.air, l.ambience); }
@@ -57,6 +57,8 @@ export class Mixer {
   muffle(l: Loop, behindWall: boolean): void { l.dull.setTargetAtTime(behindWall ? WALL : OPEN, this.ctx.currentTime, 0.15); }
 
   // ---------------------------------------------------------------- the listener
+  /** 0: the ears are well, 1: only dull sounds come through. */
+  deafen(k: number): void { if (Math.abs(k - this.dull) < 0.02 && (k > 0 || !this.dull)) return; this.dull = k; this.ears.frequency.setTargetAtTime(OPEN * (DEAF / OPEN) ** k, this.ctx.currentTime, 0.04); }
   listen(e: Ear): void {
     const l = this.ctx.listener, t = this.ctx.currentTime;
     if (l.positionX) { const s = (p: AudioParam, v: number): void => { p.setTargetAtTime(v, t, 0.012); }; s(l.positionX, e.x); s(l.positionY, e.y); s(l.positionZ, e.z); s(l.forwardX, e.fx); s(l.forwardY, e.fy); s(l.forwardZ, e.fz); s(l.upX, e.ux); s(l.upY, e.uy); s(l.upZ, e.uz); }

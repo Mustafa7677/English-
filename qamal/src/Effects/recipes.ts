@@ -69,6 +69,24 @@ export function breakPane(c: readonly [V3, V3, V3, V3], dir: V3, p: V3, light: R
   for (let i = 0; i < 6; i++) add({ p: on(), v: v3(dir.x * 40, dir.y * 40, dir.z * 40), size: 5, grow: 16, life: r.range(0.5, 0.9), color: times([0.7, 0.75, 0.76], light), alpha: 0.13, drag: 2, spin: r.range(-1, 1) });
 }
 
+/** Fire, dust, stones and sparks of a blast at `p`; `floor` is the ground under it. */
+export function explode(p: V3, light: RGB, r: Rng, much: number, floor: number, add: Add): void {
+  const UP = v3(0, 0, 1), some = (k: number): number => Math.max(2, Math.round(k * much)), c = v3(p.x, p.y, Math.max(p.z, floor) + 8), on = (d: V3, s: number): V3 => v3(c.x + d.x * s, c.y + d.y * s, Math.max(floor + 1, c.z + d.z * s)), dust: RGB = [0.5, 0.44, 0.36], soot: RGB = [0.16, 0.15, 0.14];
+  add({ kind: KIND.GLOW, p: c, size: 84, grow: 260, life: 0.13, color: [15, 8.4, 3.2], alpha: 0, rise: 0 }); add({ kind: KIND.FLASH, p: c, size: 70, grow: 160, life: 0.08, color: [32, 19, 8], alpha: 0, rise: 0 });
+  for (let i = some(9); i > 0; i--) { const d = around(UP, 1, r); add({ p: on(d, r.range(4, 16)), v: v3(d.x * r.range(90, 260), d.y * r.range(90, 260), d.z * r.range(60, 230)), size: r.range(16, 28), grow: r.range(60, 120), life: r.range(0.2, 0.46), color: times([1, 0.44, 0.12], [1, 1, 1], r.range(3.5, 9)), alpha: 0, drag: 5, spin: r.range(-3, 3), rise: 0 }); } // the fire
+  for (let i = some(14); i > 0; i--) { const d = around(UP, 1, r), s = r.range(60, 230), dark = i % 3 === 0; add({ p: on(d, r.range(6, 26)), v: v3(d.x * s, d.y * s, d.z * s * 0.8 + 26), size: r.range(20, 38), grow: r.range(34, 64), life: r.range(1.4, 3.2), color: times(dark ? soot : dust, light, r.range(0.7, 1)), alpha: r.range(0.45, 0.78), drag: 3.2, gravity: -0.03, spin: r.range(-0.8, 0.8), rise: 0.03 }); } // what hangs in the air afterwards
+  for (let i = some(16); i > 0; i--) { const a = r.range(0, Math.PI * 2), s = r.range(220, 520), x = Math.cos(a), y = Math.sin(a); add({ p: v3(c.x + x * 14, c.y + y * 14, floor + 4), v: v3(x * s, y * s, r.range(6, 40)), size: r.range(10, 18), grow: r.range(34, 70), life: r.range(0.6, 1.5), color: times(dust, light, r.range(0.85, 1.1)), alpha: r.range(0.24, 0.44), drag: 4.2, spin: r.range(-1, 1), rise: 0.05 }); } // a ring along the ground
+  for (let i = some(26); i > 0; i--) { const d = around(UP, 0.95, r), s = r.range(180, 620); add({ kind: KIND.CHIP, p: on(d, 6), v: v3(d.x * s, d.y * s, d.z * s), size: r.range(0.4, 1.5), life: r.range(1, 2.4), color: times([0.3, 0.26, 0.2], light, r.range(0.6, 1.3)), alpha: 1, gravity: 1, drag: 0.5, spin: r.range(-16, 16), rise: 0, floor }); }
+  for (let i = some(24); i > 0; i--) { const d = around(UP, 1, r), s = r.range(420, 1500); add({ kind: KIND.STREAK, p: on(d, 8), v: v3(d.x * s, d.y * s, d.z * s), size: r.range(0.14, 0.34), life: r.range(0.14, 0.42), color: times([1, 0.6, 0.24], [1, 1, 1], r.range(14, 34)), alpha: 0, gravity: 0.6, drag: 2.4, trail: 0.03, rise: 0, floor }); }
+}
+/** A flash that takes the sight: white light, a few sparks, a wisp of smoke. */
+export function glare(p: V3, light: RGB, r: Rng, much: number, floor: number, add: Add): void {
+  const UP = v3(0, 0, 1), c = v3(p.x, p.y, Math.max(p.z, floor) + 5), some = (k: number): number => Math.max(2, Math.round(k * much));
+  add({ kind: KIND.GLOW, p: c, size: 130, grow: 420, life: 0.16, color: [13, 12.8, 12.2], alpha: 0, rise: 0 }); add({ kind: KIND.FLASH, p: c, size: 120, grow: 100, life: 0.1, color: [44, 43, 40], alpha: 0, rise: 0 });
+  for (let i = some(22); i > 0; i--) { const d = around(UP, 1, r), s = r.range(300, 1100); add({ kind: KIND.STREAK, p: c, v: v3(d.x * s, d.y * s, d.z * s), size: r.range(0.12, 0.26), life: r.range(0.12, 0.4), color: times([1, 0.95, 0.85], [1, 1, 1], r.range(16, 40)), alpha: 0, gravity: 0.8, drag: 2.6, trail: 0.026, rise: 0, floor }); }
+  for (let i = some(6); i > 0; i--) { const d = around(UP, 1, r), s = r.range(20, 70); add({ p: v3(c.x + d.x * 5, c.y + d.y * 5, c.z + d.z * 5), v: v3(d.x * s, d.y * s, d.z * s + 14), size: r.range(5, 9), grow: r.range(14, 26), life: r.range(0.7, 1.5), color: times([0.72, 0.72, 0.72], light), alpha: r.range(0.14, 0.26), drag: 3, gravity: -0.03, spin: r.range(-1, 1), rise: 0.06 }); }
+}
+
 /** Flash and smoke of a shot, at the muzzle. */
 export function muzzleFire(p: V3, dir: V3, vel: V3, power: number, smoke: number, light: RGB, r: Rng, much: number, add: Add): void {
   if (power > 0) {

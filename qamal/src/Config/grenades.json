@@ -1,0 +1,33 @@
+{
+  "meta": { "description": "How grenades fly, burst and fill the air. What is special to one kind is in its own file in src/Config/weapons.", "gameVersion": "own" },
+  "params": {
+    "speed": { "value": 675, "unit": "HU/s", "source": "own", "confidence": "DESIGN", "note": "A throw with full strength." },
+    "soft": { "value": 0.3, "unit": "x of speed", "source": "own", "confidence": "DESIGN", "note": "What is left of it for a throw from below." },
+    "lift": { "value": 10, "unit": "deg", "source": "own", "confidence": "DESIGN", "note": "A level throw goes up by so much, one straight up or down not at all." },
+    "carry": { "value": 1.25, "unit": "x", "source": "own", "confidence": "DESIGN", "note": "Share of the thrower's own movement that the grenade takes along." },
+    "change": { "value": 1.3, "unit": "strength/s", "source": "own", "confidence": "DESIGN", "note": "How fast the strength follows the buttons that are held: the first 1, the second 0, both 0.5." },
+    "ahead": { "value": 16, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Before the eye it leaves the hand." },
+    "below": { "value": 12, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Under the eye, for a throw from below." },
+    "size": { "value": 2, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Half the width of the box that flies." },
+    "gravity": { "value": 320, "unit": "HU/s2", "source": "own", "confidence": "DESIGN" },
+    "bounce": { "value": 0.42, "unit": "x", "source": "own", "confidence": "DESIGN", "note": "Speed away from a wall after it, by the speed into it." },
+    "slide": { "value": 0.52, "unit": "x", "source": "own", "confidence": "DESIGN", "note": "Speed along a wall that is left after a bounce." },
+    "hop": { "value": 20, "unit": "HU/s", "source": "own", "confidence": "DESIGN", "note": "A smaller jump off the ground does not happen." },
+    "still": { "value": 24, "unit": "HU/s", "source": "own", "confidence": "DESIGN", "note": "Slower than this on the ground it stays where it is." },
+    "roll": { "value": 260, "unit": "HU/s2", "source": "own", "confidence": "DESIGN", "note": "How fast a rolling one gets slower. On a slope steeper than about 45 degrees it does not stop." },
+    "pane": { "value": 0.6, "unit": "x of speed", "source": "own", "confidence": "DESIGN", "note": "Left after a pane has broken." },
+    "wet": { "value": 0.35, "unit": "x of speed", "source": "own", "confidence": "DESIGN", "note": "Left after it has gone into a pool." },
+    "patience": { "value": 5, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "After this one that waits for rest goes off wherever it is." },
+    "cell": { "value": 28, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Smoke fills the air cell by cell." },
+    "volume": { "value": 2.3, "unit": "x radius^3", "source": "own", "confidence": "DESIGN", "note": "How much air it fills, whatever its shape becomes between walls." },
+    "flat": { "value": 1.2, "unit": "x", "source": "own", "confidence": "DESIGN", "note": "Upward and downward it comes so much harder than sideways." },
+    "reach": { "value": 2.2, "unit": "x radius", "source": "own", "confidence": "DESIGN", "note": "Longest way that it goes in a narrow passage." },
+    "murk": { "value": 0.045, "unit": "1/HU", "source": "own", "confidence": "DESIGN", "note": "Light lost on each HU of thick smoke." },
+    "blind": { "value": 2.3, "unit": "", "source": "own", "confidence": "DESIGN", "note": "Murk times way through which nobody is made out any more: a tenth of the light is left." },
+    "bullet": { "value": 24, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Smoke is parted this far beside the way of a bullet." },
+    "bulletGap": { "value": 1.1, "unit": "s", "source": "own", "confidence": "DESIGN" },
+    "blast": { "value": 0.55, "unit": "x radius", "source": "own", "confidence": "DESIGN", "note": "How far from a blast smoke is blown away." },
+    "blastGap": { "value": 3, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "Until it has closed again." },
+    "close": { "value": 0.8, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "A gap closes over the last part of its time." }
+  }
+}

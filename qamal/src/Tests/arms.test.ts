@@ -7,12 +7,12 @@ import { newArms, speedOf, stepArms, zoomFov, type ArmsEvent, type ArmsState } f
 import { recoilAt, weapon } from '../Weapons/defs.ts';
 
 class Range {
-  s: ArmsState; log: (ArmsEvent & { at: number })[] = []; time = 0; infinite = false; rng = new Rng(5); private prev = 0;
+  s: ArmsState; log: (ArmsEvent & { at: number })[] = []; time = 0; infinite = false; plenty = false; rng = new Rng(5); private prev = 0;
   constructor(...ids: string[]) { this.s = newArms(ids.map(weapon)); }
   tick(buttons = 0, n = 1, select: number | null = null): this {
     for (let i = 0; i < n; i++) {
       this.time += DT;
-      stepArms(this.s, { buttons, pressed: buttons & ~this.prev, select: i === 0 ? select : null, yaw: 0, pitch: 0, rng: this.rng, infinite: this.infinite, stance: { speed: 0, maxSpeed: 215, grounded: true, ladder: false, duck: 0, sinceLand: 9, landSpeed: 0 }, emit: (e) => this.log.push({ ...e, at: this.time }) });
+      stepArms(this.s, { buttons, pressed: buttons & ~this.prev, select: i === 0 ? select : null, yaw: 0, pitch: 0, rng: this.rng, infinite: this.infinite, plenty: this.plenty, stance: { speed: 0, maxSpeed: 215, grounded: true, ladder: false, duck: 0, sinceLand: 9, landSpeed: 0 }, emit: (e) => this.log.push({ ...e, at: this.time }) });
       this.prev = buttons;
     }
     return this;
@@ -147,4 +147,37 @@ describe('looking at the weapon', () => {
     const r = new Range('qasqyr').ready().tick(B.INSPECT); expect(r.of('inspect')).toHaveLength(1); expect(r.s.inspect).toBeGreaterThan(5);
     r.tick(B.FIRE); expect(r.of('fire')).toHaveLength(1); expect(r.s.inspect).toBe(0);
   });
+});
+
+describe('grenades', () => {
+  const all = ['qasqyr', 'tulki', 'qanjar', 'he', 'flash', 'smoke'] as const, kit = (): Range => new Range(...all).ready();
+  /** A kind in the hand, drawn and ready. */
+  const with1 = (id: string, r = kit()): Range => { r.tick(0, 1, 100 + weapon(id).n).wait(0.9); expect(r.gun.w.id).toBe(id); expect(r.s.phase).toBe('ready'); r.log.length = 0; return r; }, left = (r: Range, id: string): number => r.s.items.find((i) => i.w.id === id)!.mag;
+
+  it('come in numbers: one or two of a kind', () => { const r = kit(); expect(left(r, 'he')).toBe(1); expect(left(r, 'flash')).toBe(2); expect(left(r, 'smoke')).toBe(1); });
+  it('are thrown when the button is let go, after the pin is out', () => {
+    const r = with1('he').wait(2, B.FIRE), he = weapon('he'); expect(r.of('fire')).toHaveLength(0); expect(r.of('pin')).toHaveLength(1); expect(r.s.phase).toBe('held'); expect(r.of('throw')).toHaveLength(0); expect(left(r, 'he')).toBe(1);
+    r.tick(0, 2); const t = r.of('throw')[0]!; expect(t.power).toBe(1); expect(r.of('toss')).toHaveLength(0); r.wait(he.time.throw! * 0.5); expect(r.of('toss')).toHaveLength(1); expect(r.of('toss')[0]!.power).toBe(1); expect(r.of('toss')[0]!.at - t.at).toBeCloseTo(he.time.throw! * 0.34, 1); expect(left(r, 'he')).toBe(0);
+  });
+  it('leave the hand soon after a short tap, but never with the pin in', () => { const r = with1('flash'), t = weapon('flash').time; r.tick(B.FIRE, 2).wait(1); const a = r.of('pin')[0]!, b = r.of('throw')[0]!; expect(b.at - a.at).toBeCloseTo(t.pin!, 1); expect(r.of('toss')).toHaveLength(1); });
+  it('go far with the first button, near with the second, in between with both', () => {
+    const power = (...holds: [number, number][]): number => { const r = with1('smoke'); for (const [b, sec] of holds) r.wait(sec, b); r.wait(0.5); return r.of('toss')[0]!.power; }; expect(power([B.FIRE, 0.6])).toBe(1); expect(power([B.ALT, 0.6])).toBe(0); expect(power([B.FIRE | B.ALT, 0.6])).toBe(0.5);
+    // fingers never leave two buttons at the same moment
+    expect(power([B.FIRE | B.ALT, 0.6], [B.FIRE, 0.04])).toBeCloseTo(0.5, 0); expect(Math.abs(power([B.FIRE | B.ALT, 0.6], [B.ALT, 0.04]) - 0.5)).toBeLessThan(0.1); expect(power([B.FIRE, 0.6], [B.FIRE | B.ALT, 0.7])).toBe(0.5); expect(power([B.FIRE, 0.6], [B.ALT, 1])).toBe(0);
+  });
+  it('give the gun back after the throw, and are gone', () => {
+    const r = with1('he').tick(B.FIRE, 2).wait(1.6); expect(r.gun.w.id).toBe('qasqyr'); expect(r.of('draw').map((e) => e.w.id)).toEqual(['qasqyr']); r.tick(0, 1, 100 + weapon('he').n).tick(0, 5); expect(r.gun.w.id).toBe('qasqyr'); expect(r.s.items[r.s.previous]!.w.id).toBe('tulki');
+    with1('flash', r).tick(B.FIRE, 2).wait(1.6); expect(left(r, 'flash')).toBe(1); with1('flash', r).tick(B.FIRE, 2).wait(1.6); expect(left(r, 'flash')).toBe(0); expect(r.gun.w.id).toBe('qasqyr');
+  });
+  it('give back whatever was in the hands before', () => { const r = kit().tick(0, 1, 3).wait(1.2); with1('smoke', r).tick(B.FIRE, 2).wait(1.6); expect(r.gun.w.id).toBe('qanjar'); expect(r.s.items[r.s.previous]!.w.grenade).toBeUndefined(); expect(r.s.previous).not.toBe(r.s.active); });
+  it('come one kind after the other from the same slot, only those that are left', () => {
+    const r = kit(), seen: string[] = []; for (let i = 0; i < 4; i++) { r.tick(0, 1, 4).wait(0.3); seen.push(r.gun.w.id); } expect(seen).toEqual(['he', 'flash', 'smoke', 'he']); r.wait(0.7).tick(B.FIRE, 2).wait(1.6); r.tick(0, 1, 4).wait(0.3); expect(r.gun.w.id).toBe('flash'); r.tick(0, 1, 4).wait(0.3).tick(0, 1, 4); expect(r.gun.w.id).toBe('flash');
+    r.s.items.forEach((i) => { if (i.w.grenade) i.mag = 0; }); r.tick(0, 1, 1).wait(1.2).tick(0, 1, 4); expect(r.gun.w.id).toBe('qasqyr');
+  });
+  it('can be put back while the pin is out', () => { const r = with1('he').wait(0.8, B.FIRE); expect(r.s.phase).toBe('held'); r.tick(B.FIRE, 1, 1); expect(r.gun.w.id).toBe('qasqyr'); r.wait(2); expect(r.of('toss')).toHaveLength(0); expect(left(r, 'he')).toBe(1); });
+  it('cannot be kept once the arm is on its way: what was asked for comes right after', () => {
+    const r = with1('he').wait(0.6, B.FIRE).tick(0, 3); expect(r.s.phase).toBe('throw'); r.tick(0, 1, 2); expect(r.gun.w.id).toBe('he'); r.wait(0.3); expect(r.of('toss')).toHaveLength(1); expect(r.gun.w.id).toBe('tulki'); expect(r.s.items[r.s.previous]!.w.id).toBe('qasqyr');
+    const f = with1('flash').wait(0.6, B.FIRE).tick(0, 3).tick(0, 1, 4).wait(0.3); expect(f.of('toss')).toHaveLength(1); expect(f.gun.w.id).toBe('smoke');
+  });
+  it('never run out and stay in the hand where there are plenty', () => { const r = kit(); r.plenty = true; with1('smoke', r); for (let i = 0; i < 4; i++) r.tick(B.FIRE, 2).wait(2.2); expect(r.of('toss')).toHaveLength(4); expect(r.gun.w.id).toBe('smoke'); expect(left(r, 'smoke')).toBe(1); });
 });

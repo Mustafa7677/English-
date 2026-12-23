@@ -5,6 +5,7 @@ import { CASE_SIZE } from '../Effects/cases.ts';
 import type { Marks } from '../Effects/marks.ts';
 import type { Particles } from '../Effects/particles.ts';
 import { MeshKit } from '../Models/meshKit.ts';
+import type { V3 } from '../Physics/vec.ts';
 import { kitGeometry, type LayerOf } from './meshBuffers.ts';
 import { rawMesh, setXf } from './partMeshes.ts';
 import type { GameRenderer } from './renderer.ts';
@@ -55,7 +56,8 @@ void main(){
   else if(k<2.5){ float ring=smoothstep(.36,.27,r)*smoothstep(.13,.2,r); c=mix(c,vec3(.5),smoothstep(.55,.25,w)*.6); c=mix(c,vec3(2.3,2.2,2.05),ring*(.6+.5*m.r)); c=mix(c,vec3(.06),smoothstep(.17,.11,r)); }
   else if(k<3.5){ float d=smoothstep(.7,.1,w); c=mix(c,vec3(.55,.52,.5),d); c*=1.+.22*smoothstep(.55,.7,w)*smoothstep(.95,.75,w); }
   else if(k<4.5){ float cr=smoothstep(.07,.0,abs(sin(an*2.5+vK.y*20.+(n.g-.5)*2.))*r)*smoothstep(.95,.3,r); float pit=smoothstep(.34,.22,w); c=mix(c,vec3(.45),cr*.8); c=mix(c,vec3(1.5,1.35,1.2),pit); c=mix(c,vec3(.12),smoothstep(.17,.08,r)); }
-  else { float y=vQ.y*9.+(n.r-.5)*2.; float l=smoothstep(1.,.2,abs(y))*smoothstep(1.,.75,abs(vQ.x)+(m.r-.5)*.2); c=mix(c,vec3(.32,.3,.28),l); c=mix(c,vec3(1.5),smoothstep(.5,0.,abs(y-1.2))*l*.7); }
+  else if(k<5.5){ float y=vQ.y*9.+(n.r-.5)*2.; float l=smoothstep(1.,.2,abs(y))*smoothstep(1.,.75,abs(vQ.x)+(m.r-.5)*.2); c=mix(c,vec3(.32,.3,.28),l); c=mix(c,vec3(1.5),smoothstep(.5,0.,abs(y-1.2))*l*.7); }
+  else { float ray=pow(abs(sin(an*5.5+vK.y*9.+(n.b-.5)*4.)),3.)*.22+pow(abs(sin(an*3.5-vK.y*5.)),6.)*.16,d=smoothstep(.98,.1,r+(n.r-.5)*.5+(m.g-.5)*.14-ray); c=vec3(1.)-vec3(.86,.875,.89)*d; }
   c=mix(c,vec3(1.),max(smoothstep(.86,1.,r),fogAmount(vP))); o=vec4(c,1.);
 }`;
 
@@ -73,8 +75,9 @@ export class EffectsView {
     else { const neck = k === 'rifle' || k === 'long'; kit.with({ mat: 'bright', tint: brass }, () => kit.lathe([[0, -h], [r, -h], [r, -h + 0.06], [r * 0.86, -h + 0.09], [r, -h + 0.14], ...(neck ? ([[r * 0.96, h * 0.42], [r * 0.66, h * 0.62], [r * 0.66, h]] as const) : ([[r, h]] as const)), [r * 0.5, h], [r * 0.5, h - 0.2]], 12)); }
     q = kitGeometry(kit, this.layer); this.shapes.set(k, q); return q;
   }
-  update(cam: { x: number; y: number; z: number }): void {
-    const n0 = (this.sprite.instanceCount = this.parts.write()); if (n0) for (const n of ['aA', 'aB', 'aC']) { const a = this.sprite.getAttribute(n) as THREE.InstancedBufferAttribute; a.clearUpdateRanges(); a.addUpdateRange(0, n0 * 4); a.needsUpdate = true; }
+  /** `veil`: how much light comes from a place to the eye, if there is smoke. */
+  update(cam: { x: number; y: number; z: number }, veil?: (p: V3) => number): void {
+    const n0 = (this.sprite.instanceCount = this.parts.write(veil)); if (n0) for (const n of ['aA', 'aB', 'aC']) { const a = this.sprite.getAttribute(n) as THREE.InstancedBufferAttribute; a.clearUpdateRanges(); a.addUpdateRange(0, n0 * 4); a.needsUpdate = true; }
     if (this.marks.changed) { this.marks.changed = false; this.mark.instanceCount = this.marks.count; for (const n of ['aP', 'aN', 'aK']) this.mark.getAttribute(n).needsUpdate = true; }
     let any = false; for (const c of this.cases.list) { let m = this.pool.get(c); if (!m) { m = rawMesh(this.shape(c.kind), this.brass); this.pool.set(c, m); this.group.add(m); } m.visible = c.live; if (!c.live) continue; any = true; m.geometry = this.shape(c.kind); setXf(m, c.xf); } if (any) this.g.lightObject(this.brass, cam.x, cam.y, cam.z - 30);
   }

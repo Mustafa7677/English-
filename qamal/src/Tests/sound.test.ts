@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AMBIENCE, ambience, brass, dryClick, HANDLING, handling, hurt, pluck, RATE, ROOMS, room, shatter, shot, step, strike, thud, type Wave } from '../Audio/synth.ts';
+import { AMBIENCE, ambience, blast, brass, clink, dryClick, HANDLING, handling, hurt, pluck, RATE, ringing, ROOMS, room, shatter, shot, step, strike, thud, type Wave } from '../Audio/synth.ts';
 import { Rng } from '../Engine/random.ts';
 import { SURFACES } from '../Physics/surfaces.ts';
 import { isGun, weapon, WEAPONS } from '../Weapons/defs.ts';
@@ -12,7 +12,7 @@ const length = (w: Wave): number => { let e = 0; for (const x of w) e += x * x; 
 const guns = WEAPONS.filter(isGun);
 
 describe('synthesised sounds', () => {
-  const all = (): [string, Wave][] => [...guns.map((w): [string, Wave] => [w.id, shot(w.sound, new Rng(3))]), ...HANDLING.map((n): [string, Wave] => [n, handling(n, new Rng(3))]), ...SURFACES.flatMap((s): [string, Wave][] => [[`step ${s}`, step(s, new Rng(3))], [`hit ${s}`, strike(s, new Rng(3))]]), ['case', brass('rifle', true, new Rng(3))], ['shell', brass('shell', true, new Rng(3))], ['glass', shatter(new Rng(3))], ['thud', thud(new Rng(3))], ['dry', dryClick(new Rng(3))], ['hurt', hurt(new Rng(3))], ['string', pluck(220, 0.8, 0.6, new Rng(3))]];
+  const all = (): [string, Wave][] => [...guns.map((w): [string, Wave] => [w.id, shot(w.sound, new Rng(3))]), ...HANDLING.map((n): [string, Wave] => [n, handling(n, new Rng(3))]), ...SURFACES.flatMap((s): [string, Wave][] => [[`step ${s}`, step(s, new Rng(3))], [`hit ${s}`, strike(s, new Rng(3))]]), ['case', brass('rifle', true, new Rng(3))], ['shell', brass('shell', true, new Rng(3))], ['glass', shatter(new Rng(3))], ['thud', thud(new Rng(3))], ['dry', dryClick(new Rng(3))], ['hurt', hurt(new Rng(3))], ['clink', clink(true, new Rng(3))], ['clunk', clink(false, new Rng(3))], ['string', pluck(220, 0.8, 0.6, new Rng(3))]];
   it('are clean: no overload, no clicks at the ends, no offset', () => {
     for (const [name, w] of all()) { expect(w.every(Number.isFinite), name).toBe(true); expect(peak(w), name).toBeLessThanOrEqual(1); expect(peak(w), name).toBeGreaterThan(0.2); expect(Math.abs(w[0]!), name).toBeLessThan(0.02); expect(Math.abs(w[w.length - 1]!), name).toBeLessThan(0.002); expect(Math.abs(mean(w)), name).toBeLessThan(0.01); expect(w.length / RATE, name).toBeLessThan(2.6); }
   });
@@ -22,6 +22,10 @@ describe('synthesised sounds', () => {
     for (const a of guns) { const w = v(a.id); expect(rms(w, 0, RATE * 0.05), a.id).toBeGreaterThan(rms(w, RATE * 0.25, RATE * 0.3) * 4); }
   });
   it('tell surfaces apart', () => { const s = (n: 'metal' | 'sand' | 'wood' | 'fabric' | 'stone' | 'grass'): Wave => step(n, new Rng(9)), h = (n: 'metal' | 'sand' | 'wood'): Wave => strike(n, new Rng(9)); expect(length(s('metal'))).toBeGreaterThan(length(s('fabric')) * 1.3); expect(bright(s('sand'))).toBeGreaterThan(bright(s('wood')) * 1.5); expect(bright(s('grass'))).toBeGreaterThan(bright(s('stone'))); expect(length(h('metal'))).toBeGreaterThan(length(h('sand')) * 1.5); expect(bright(h('metal'))).toBeGreaterThan(bright(h('wood'))); });
+  it('let grenades go off: a deep boom, a sharp crack, a long hiss', () => {
+    const [he, flash, smoke] = (['he', 'flash', 'smoke'] as const).map((k) => blast(k, new Rng(3))) as [Wave, Wave, Wave]; for (const w of [he, flash, smoke, ringing(new Rng(3))]) { expect(w.every(Number.isFinite)).toBe(true); expect(peak(w)).toBeLessThanOrEqual(1); expect(peak(w)).toBeGreaterThan(0.3); expect(Math.abs(w[0]!)).toBeLessThan(0.02); expect(Math.abs(w[w.length - 1]!)).toBeLessThan(0.002); expect(Math.abs(mean(w))).toBeLessThan(0.01); }
+    expect(bright(flash)).toBeGreaterThan(bright(he) * 1.8); expect(length(he)).toBeGreaterThan(length(flash) * 1.4); expect(length(smoke)).toBeGreaterThan(1.4); expect(rms(he, 0, RATE * 0.1)).toBeGreaterThan(rms(he, RATE * 0.8, RATE * 0.9) * 4);
+  });
   it('keep a string in tune', () => { for (const f of [146.8, 196, 293.7]) { const w = pluck(f, 1, 0.5, new Rng(2)); let best = 0, lag = 0; const o = RATE * 0.2; for (let k = Math.floor(RATE / (f * 1.3)); k < RATE / (f * 0.77); k++) { let s = 0; for (let i = 0; i < 4000; i++) s += w[o + i]! * w[o + i + k]!; if (s > best) { best = s; lag = k; } } expect(Math.abs(RATE / lag / f - 1)).toBeLessThan(0.015); } });
 });
 

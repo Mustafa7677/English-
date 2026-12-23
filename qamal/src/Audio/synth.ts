@@ -48,7 +48,7 @@ export function shot(s: SoundDef, r: Rng): Wave {
 }
 export function dryClick(r: Rng): Wave { const o = blank(0.12); tap(o, 0.001, 0.5, r, 4600); ring(o, 0.001, steel(2300, 0.014), 0.6, r); return finish(o, 0.4); }
 
-export const HANDLING = ['cloth', 'grab', 'rattle', 'magOut', 'magIn', 'boltBack', 'boltForward', 'boltUp', 'boltDown', 'pumpBack', 'pumpForward', 'shellIn', 'coverOpen', 'coverClose', 'belt', 'knifeSpin', 'swing'] as const;
+export const HANDLING = ['cloth', 'grab', 'rattle', 'magOut', 'magIn', 'boltBack', 'boltForward', 'boltUp', 'boltDown', 'pumpBack', 'pumpForward', 'shellIn', 'coverOpen', 'coverClose', 'belt', 'knifeSpin', 'swing', 'pin', 'throw'] as const;
 export type HandlingSound = (typeof HANDLING)[number];
 export function handling(name: HandlingSound, r: Rng): Wave {
   const o = blank(name === 'belt' ? 0.5 : name === 'coverOpen' ? 0.5 : name === 'knifeSpin' ? 0.5 : 0.34), slide = (at: number, d: number, f: number, a: number): void => hiss(o, at, d, r, 'band', (t) => f * (1 + (0.25 * t) / d), 1.6, (t) => a * bell(d * 1.02)(t)), clack = (at: number, f: number, d: number, a: number): void => { tap(o, at, a * 0.7, r, f * 2.6); ring(o, at, steel(f, d), a, r); }, knock = (at: number, a: number): void => thump(o, at, 0.12, 280, 140, 0.02, (t) => 0.7 * a * Math.exp(-t / 0.022));
@@ -69,6 +69,8 @@ export function handling(name: HandlingSound, r: Rng): Wave {
     case 'coverClose': clack(0.002, 620, 0.06, 1); knock(0.002, 1); clack(0.03, 1800, 0.02, 0.4); return finish(o, 0.7);
     case 'belt': for (let i = 0; i < 9; i++) clack(0.004 + i * 0.045 + r.range(0, 0.02), r.range(2300, 3600), 0.012, r.range(0.25, 0.7)); return finish(o, 0.36);
     case 'knifeSpin': for (let i = 0; i < 3; i++) hiss(o, i * 0.13, 0.13, r, 'band', (t) => 900 + 2100 * bell(0.13)(t), 1.4, (t) => (0.6 + i * 0.2) * bell(0.13)(t)); return finish(o, 0.3);
+    case 'pin': clack(0.002, 3100, 0.012, 0.5); slide(0.01, 0.05, 4200, 0.4); clack(0.062, 2450, 0.05, 1); ring(o, 0.064, [[5150, 0.06, 0.3], [6900, 0.04, 0.16]], 0.6, r); return finish(o, 0.46);
+    case 'throw': clack(0.002, 2700, 0.03, 0.8); ring(o, 0.012, [[4300, 0.07, 0.5], [6480, 0.05, 0.3]], 0.6, r); hiss(o, 0.01, 0.16, r, 'band', (t) => 700 + 1300 * bell(0.16)(t), 1.2, (t) => 0.5 * bell(0.16)(t)); return finish(o, 0.44); // the lever springs off
     case 'swing': hiss(o, 0, 0.26, r, 'band', (t) => 380 + 1500 * bell(0.24)(t), 1.3, (t) => bell(0.26)(t) ** 1.4); return finish(o, 0.46);
   }
 }
@@ -114,6 +116,23 @@ export function brass(kind: CaseKind, hard: boolean, r: Rng): Wave {
 }
 /** A dummy falls on its back. */
 export function thud(r: Rng): Wave { const o = blank(0.6); thump(o, 0, 0.3, 118, 50, 0.03, (t) => 1.3 * Math.exp(-t / 0.06)); hiss(o, 0, 0.16, r, 'low', 520, 0.7, (t) => 1.4 * Math.exp(-t / 0.035)); ring(o, 0.004, [[142, 0.04, 0.5], [338, 0.03, 0.34], [610, 0.02, 0.2]], 0.8, r); const g = grains(r, 0.006, 2); hiss(o, 0.02, 0.34, r, 'band', 3300, 0.7, (t) => 0.55 * g(t) * Math.exp(-t / 0.09)); return finish(o, 0.7); }
+/** A grenade hits the ground or a wall. */
+export function clink(hard: boolean, r: Rng): Wave {
+  const o = blank(0.42), k = r.range(0.92, 1.08); if (hard) { tap(o, 0, 0.8, r, 2600); thump(o, 0, 0.1, 300, 150, 0.015, (t) => 0.6 * Math.exp(-t / 0.018)); ring(o, 0, [[870 * k, 0.03, 0.7], [1730 * k, 0.045, 0.5], [2890 * k, 0.034, 0.34], [4420 * k, 0.02, 0.2]], 0.9, r); return finish(o, 0.6); }
+  thump(o, 0, 0.16, 190 * k, 84, 0.02, (t) => Math.exp(-t / 0.03)); hiss(o, 0, 0.12, r, 'low', 1500, 0.7, (t) => 1.3 * Math.exp(-t / 0.02)); ring(o, 0, [[880 * k, 0.012, 0.3]], 0.4, r); return finish(o, 0.5);
+}
+/** A grenade goes off: a boom with stones that come down, a crack, or smoke that streams out. */
+export function blast(kind: 'he' | 'flash' | 'smoke', r: Rng): Wave {
+  if (kind === 'smoke') { const o = blank(3.2); thump(o, 0, 0.16, 330, 110, 0.02, (t) => 0.9 * Math.exp(-t / 0.03)); tap(o, 0.001, 0.6, r, 2100); hiss(o, 0.02, 3.1, r, 'band', (t) => 2600 + 2200 * Math.exp(-t / 0.5), 0.7, (t) => 0.75 * (1 - Math.exp(-t / 0.05)) * Math.exp(-t / 1.05)); return finish(o, 0.7, 0.3); }
+  const he = kind === 'he', o = blank(he ? 2.4 : 1.3);
+  hiss(o, 0, 0.03, r, 'high', he ? 1700 : 2900, 0.7, (t) => (he ? 1.2 : 2.6) * Math.exp(-t / (he ? 0.003 : 0.006))); // the front
+  hiss(o, 0, he ? 1 : 0.5, r, 'low', he ? (t) => 150 + 5200 * Math.exp(-t / 0.05) : (t) => 900 + 12000 * Math.exp(-t / 0.05), 0.8, (t) => 2.4 * Math.exp(-t / (he ? 0.12 : 0.05)));
+  thump(o, 0, he ? 1 : 0.3, he ? 140 : 260, he ? 33 : 90, he ? 0.05 : 0.02, (t) => (he ? 2.4 : 0.9) * Math.exp(-t / (he ? 0.21 : 0.05))); for (let i = 0; i < o.length; i++) o[i] = Math.tanh(o[i]! * 1.5);
+  if (he) { const g = grains(r, 0.014, 3); hiss(o, 0.03, 2.3, r, 'low', (t) => 150 + 900 * Math.exp(-t / 0.35), 0.6, (t) => 0.4 * (1 - Math.exp(-t / 0.03)) * Math.exp(-t / 0.42)); hiss(o, 0.22, 1.9, r, 'band', 2300, 0.8, (t) => 0.34 * g(t) * (1 - Math.exp(-t / 0.12)) * Math.exp(-t / 0.42)); } else hiss(o, 0.02, 1.2, r, 'band', 3400, 0.6, (t) => 0.3 * Math.exp(-t / 0.18));
+  return finish(o, he ? 1 : 0.95, 0.12);
+}
+/** Ears that have heard too much. */
+export function ringing(r: Rng): Wave { const o = blank(3.4), f = r.range(4050, 4250); for (const [k, a] of [[1, 0.6], [1.006, 0.5], [1.51, 0.2]] as const) for (let i = 0; i < o.length; i++) { const t = i / RATE; o[i]! += Math.sin(TAU * f * k * t) * a * (1 - Math.exp(-t / 0.06)) * Math.exp(-t / 0.95); } return finish(o, 0.6, 0.4); }
 export function hurt(r: Rng): Wave { const o = blank(0.4); thump(o, 0, 0.3, 150, 62, 0.03, fade(0.055)); hiss(o, 0, 0.12, r, 'low', 800, 0.8, (t) => 0.9 * Math.exp(-t / 0.026)); return finish(o, 0.6); }
 
 /** Tells the shooter that a bullet has met a dummy. */

@@ -12,34 +12,36 @@ import type { HitGroup } from '../Weapons/ballistics.ts';
 import { weapon, WEAPONS } from '../Weapons/defs.ts';
 
 /** Another number means that two pages do not understand each other. */
-const VERSION = 2;
+const VERSION = 3;
 /** Bytes that a room carries for one page, with something to spare for the letters of a name. */
 const ROOM = 4096 - 72;
-/** Most people, hits and falls in one message. */
-const PEOPLE = 12, HITS = 36, FALLS = 12;
+/** Most people, hits, falls and grenades in one message. */
+const PEOPLE = 12, HITS = 36, FALLS = 12, THROWS = 10;
 const GROUPS: readonly HitGroup[] = ['head', 'chest', 'stomach', 'arm', 'leg'], RELOADS = ['no', 'part', 'full'] as const;
 
 export interface Person {
   id: number; team: number; look: Look; pos: V3; vel: V3; yaw: number; pitch: number; duck: number; ground: boolean; ladder: boolean; /** Has fallen and is not back yet. */ down: boolean; safe: boolean;
-  /** Loads a weapon that still has rounds, or an empty one. */ reload: (typeof RELOADS)[number]; weapon: string; hp: number; /** Shots and swings of this life. */ uses: number; /** The last swing was a stab. */ stab: boolean;
+  /** Loads a weapon that still has rounds (or holds a grenade without its pin), or an empty one. */ reload: (typeof RELOADS)[number]; weapon: string; hp: number; /** Shots, swings and throws of this life. */ uses: number; /** The last swing was a stab, the last throw one from below. */ stab: boolean;
   kills: number; deaths: number; /** Lives so far. */ life: number; /** Which of the names a bot has, -1 for a person. */ bot: number;
 }
 /** `by` has hit `who`. */
 export interface Hit { n: number; who: number; by: number; w: string; group: HitGroup; damage: number; dir: V3 }
 /** `who` has fallen, by the hand of `by` or (0) by their own. */
 export interface Fall { n: number; who: number; by: number; w: string | null; head: boolean; dir: V3 }
+/** `by` has thrown a grenade `age` seconds ago, and how it left the hand. */
+export interface Toss { n: number; by: number; w: string; age: number; pos: V3; vel: V3 }
 /** What the keeper of the room alone decides. `winner`: number of a person, or minus the number of a side. */
 export interface Verdict { /** The town in which the room plays. */ map: string; over: boolean; left: number; winner: number; rules: Rules; /** What people who have left had done for the two sides. */ past: [number, number] }
-export interface News { /** Clock of the page, seconds. */ t: number; /** Number of its player. */ me: number; name: string; /** How often the room has got a keeper, if this page is it; otherwise 0. */ term: number; round: number; people: Person[]; hits: Hit[]; falls: Fall[]; /** Broken panes as bits. */ glass: number; keeper: Verdict | null }
+export interface News { /** Clock of the page, seconds. */ t: number; /** Number of its player. */ me: number; name: string; /** How often the room has got a keeper, if this page is it; otherwise 0. */ term: number; round: number; people: Person[]; hits: Hit[]; falls: Fall[]; throws: Toss[]; /** Broken panes as bits. */ glass: number; keeper: Verdict | null }
 
 const r = Math.round, dir = (d: V3): number[] => [r(d.x * 100), r(d.y * 100), r(d.z * 100)];
 const row = (p: Person): number[] => [p.id, (p.ground ? 1 : 0) | (p.ladder ? 2 : 0) | (p.down ? 4 : 0) | (p.safe ? 8 : 0) | (p.look === 'def' ? 32 : 0) | (p.stab ? 64 : 0) | (RELOADS.indexOf(p.reload) << 7) | (r(p.duck * 15) << 9) | (p.team << 13), r(p.pos.x * 10), r(p.pos.y * 10), r(p.pos.z * 10), r(wrap180(p.yaw) * 10), r(p.pitch * 10), r(p.vel.x), r(p.vel.y), r(p.vel.z), weapon(p.weapon).n, Math.ceil(p.hp), p.uses, p.kills, p.deaths, p.life, p.bot];
 
-/** One message, small enough for a room. When there is too much to tell, the oldest hits are left out. */
+/** One message, small enough for a room. When there is too much to tell, the oldest hits are left out, and grenades only at last. */
 export function pack(n: News): Record<string, unknown> {
-  const h = n.hits.slice(-HITS).map((x) => [x.n, x.who, x.by, weapon(x.w).n, GROUPS.indexOf(x.group), r(x.damage), ...dir(x.dir)]), d = n.falls.slice(-FALLS).map((x) => [x.n, x.who, x.by, x.w ? weapon(x.w).n : -1, x.head ? 1 : 0, ...dir(x.dir)]), k = n.keeper;
-  const o = { v: VERSION, t: r(n.t * 1000), i: n.me, n: n.name, k: n.term, r: n.round, f: n.people.map(row), h, d, g: n.glass, q: k ? [k.over ? 1 : 0, r(k.left * 100), k.winner, MODES.indexOf(k.rules.mode), k.rules.bots, k.rules.level, k.rules.goal, ...k.past, MAP_IDS.indexOf(k.map)] : null };
-  for (let size = JSON.stringify(o).length; size > ROOM && h.length + d.length > 0;) size -= JSON.stringify((h.length > 8 || !d.length ? h : d).shift()).length + 1; return o;
+  const h = n.hits.slice(-HITS).map((x) => [x.n, x.who, x.by, weapon(x.w).n, GROUPS.indexOf(x.group), r(x.damage), ...dir(x.dir)]), d = n.falls.slice(-FALLS).map((x) => [x.n, x.who, x.by, x.w ? weapon(x.w).n : -1, x.head ? 1 : 0, ...dir(x.dir)]), k = n.keeper, w = n.throws.slice(-THROWS).map((x) => [x.n, x.by, weapon(x.w).n, r(x.age * 100), r(x.pos.x * 10), r(x.pos.y * 10), r(x.pos.z * 10), r(x.vel.x), r(x.vel.y), r(x.vel.z)]);
+  const o = { v: VERSION, t: r(n.t * 1000), i: n.me, n: n.name, k: n.term, r: n.round, f: n.people.map(row), h, d, w, g: n.glass, q: k ? [k.over ? 1 : 0, r(k.left * 100), k.winner, MODES.indexOf(k.rules.mode), k.rules.bots, k.rules.level, k.rules.goal, ...k.past, MAP_IDS.indexOf(k.map)] : null };
+  for (let size = JSON.stringify(o).length; size > ROOM && h.length + d.length + w.length > 0;) size -= JSON.stringify((h.length > 8 ? h : d.length > 3 ? d : h.length ? h : d.length ? d : w).shift()).length + 1; return o;
 }
 
 /** A whole number, but only within limits: this game sends no others. */
@@ -47,7 +49,7 @@ const int = (v: unknown, lo: number, hi: number): number | null => (typeof v ===
 /** As many whole numbers as there are limits, or nothing at all. */
 function ints(x: unknown, limits: readonly (readonly [number, number])[]): number[] | null { if (!Array.isArray(x) || x.length < limits.length) return null; const out: number[] = []; for (let i = 0; i < limits.length; i++) { const v = int(x[i], ...limits[i]!); if (v === null) return null; out.push(v); } return out; }
 const ID = [0, 2 ** 31] as const, COUNT = [0, 1e9] as const, ARM = [0, WEAPONS.length - 1] as const, WAY = [-100, 100] as const, SPOT = [-200000, 200000] as const, PACE = [-5000, 5000] as const, SCORE = [0, 9999] as const;
-const PERSON = [ID, [0, 32767], SPOT, SPOT, SPOT, [-1800, 1800], [-900, 900], PACE, PACE, PACE, ARM, [0, 100], COUNT, SCORE, SCORE, COUNT, [-1, BOT_NAMES.length - 1]] as const, HIT = [COUNT, ID, ID, ARM, [0, GROUPS.length - 1], [0, 1000], WAY, WAY, WAY] as const, FALL = [COUNT, ID, ID, [-1, WEAPONS.length - 1], [0, 1], WAY, WAY, WAY] as const, VERDICT = [[0, 1], [0, 6000], [-2, 2 ** 31], [0, MODES.length - 1], [0, 9], [0, 3], [1, 999], SCORE, SCORE, [0, MAP_IDS.length - 1]] as const;
+const PERSON = [ID, [0, 32767], SPOT, SPOT, SPOT, [-1800, 1800], [-900, 900], PACE, PACE, PACE, ARM, [0, 100], COUNT, SCORE, SCORE, COUNT, [-1, BOT_NAMES.length - 1]] as const, HIT = [COUNT, ID, ID, ARM, [0, GROUPS.length - 1], [0, 1000], WAY, WAY, WAY] as const, FALL = [COUNT, ID, ID, [-1, WEAPONS.length - 1], [0, 1], WAY, WAY, WAY] as const, TOSS = [COUNT, ID, ARM, [0, 6000], SPOT, SPOT, SPOT, PACE, PACE, PACE] as const, VERDICT = [[0, 1], [0, 6000], [-2, 2 ** 31], [0, MODES.length - 1], [0, 9], [0, 3], [1, 999], SCORE, SCORE, [0, MAP_IDS.length - 1]] as const;
 const list = <T>(x: unknown, most: number, read: (v: unknown) => T | null): T[] => (Array.isArray(x) ? x.slice(-most).map(read).filter((v): v is T => v !== null) : []), way = (a: number[], i: number): V3 => v3(a[i]! / 100, a[i + 1]! / 100, a[i + 2]! / 100);
 
 const person = (x: unknown): Person | null => {
@@ -56,10 +58,11 @@ const person = (x: unknown): Person | null => {
 };
 const hit = (x: unknown): Hit | null => { const a = ints(x, HIT); return a && { n: a[0]!, who: a[1]!, by: a[2]!, w: WEAPONS[a[3]!]!.id, group: GROUPS[a[4]!]!, damage: a[5]!, dir: way(a, 6) }; };
 const fall = (x: unknown): Fall | null => { const a = ints(x, FALL); return a && { n: a[0]!, who: a[1]!, by: a[2]!, w: WEAPONS[a[3]!]?.id ?? null, head: a[4] === 1, dir: way(a, 5) }; };
+const toss = (x: unknown): Toss | null => { const a = ints(x, TOSS), w = a && WEAPONS[a[2]!]!; return w?.grenade ? { n: a![0]!, by: a![1]!, w: w.id, age: a![3]! / 100, pos: v3(a![4]! / 10, a![5]! / 10, a![6]! / 10), vel: v3(a![7]!, a![8]!, a![9]!) } : null; };
 const verdict = (x: unknown): Verdict | null => { const a = ints(x, VERDICT); return a && { map: MAP_IDS[a[9]!]!, over: a[0] === 1, left: a[1]! / 100, winner: a[2]!, rules: { mode: MODES[a[3]!]!, bots: a[4]!, level: a[5]!, goal: a[6]! }, past: [a[7]!, a[8]!] }; };
 
 /** Reads what another page has sent; nothing when it is not a message of this game. */
 export function unpack(x: unknown): News | null {
   if (!x || typeof x !== 'object') return null; const o = x as Record<string, unknown>, t = int(o.t, 0, 1e12), me = int(o.i, ...ID); if (o.v !== VERSION || t === null || me === null || !Array.isArray(o.f)) return null;
-  return { t: t / 1000, me, name: typeof o.n === 'string' ? tidy(o.n.slice(0, 200)) : '', term: int(o.k, 0, 1e6) ?? 0, round: int(o.r, 0, 1e6) ?? 0, people: list(o.f, PEOPLE, person), hits: list(o.h, HITS, hit), falls: list(o.d, FALLS, fall), glass: int(o.g, 0, 2 ** 31 - 1) ?? 0, keeper: verdict(o.q) };
+  return { t: t / 1000, me, name: typeof o.n === 'string' ? tidy(o.n.slice(0, 200)) : '', term: int(o.k, 0, 1e6) ?? 0, round: int(o.r, 0, 1e6) ?? 0, people: list(o.f, PEOPLE, person), hits: list(o.h, HITS, hit), falls: list(o.d, FALLS, fall), throws: list(o.w, THROWS, toss), glass: int(o.g, 0, 2 ** 31 - 1) ?? 0, keeper: verdict(o.q) };
 }

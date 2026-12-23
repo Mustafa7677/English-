@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DT } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
+import { kitOf } from '../Game/kit.ts';
 import { placeAt } from '../Game/places.ts';
 import { Practice, type GameEvent } from '../Game/practice.ts';
 import { B } from '../Input/buttons.ts';
@@ -8,10 +9,12 @@ import { loadMap } from '../Maps/registry.ts';
 import { v3, vecToAngles, type V3 } from '../Physics/vec.ts';
 import { EyeTrack } from '../Player/eye.ts';
 import { eyePos, newMoveState } from '../Player/moveState.ts';
+import { carried, KIND } from '../Weapons/arms.ts';
+import { weapon } from '../Weapons/defs.ts';
 
 /** Plays the game without a screen. */
 class Pilot {
-  g = new Practice(loadMap('sarai'), ['qasqyr', 'tulki', 'qanjar'], 1); log: GameEvent[] = []; yaw = 90; pitch = 0; private prev = 0;
+  g = new Practice(loadMap('sarai'), kitOf('qasqyr', 'tulki'), 1); log: GameEvent[] = []; yaw = 90; pitch = 0; private prev = 0;
   constructor() { this.g.emit = (e) => this.log.push(e); this.yaw = this.g.spawnYaw; }
   tick(buttons = 0, n = 1, select: number | null = null): this { for (let i = 0; i < n; i++) { this.g.tick({ buttons, pressed: buttons & ~this.prev, yaw: this.yaw, pitch: this.pitch, select: i ? null : select }); this.prev = buttons; } return this; }
   wait(sec: number, buttons = 0): this { return this.tick(buttons, Math.ceil(sec / DT)); }
@@ -65,7 +68,7 @@ describe('practice on the map "Sarai"', () => {
     const p = new Pilot(), g = p.g, d = g.dummies.find((x) => x.spot.x === 110)!, rail = g.dummies.find((x) => x.spot.to)!, i = g.map.glass.findIndex((x) => x.breakable), pane = g.map.glass[i]!, c = pane.corners.reduce((a, q) => v3(a.x + q.x / 4, a.y + q.y / 4, a.z + q.z / 4), v3());
     p.stand(-120, -1580, 1).wait(1.2).look(v3(d.pos.x, d.pos.y, d.pos.z + 65)).tick(B.FIRE); g.shoot(v3(c.x + pane.n.x * 60, c.y + pane.n.y * 60, c.z + pane.n.z * 60), v3(-pane.n.x, -pane.n.y, -pane.n.z)); g.give('ayu'); p.wait(0.6); g.hp = 40; expect(d.state).not.toBe('up'); expect(rail.pos).not.toEqual(v3(rail.spot.x, rail.spot.y, rail.spot.z)); p.log.length = 0;
     g.restart(); expect(p.of('restart')).toHaveLength(1); expect(p.of('spawn')).toHaveLength(1); expect(g.stats).toEqual({ shots: 0, hits: 0, heads: 0, kills: 0 }); expect(g.hp).toBe(100); expect(g.world.brushes[pane.brush]!.enabled).toBe(true); expect(rail.pos).toEqual(v3(rail.spot.x, rail.spot.y, rail.spot.z));
-    for (const x of g.dummies) { expect(x.state).toBe('up'); expect(x.hit(v3(x.pos.x - 60, x.pos.y, x.pos.z + 49.5), v3(x.pos.x + 60, x.pos.y, x.pos.z + 49.5))).not.toBeNull(); } expect(g.arms.items.map((x) => x.w.id)).toEqual(['ayu', 'tulki', 'qanjar']); for (const x of g.arms.items) expect(x.mag).toBe(x.w.mag);
+    for (const x of g.dummies) { expect(x.state).toBe('up'); expect(x.hit(v3(x.pos.x - 60, x.pos.y, x.pos.z + 49.5), v3(x.pos.x + 60, x.pos.y, x.pos.z + 49.5))).not.toBeNull(); } expect(g.arms.items.map((x) => x.w.id)).toEqual(kitOf('ayu', 'tulki')); for (const x of g.arms.items) expect(x.mag).toBe(carried(x.w).mag);
     p.look(v3(d.pos.x, d.pos.y, d.pos.z + 49)).wait(1.2).tick(B.FIRE); expect(p.of('fire')).toHaveLength(1); // everything works as before
   });
 
@@ -74,7 +77,7 @@ describe('practice on the map "Sarai"', () => {
   });
 
   it('hands out any weapon', () => {
-    const p = new Pilot().wait(1.2); p.g.give('naizagai'); p.tick(); expect(p.g.arms.items[p.g.arms.active]!.w.id).toBe('naizagai'); expect(p.g.arms.items.map((i) => i.w.slot)).toEqual([1, 2, 3]); p.g.give('aibalta'); p.tick(); expect(p.g.arms.items.map((i) => i.w.id)).toEqual(['naizagai', 'aibalta', 'qanjar']);
+    const p = new Pilot().wait(1.2); p.g.give('naizagai'); p.tick(); expect(p.g.arms.items[p.g.arms.active]!.w.id).toBe('naizagai'); expect(p.g.arms.items.map((i) => i.w.slot)).toEqual([1, 2, 3, 4, 4, 4]); p.g.give('aibalta'); p.tick(); expect(p.g.arms.items.map((i) => i.w.id)).toEqual(kitOf('naizagai', 'aibalta'));
   });
 
   it('takes a weapon that is carried already into the hands with the rounds it has left', () => {
@@ -91,6 +94,19 @@ describe('practice on the map "Sarai"', () => {
     }
     expect(went).toBeGreaterThan(300); expect(p.g.stats.shots).toBeGreaterThan(20);
   });
+});
+
+describe('practising with grenades', () => {
+  const take = (p: Pilot, id: string): Pilot => { p.tick(0, 1, KIND + weapon(id).n).wait(0.9); expect(p.g.arms.items[p.g.arms.active]!.w.id).toBe(id); return p; };
+  /** In the caravan yard, near the dummy at (110, -1560). */
+  const yard = (): Pilot => { const p = new Pilot().stand(-60, -1560, 0.05); p.yaw = 0; p.pitch = 10; return p; };
+
+  it('fells dummies and counts them, and the grenade never runs out', () => { const p = take(yard(), 'he'); p.pitch = 35; p.wait(0.5, B.ALT).wait(3); const b = p.of('burst'); expect(b).toHaveLength(1); expect(Math.hypot(b[0]!.p.x - 110, b[0]!.p.y + 1560)).toBeLessThan(200); expect(p.of('hit').some((h) => h.group === 'chest' && h.damage > 20)).toBe(true); p.wait(0.5, B.FIRE).wait(3); expect(p.of('burst')).toHaveLength(2); });
+  it('hurts whoever stands beside it', () => { const p = take(yard(), 'he'); p.pitch = 80; p.wait(0.5, B.ALT).wait(2); expect(p.g.hp).toBeLessThan(100); expect(p.of('hurt').length).toBeGreaterThan(0); });
+  it('says what the player fell to: their own grenade, or the height', () => { const p = take(yard(), 'he'); p.g.hp = 5; p.pitch = 80; p.wait(0.5, B.ALT).wait(2); expect(p.of('died').map((e) => e.w?.id)).toEqual(['he']); const q = yard(); q.stand(-350, -1500, 1200).wait(1.8); expect(q.of('died').map((e) => e.w)).toEqual([null]); });
+  it('blinds whoever looks at the flash, for a while', () => { const p = take(yard(), 'flash'); p.wait(0.5, B.FIRE).wait(1.8); expect(p.of('burst')).toHaveLength(1); expect(p.g.blind).toBeGreaterThan(2); p.wait(5); expect(p.g.blind).toBe(0); const q = take(yard(), 'flash').wait(0.5, B.FIRE).wait(0.5); q.yaw = 180; q.wait(1.3); expect(q.of('burst')).toHaveLength(1); expect(q.g.blind).toBeLessThan(0.8); });
+  it('leaves smoke in the air until everything begins anew', () => { const p = take(yard(), 'smoke'); p.pitch = 40; p.wait(0.5, B.ALT).wait(6); expect(p.g.air.clouds).toHaveLength(1); p.g.restart(); expect(p.g.air.clouds).toHaveLength(0); expect(p.g.air.shells).toHaveLength(0); });
+  it('throws where somebody else says, if they know it better', () => { const p = take(yard(), 'he'); let asked = 0; for (let i = 0; i < 80; i++) p.g.tick({ buttons: i < 40 ? B.FIRE : 0, pressed: i ? 0 : B.FIRE, yaw: 0, pitch: 0, select: null, lob: (w, power) => { asked++; expect(w.id).toBe('he'); expect(power).toBe(1); return { pos: v3(-60, -1560, 64), vel: v3(0, 300, 0) }; } }); expect(asked).toBe(1); expect(p.g.air.shells[0]!.from.vel).toEqual(v3(0, 300, 0)); });
 });
 
 describe('eye of the player', () => {

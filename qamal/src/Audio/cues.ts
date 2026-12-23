@@ -33,19 +33,23 @@ export function cuesOf(e: GameEvent, ear: V3): Cue[] {
     case 'cut': return [{ key: `strike:${e.body ? 'fabric' : surfaceName(e.surface)}`, gain: e.body ? 0.7 : 0.4, at: e.p, near: 90, rate: e.body ? 1.08 : 1.25, send: 0.25 }];
     case 'thud': return [{ key: 'thud', gain: clamp(e.speed / 3, 0.4, 1), at: e.p, near: 130, send: 0.35, delay: far(e.p, ear) }];
     case 'rise': return [{ key: 'step:wood', gain: 0.4, at: e.p, near: 90, rate: 0.7, send: 0.3 }];
+    case 'bounce': { const hard = !SOFT.includes(surfaceName(e.surface)); return dist(e.p, ear) > REACH.clink ? [] : [{ key: e.wet ? 'step:water' : `clink:${hard ? 'hard' : 'soft'}`, gain: clamp(e.speed / 420, 0.16, 0.9) * (hard ? 1 : 0.6), at: e.p, near: 110, send: 0.3, delay: far(e.p, ear) }]; }
+    case 'burst': { const big = e.w.damage > 0, blinds = !big && e.w.grenade!.trigger === 'time'; return [{ key: `blast:${e.w.id}`, gain: big ? 1.7 : blinds ? 1.35 : 0.75, at: e.p, near: big ? 420 : blinds ? 340 : 130, send: big ? 0.55 : 0.4, delay: far(e.p, ear) }]; }
     case 'person': return others(e.who, e.e, ear);
     case 'kill': { if (e.who.kind === 'me') return []; const at = { ...e.who.player.pos }, d = far(at, ear); return dist(at, ear) > REACH.body ? [] : [{ key: 'thud', gain: 0.7, at, near: 110, send: 0.3, delay: d + 0.42 }, { key: 'hand:rattle', gain: 0.7, at, near: 90, send: 0.25, delay: d + 0.6 }]; }
     default: return [];
   }
 }
-/** How far something that others do is heard, HU: running feet, a leap or a fall, sneaking feet, hands. */
-const REACH = { run: 1150, body: 1500, sneak: 300, hands: 480 };
+/** How far something is heard, HU: running feet, a leap or a fall, sneaking feet, hands, a grenade that bounces. */
+const REACH = { run: 1150, body: 1500, sneak: 300, hands: 480, clink: 1300 };
 /** What somebody else does is heard from where they stand. Signals are for their own ears. */
 function others(f: Fighter, e: GameEvent, ear: V3): Cue[] {
   const p = f.player.pos, d = dist(p, ear), up = e.type === 'shot' ? 50 : e.type === 'footstep' || e.type === 'land' ? 2 : 34, at = { x: p.x, y: p.y, z: p.z + up }, reach = e.type === 'shot' || e.type === 'cut' || e.type === 'glass' ? Infinity : e.type === 'footstep' ? (e.loud ? REACH.run : REACH.sneak) : e.type === 'jump' || e.type === 'land' || e.type === 'splash' || e.type === 'ladderstep' ? REACH.body : e.type === 'dry' ? REACH.hands : 0; if (d > reach) return [];
   return cuesOf(e, ear).map((c) => (c.at ? c : { ...c, at, near: e.type === 'shot' ? 260 : 100, gain: c.gain * (e.type === 'shot' ? 1 : 1.35), delay: (c.delay ?? 0) + far(at, ear) }));
 }
 export function caseCue(kind: CaseKind, p: V3, speed: number, surface: number): Cue { const hard = !SOFT.includes(surfaceName(surface)); return { key: `brass:${kind}:${hard ? 'hard' : 'soft'}`, gain: clamp(speed / 260, 0.12, 0.8) * (hard ? 1 : 0.45), at: p, near: 60, send: 0.25 }; }
+/** What stays in the ears after a flash that takes the sight for so many seconds. */
+export const ringCue = (sec: number): Cue => ({ key: 'ringing', gain: 0.4 * clamp(sec / 4, 0.12, 1), signal: true });
 const HAND_GAIN: Partial<Record<HandlingSound, number>> = { cloth: 0.5, swing: 0.9, rattle: 0.5 };
 /** Sounds of the hands and the weapon; names without a recording of their own count as a grip. */
 export function handCue(name: string): Cue { const n = (HANDLING as readonly string[]).includes(name) ? (name as HandlingSound) : 'grab'; return { key: `hand:${n}`, gain: HAND_GAIN[n] ?? 0.62, send: 0.12 }; }

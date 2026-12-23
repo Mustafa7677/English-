@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compose, STARTERS, variants } from '../Audio/bank.ts';
-import { caseCue, cuesOf, handCue, handCueAt, roomAt, type Cue } from '../Audio/cues.ts';
+import { caseCue, cuesOf, handCue, handCueAt, ringCue, roomAt, type Cue } from '../Audio/cues.ts';
 import { newFighter, type Fighter } from '../Game/fighter.ts';
 import type { GameEvent } from '../Game/practice.ts';
 import { loadMap } from '../Maps/registry.ts';
@@ -28,10 +28,18 @@ describe('what is heard', () => {
   it('the hands at work; unknown names fall back to something', () => { expect(handCue('magIn').key).toBe('hand:magIn'); expect(handCue('lighter').key).toMatch(/^hand:/); });
 });
 
+describe('grenades', () => {
+  const bounce = (x: number, surface: 'stone' | 'sand', speed: number, wet = false): Cue[] => of({ type: 'bounce', w: weapon('he'), p: v3(x, 0, 2), n: v3(0, 0, 1), surface: surfaceId(surface), speed, wet }), burst = (id: string, x: number): Cue[] => of({ type: 'burst', w: weapon(id), p: v3(x, 0, 2), by: null });
+  it('ring on stone, are dull on sand and splash into water; far away nothing is heard of it', () => { const a = bounce(300, 'stone', 400)[0]!, b = bounce(300, 'sand', 400)[0]!; expect(a.key).not.toBe(b.key); expect(a.at).toEqual(v3(300, 0, 2)); expect(a.gain).toBeGreaterThan(b.gain); expect(a.gain).toBeGreaterThan(bounce(300, 'stone', 120)[0]!.gain); expect(bounce(300, 'stone', 300, true)[0]!.key).toBe('step:water'); expect(bounce(2600, 'stone', 400)).toEqual([]); });
+  it('go off at their place, each kind with its own voice, later the farther away', () => { const all = ['he', 'flash', 'smoke'].map((id) => burst(id, 400)[0]!); expect(new Set(all.map((c) => c.key)).size).toBe(3); for (const c of all) expect(c.at!.x).toBe(400); expect(burst('he', 2700)[0]!.delay! - all[0]!.delay!).toBeGreaterThan(0.1); expect(all[0]!.gain * all[0]!.near!).toBeGreaterThan(all[2]!.gain * all[2]!.near! * 3); });
+  it('let the pin and the lever be heard', () => { expect(handCue('pin').key).toBe('hand:pin'); expect(handCue('throw').key).toBe('hand:throw'); });
+  it('leave a ringing in the ears that is louder the longer a flash blinds', () => { expect(ringCue(4).signal).toBe(true); expect(ringCue(4).gain).toBeGreaterThan(ringCue(1).gain * 1.5); });
+});
+
 describe('the bank', () => {
   it('can make everything that is ever asked for', () => {
-    const w = weapon('sunqar'), S = surfaceId('stone'), P = v3(100, 0, 0), events: GameEvent[] = [{ type: 'shot', w, flights: [flight(impact(100))], tracer: true }, { type: 'dry', w }, { type: 'footstep', surface: S, loud: true, left: false }, { type: 'ladderstep' }, { type: 'jump', surface: S }, { type: 'land', speed: 500, surface: S }, { type: 'falldamage', amount: 20 }, { type: 'splash', speed: 200 }, { type: 'hit', id: 1, group: 'head', damage: 9, killed: true, p: P }, { type: 'glass', pane: 0, p: P, dir: v3(1, 0, 0) }, { type: 'cut', p: P, n: P, surface: S, body: false }, { type: 'cut', p: P, n: P, surface: S, body: true }, { type: 'hurt', amount: 10 }, { type: 'died' }, { type: 'spawn' }, { type: 'thud', id: 1, p: P, speed: 3 }, { type: 'rise', id: 1, p: P }, { type: 'zoom', w, level: 1 }];
-    const all = [...events.flatMap(of), caseCue('shell', P, 90, S), handCue('cloth')].map((c) => c.key).concat(STARTERS(['qasqyr', 'tulki', 'qanjar'])); expect(new Set(all).size).toBeGreaterThan(60);
+    const w = weapon('sunqar'), S = surfaceId('stone'), P = v3(100, 0, 0), events: GameEvent[] = [{ type: 'shot', w, flights: [flight(impact(100))], tracer: true }, { type: 'dry', w }, { type: 'footstep', surface: S, loud: true, left: false }, { type: 'ladderstep' }, { type: 'jump', surface: S }, { type: 'land', speed: 500, surface: S }, { type: 'falldamage', amount: 20 }, { type: 'splash', speed: 200 }, { type: 'hit', id: 1, group: 'head', damage: 9, killed: true, p: P }, { type: 'glass', pane: 0, p: P, dir: v3(1, 0, 0) }, { type: 'cut', p: P, n: P, surface: S, body: false }, { type: 'cut', p: P, n: P, surface: S, body: true }, { type: 'hurt', amount: 10 }, { type: 'died', w: null }, { type: 'spawn' }, { type: 'thud', id: 1, p: P, speed: 3 }, { type: 'rise', id: 1, p: P }, { type: 'zoom', w, level: 1 }];
+    const all = [...events.flatMap(of), ...['he', 'flash', 'smoke'].flatMap((id) => of({ type: 'burst', w: weapon(id), p: P, by: null })), ...[S, surfaceId('dirt')].flatMap((surface) => of({ type: 'bounce', w: weapon('he'), p: P, n: v3(0, 0, 1), surface, speed: 300, wet: false })), ringCue(3), caseCue('shell', P, 90, S), handCue('cloth')].map((c) => c.key).concat(STARTERS(['qasqyr', 'tulki', 'qanjar'])); expect(new Set(all).size).toBeGreaterThan(60);
     for (const k of new Set(all)) { expect(variants(k), k).toBeGreaterThan(0); const a = compose(k, 0); expect(a.length, k).toBeGreaterThan(200); expect(compose(k, 0)).toEqual(a); }
   });
 });
@@ -44,7 +52,7 @@ describe('other people', () => {
     const shot = (x: number): Cue => does(x, { type: 'shot', w: weapon('qasqyr'), flights: [], tracer: false })[0]!; expect(shot(900).key).toBe('shot:qasqyr'); expect(shot(900).at!.x).toBe(900); expect(shot(900).at!.z).toBeGreaterThan(30); expect(shot(1800).delay!).toBeGreaterThan(shot(900).delay! + 0.05); expect(shot(900).near!).toBeGreaterThan(200);
   });
   it('walk loudly near by and are not heard far away or on tiptoe', () => { expect(does(200, step(true))[0]!.at!.x).toBe(200); expect(does(3000, step(true))).toEqual([]); expect(does(500, step(false))).toEqual([]); });
-  it('keep to themselves what only they should hear', () => { for (const e of [{ type: 'hurt', amount: 20 }, { type: 'died' }, { type: 'spawn' }, { type: 'hit', id: 1, group: 'head', damage: 9, killed: false, p: v3() }] as GameEvent[]) expect(does(100, e)).toEqual([]); });
+  it('keep to themselves what only they should hear', () => { for (const e of [{ type: 'hurt', amount: 20 }, { type: 'died', w: null }, { type: 'spawn' }, { type: 'hit', id: 1, group: 'head', damage: 9, killed: false, p: v3() }] as GameEvent[]) expect(does(100, e)).toEqual([]); });
   it('fall with a thud', () => { const f = who(300), c = cuesOf({ type: 'kill', who: f, by: null, w: null, head: false, dir: v3(1, 0, 0) }, EAR); expect(c.length).toBeGreaterThan(0); for (const x of c) expect(x.at!.x).toBe(300); f.kind = 'me'; expect(cuesOf({ type: 'kill', who: f, by: null, w: null, head: false, dir: v3(1, 0, 0) }, EAR)).toEqual([]); });
   it('work their weapons audibly from near', () => { expect(handCueAt('magOut', v3(120, 0, 50), EAR)!.at!.x).toBe(120); expect(handCueAt('magOut', v3(1500, 0, 50), EAR)).toBeNull(); });
 });

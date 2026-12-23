@@ -3,6 +3,7 @@ import { BrowserInput } from '../Input/browser.ts';
 import { Controls } from '../Input/controls.ts';
 import { GameRenderer, QUALITY, type QualityName } from '../Rendering/renderer.ts';
 import { Helper } from '../Game/helper.ts';
+import { kitOf } from '../Game/kit.ts';
 import { Match, type Mode, type Rules } from '../Game/match.ts';
 import { MAPS } from '../Maps/registry.ts';
 import { isCode, RoomTrouble, type Link } from '../Net/link.ts';
@@ -64,7 +65,7 @@ export class App {
     try {
       const g = new GameRenderer(this.view, { ...QUALITY[this.quality] }); const view = this.view; view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.view !== view) return; this.gone = true; if (this.client && this.mode !== 'laying') this.lost(); }); this.grain(); this.pace.reset();
       const assets = await loadAssets(g, this.settings.map, import.meta.env.BASE_URL, tell).catch((e: unknown) => { throw offline(e); });
-      tell('level', 0.82); await breathe(); g.setLevel(assets.map, assets.baked, assets.arrays); tell('level', 0.88); await breathe(); const s = this.settings, c = (this.client = new Client(g, assets, this.controls, [s.primary, s.sidearm, 'qanjar'])); this.hud = new Hud(c, assets.baked.radar, this.touch); this.hud.root.hidden = true; this.stage.append(this.hud.root); this.lend(this.signed); if (this.touch) { this.pad = new TouchPad(this.controls, { pause: () => { this.input.stop(); this.pause(); }, rack: () => this.rack(), table: (on) => { this.hud!.match.table = on; } }); this.pad.root.hidden = true; this.stage.append(this.pad.root); }
+      tell('level', 0.82); await breathe(); g.setLevel(assets.map, assets.baked, assets.arrays); tell('level', 0.88); await breathe(); const s = this.settings, c = (this.client = new Client(g, assets, this.controls, kitOf(s.primary, s.sidearm))); this.hud = new Hud(c, assets.baked.radar, this.touch); this.hud.root.hidden = true; this.stage.append(this.hud.root); this.lend(this.signed); if (this.touch) { this.pad = new TouchPad(this.controls, { pause: () => { this.input.stop(); this.pause(); }, rack: () => this.rack(), table: (on) => { this.hud!.match.table = on; } }); this.pad.root.hidden = true; this.stage.append(this.pad.root); }
       c.onEvent = (e) => this.hud?.on(e); this.change({}); this.fit(); await this.rouse(c, tell);
     } catch (e) { console.error(e); if (this.gone) this.lost(); else this.trouble(e instanceof Offline ? this.missing : 'broken', e); return; }
     if (this.gone) { this.lost(); return; } if (!on()) return; this.mode = 'menu'; this.menu.show('main'); const back = this.way.last(); if (back) void this.meet(back.code, false, back.mine); else this.follow();
@@ -76,7 +77,7 @@ export class App {
     const c = this.client; if (!c || this.mode === 'laying') return false; if (this.mode === 'play') { this.input.stop(); this.leavePlay(); } const { on, tell } = this.lay(); await this.wall.uncover(false); let t: Town;
     try { t = await loadTown(id, import.meta.env.BASE_URL, tell); } catch (e) { console.warn(e); if (this.gone) this.lost(); else if (on()) { this.mode = 'menu'; this.wall.raise(1); } return false; }
     try {
-      if (!on()) return false; tell('level', 0.6); await breathe(); c.g.setLevel(t.map, t.baked, c.arrays); tell('level', 0.8); await breathe(); const s = this.settings; c.move(t, [s.primary, s.sidearm, 'qanjar']); c.paused = true; this.hud!.chart(t.baked.radar); this.change({ map: id }); this.still = true; await this.rouse(c, tell);
+      if (!on()) return false; tell('level', 0.6); await breathe(); c.g.setLevel(t.map, t.baked, c.arrays); tell('level', 0.8); await breathe(); const s = this.settings; c.move(t, kitOf(s.primary, s.sidearm)); c.paused = true; this.hud!.chart(t.baked.radar); this.change({ map: id }); this.still = true; await this.rouse(c, tell);
     } catch (e) { console.error(e); if (this.gone) this.lost(); else this.trouble('broken', e); return false; }
     if (this.gone) { this.lost(); return false; } if (!on()) return false; this.mode = 'menu'; return true;
   }
@@ -110,7 +111,7 @@ export class App {
   private practise(): void { const c = this.client; if (!c) return; if (c.game !== c.practice) this.back(c); void this.play(); }
   private back(c: Client): void { const s = this.settings; for (const id of [s.sidearm, s.primary]) c.practice.give(id); c.begin(c.practice); this.still = true; }
   /** A match with bots, as it was chosen. */
-  private fight(): void { const c = this.client, s = this.settings; if (!c) return; c.begin(new Match(c.arena, [s.primary, s.sidearm, 'qanjar'], { mode: s.mode, bots: s.bots, level: s.level, goal: GOAL[s.mode] }, (Date.now() & 0xffffff) + 1, c.nav, s.name)); this.still = true; void this.play(); }
+  private fight(): void { const c = this.client, s = this.settings; if (!c) return; c.begin(new Match(c.arena, kitOf(s.primary, s.sidearm), { mode: s.mode, bots: s.bots, level: s.level, goal: GOAL[s.mode] }, (Date.now() & 0xffffff) + 1, c.nav, s.name)); this.still = true; void this.play(); }
   // ---------------------------------------------------------------- a room with friends
   /** The address may name the room of a friend. */
   private follow(): void { const code = location.hash.slice(1); if (this.mode !== 'menu' || !isCode(code) || code === this.hall?.code) return; this.part(); this.menu.code = code; this.menu.show('friend'); }
@@ -124,7 +125,7 @@ export class App {
     } catch (e) { console.warn(e); if (this.hall !== h) return; const key = e instanceof RoomTrouble ? e.key : 'roomTrouble'; if (again && key === 'nobody') void this.meet(code, true); else h.why = key; }
   }
   /** Stands in the room, ready to come in. */
-  private join(h: Place, link: Link, rules: Rules | null, before?: Online): void { const c = this.client!, s = this.settings; c.begin((h.match = new Online(c.arena, [s.primary, s.sidearm, 'qanjar'], { link, rules, before, name: s.name, seed: crypto.getRandomValues(new Uint32Array(1))[0]! & 0x7fffffff, nav: c.nav }))); this.still = true; }
+  private join(h: Place, link: Link, rules: Rules | null, before?: Online): void { const c = this.client!, s = this.settings; c.begin((h.match = new Online(c.arena, kitOf(s.primary, s.sidearm), { link, rules, before, name: s.name, seed: crypto.getRandomValues(new Uint32Array(1))[0]! & 0x7fffffff, nav: c.nav }))); this.still = true; }
   /** Leaves the room. */
   private part(): void { const m = this.hall?.match, c = this.client; if (this.hall) this.mark(''); this.hall = null; m?.leave(); if (m && c?.game === m) this.back(c); }
   /** Nobody has said how the room is played, so it is not open. */
@@ -156,7 +157,7 @@ export class App {
   // ---------------------------------------------------------------- the loop
   run(): void { const step = (now: number): void => { requestAnimationFrame(step); const dt = Math.min(0.25, Math.max(0, (now - this.last) / 1000)); if (this.mode === 'menu' && dt < 1 / 33) return; this.last = now; try { this.frame(dt); this.falls = 0; } catch (e) { console.error(e); if (++this.falls > 4) this.trouble('broken', e); } }; requestAnimationFrame(step); }
   frame(dt: number): void {
-    const c = this.client, h = this.hall; if (!c || this.mode === 'laying' || this.mode === 'trouble') return; if (h?.match?.abroad) { void this.lead(h, h.match, h.match.abroad, null); return; } if (h?.again && this.hushed(h)) void this.meet(h.code, true); const m = this.hall?.match; this.menu.look(); if (this.mode === 'play') { if (this.pace.push(dt)) this.fit(); this.input.frame(dt); c.frame(dt); this.hud!.frame(dt); return; }
+    const c = this.client, h = this.hall; if (!c || this.mode === 'laying' || this.mode === 'trouble') return; if (h?.match?.abroad) { void this.lead(h, h.match, h.match.abroad, null); return; } if (h?.again && this.hushed(h)) void this.meet(h.code, true); const m = this.hall?.match; this.menu.look(); if (this.mode === 'play') { if (this.pace.push(dt)) this.fit(); this.input.frame(dt); c.frame(dt); this.hud!.frame(dt); this.pad?.frame(); return; }
     // in a room time stands still for nobody
     if (this.mode === 'pause') { const rack = this.menu.page === 'rack'; if (!m) c.sound.frame(dt); else { if (rack) c.advance(dt); else c.frame(dt); this.hud!.frame(dt); } if (rack || !m) this.menu.gallery.work(); return; }
     if (this.mode === 'menu') { if (this.menu.gallery.work() || (m && this.menu.page === 'rack')) { if (m) c.pass(dt); return; } if (this.menu.page !== 'rack' && !document.hidden) { this.t += calm() ? 0 : dt; const a = this.t * 0.13, { view } = MAPS[this.town]!, y = (view.yaw * Math.PI) / 180, side = 30 * Math.sin(a); c.scenery({ ...view, x: view.x + side * Math.sin(y), y: view.y - side * Math.cos(y), yaw: view.yaw - 5 * Math.sin(a * 0.7) }, dt, this.wall.opening); } }

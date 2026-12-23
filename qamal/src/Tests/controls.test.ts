@@ -3,6 +3,8 @@ import { B } from '../Input/buttons.ts';
 import { Controls } from '../Input/controls.ts';
 import { Ticker } from '../Client/ticker.ts';
 import { CAM, DT } from '../Config/index.ts';
+import { KIND } from '../Weapons/arms.ts';
+import { weapon } from '../Weapons/defs.ts';
 
 describe('controls', () => {
   it('turns held keys into buttons', () => {
@@ -15,6 +17,11 @@ describe('controls', () => {
   it('asks for weapons by number, by wheel and for the last one', () => {
     const c = new Controls(); c.slots = [1, 2, 3]; c.slot = 1; c.lastSlot = 3; c.down('Digit2'); expect(c.take().select).toBe(2); expect(c.take().select).toBeNull(); c.down('KeyQ'); expect(c.take().select).toBe(3); c.wheel(120); expect(c.take().select).toBe(2); c.slot = 3; c.wheel(100); expect(c.take().select).toBe(1); c.wheel(-100); expect(c.take().select).toBe(2);
   });
+  it('asks for grenades: 4 takes any, 6 to 8 one kind each, and the wheel goes through all of them', () => {
+    const c = new Controls(), [he, flash, smoke] = ['he', 'flash', 'smoke'].map((id) => KIND + weapon(id).n) as [number, number, number]; c.slots = [1, 2, 3, he, flash, smoke]; c.slot = 1; c.lastSlot = 2;
+    for (const [key, want] of [['Digit4', 4], ['Numpad4', 4], ['Digit6', he], ['Digit7', flash], ['Digit8', smoke]] as const) { expect(c.down(key), key).toBe(true); expect(c.take().select, key).toBe(want); } c.wheel(-100); expect(c.take().select).toBe(smoke); c.slot = he; c.wheel(100); expect(c.take().select).toBe(flash);
+  });
+  it('changes between guns and blade with one button, and puts a grenade away', () => { const c = new Controls(), he = KIND + weapon('he').n; c.slots = [1, 2, 3, he]; c.lastSlot = 2; for (const [slot, want] of [[1, 2], [2, 3], [3, 1], [he, 2]] as const) { c.slot = slot; c.next(); expect(c.take().select).toBe(want); } c.slot = 1; c.next(); c.next(); expect(c.take().select).toBe(3); });
   it('looks around with the mouse: right turns clockwise, down looks down, never over the top', () => {
     const c = new Controls(); c.yaw = 0; c.sensitivity = 2; c.look(100, 50); expect(c.yaw).toBeCloseTo(-100 * 2 * CAM.mouseYawPerCount, 9); expect(c.pitch).toBeCloseTo(50 * 2 * CAM.mouseYawPerCount, 9); c.look(0, 1e5); c.look(0, 1e5); c.look(0, 1e5); for (let i = 0; i < 60; i++) c.look(0, 300); expect(c.pitch).toBe(CAM.pitchLimit); c.invertY = true; for (let i = 0; i < 99; i++) c.look(0, 300); expect(c.pitch).toBe(-CAM.pitchLimit);
   });

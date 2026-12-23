@@ -3,10 +3,10 @@ import type { CaseKind } from '../Effects/cases.ts';
 import { hashString, Rng } from '../Engine/random.ts';
 import { SURFACES, type SurfaceName } from '../Physics/surfaces.ts';
 import { weapon } from '../Weapons/defs.ts';
-import { brass, dryClick, handling, HANDLING, hurt, pluck, RATE, shatter, shot, step, strike, thud, tick, type HandlingSound, type Wave } from './synth.ts';
+import { blast, brass, clink, dryClick, handling, HANDLING, hurt, pluck, RATE, ringing, shatter, shot, step, strike, thud, tick, type HandlingSound, type Wave } from './synth.ts';
 
 /** Several recordings of one sound keep repetition from being noticed. */
-const COUNT: Record<string, number> = { shot: 3, step: 5, strike: 4, hand: 2, brass: 4, shatter: 2, thud: 2 };
+const COUNT: Record<string, number> = { shot: 3, step: 5, strike: 4, hand: 2, brass: 4, shatter: 2, thud: 2, clink: 3, blast: 2 };
 export const variants = (key: string): number => COUNT[key.split(':')[0]!] ?? 1;
 
 /** Strings of the dombra struck one after another: pitch (Hz), start (s), length (s), loudness. */
@@ -23,6 +23,9 @@ export function compose(key: string, n: number): Wave {
     case 'brass': return brass(a as CaseKind, b === 'hard', r);
     case 'shatter': return shatter(r);
     case 'thud': return thud(r);
+    case 'clink': return clink(a === 'hard', r);
+    case 'blast': return blast(a === 'he' ? 'he' : a === 'flash' ? 'flash' : 'smoke', r);
+    case 'ringing': return ringing(r);
     case 'dry': return dryClick(r);
     case 'hurt': return hurt(r);
     case 'hit': return tick(a === 'head', r);
@@ -36,6 +39,6 @@ export function compose(key: string, n: number): Wave {
 }
 /** What a session will need soon: made before it begins, so nothing has to be computed at the first shot. */
 export const STARTERS = (loadout: readonly string[]): string[] => [
-  ...loadout.filter((id) => weapon(id).slot < 3).map((id) => `shot:${id}`), 'dry', 'hurt', 'hit:body', 'hit:head', 'kill:body', 'kill:head', 'spawn', 'died', 'press', 'hover', 'shatter', 'thud',
+  ...loadout.filter((id) => weapon(id).slot < 3).map((id) => `shot:${id}`), 'dry', 'hurt', 'hit:body', 'hit:head', 'kill:body', 'kill:head', 'spawn', 'died', 'press', 'hover', 'shatter', 'thud', ...loadout.filter((id) => weapon(id).grenade).map((id) => `blast:${id}`), 'clink:hard', 'clink:soft', 'ringing',
   ...SURFACES.flatMap((s) => [`step:${s}`, `strike:${s}`]), ...HANDLING.map((h) => `hand:${h}`), ...['pistol', 'magnum', 'rifle', 'long', 'shell'].flatMap((k) => [`brass:${k}:hard`, `brass:${k}:soft`]),
 ];

@@ -3,6 +3,7 @@ import type { Fighter } from '../Game/fighter.ts';
 import type { Match } from '../Game/match.ts';
 import { angleDelta, DEG, forwardVec, ma, v3, type V3 } from '../Physics/vec.ts';
 import type { CollisionWorld } from '../Physics/world.ts';
+import type { WeaponDef } from '../Weapons/defs.ts';
 import type { CameraState } from '../Rendering/renderer.ts';
 
 /** Names are read up to here, HU. */
@@ -30,8 +31,10 @@ export function onScreen(c: CameraState, aspect: number, p: V3): { x: number; y:
   const f = forwardVec(c.pitch, c.yaw), u = forwardVec(c.pitch - 90, c.yaw), dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z, d = dx * f.x + dy * f.y + dz * f.z; if (d < 4) return null; const t = Math.tan((c.fov / 2) * DEG), r = dx * Math.sin(c.yaw * DEG) - dy * Math.cos(c.yaw * DEG), h = dx * u.x + dy * u.y + dz * u.z;
   return { x: 0.5 + r / d / t / aspect / 2, y: 0.5 - h / d / t / 2, d };
 }
-/** Whoever stands in the middle of the picture. */
-export function aimedAt(w: CollisionWorld, eye: V3, yaw: number, pitch: number, people: readonly Fighter[]): Fighter | null {
+/** What to say to whoever has fallen. */
+export const endOf = (by: { f: Fighter | null; w: WeaponDef | null }, me: Fighter): 'downedBy' | 'ownNade' | 'fellFar' => (by.f && by.f !== me ? 'downedBy' : by.w?.grenade ? 'ownNade' : 'fellFar');
+/** Whoever stands in the middle of the picture. `w` knows whether one point is seen from another. */
+export function aimedAt(w: Pick<CollisionWorld, 'visible'>, eye: V3, yaw: number, pitch: number, people: readonly Fighter[]): Fighter | null {
   const end = ma(eye, forwardVec(pitch, yaw), READ); let near = 1, best: Fighter | null = null; for (const f of people) { const h = f.dead > 0 ? null : f.hit(eye, end); if (h && h.fraction < near) { near = h.fraction; best = f; } }
   if (!best) return null; const p = v3(eye.x + (end.x - eye.x) * near * 0.99, eye.y + (end.y - eye.y) * near * 0.99, eye.z + (end.z - eye.z) * near * 0.99); return w.visible(eye, p) ? best : null;
 }

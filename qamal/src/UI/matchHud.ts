@@ -6,9 +6,9 @@ import type { GameEvent } from '../Game/session.ts';
 import type { WeaponDef } from '../Weapons/defs.ts';
 import { eyePos } from '../Player/moveState.ts';
 import { el } from './dom.ts';
-import { aimedAt, onScreen, rowsOf, scoreOf, wonBy, woundAt, type Row } from './matchMath.ts';
+import { aimedAt, endOf, onScreen, rowsOf, scoreOf, wonBy, woundAt, type Row } from './matchMath.ts';
 import type { Mark } from './radar.ts';
-import { say } from './text.ts';
+import { nameFor, say } from './text.ts';
 
 /** Seconds for which a line about a fall stays, how many lines there are, and for how long a shot betrays a place. */
 const LINE = 5.5, LINES = 4, LOUD = 1.4;
@@ -36,7 +36,7 @@ export class MatchHud {
     }
   }
   private line(who: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean): void {
-    const mine = who.kind === 'me' || by?.kind === 'me'; this.add(mine ? 'mine' : '', by && by !== who ? el('b', this.side(by), nameOf(by)) : null, el('span', head ? 'head' : '', w && by ? w.name : say('height')), el('b', this.side(who), nameOf(who)));
+    const mine = who.kind === 'me' || by?.kind === 'me'; this.add(mine ? 'mine' : '', by && by !== who ? el('b', this.side(by), nameOf(by)) : null, el('span', head ? 'head' : '', w && by ? nameFor(w) : say('height')), el('b', this.side(who), nameOf(who)));
   }
   private add(kind: string, ...words: (HTMLElement | null)[]): void { const e = el('li', kind, ...words); this.feed.append(e); this.lines.push({ e, until: this.t + LINE }); while (this.lines.length > LINES) this.lines.shift()!.e.remove(); }
   private side(f: Fighter): string { const me = this.c.match?.me; return !me || !f.team ? (f === me ? 'mate' : '') : f.team === me.team ? 'mate' : 'foe'; }
@@ -49,12 +49,12 @@ export class MatchHud {
   }
   /** Names over the heads of the own side, and of whoever is aimed at. */
   private names(m: Match): void {
-    const c = this.c, cam = c.first.cam, a = c.g.aspect, me = m.me, blind = me.dead > 0 || m.phase === 'end'; if (Math.floor(this.t * 12) !== Math.floor((this.t - 0.02) * 12)) this.aimed = blind ? null : aimedAt(m.world, eyePos(me.player), cam.yaw, cam.pitch, m.people);
+    const c = this.c, cam = c.first.cam, a = c.g.aspect, me = m.me, blind = me.dead > 0 || m.phase === 'end'; if (Math.floor(this.t * 12) !== Math.floor((this.t - 0.02) * 12)) this.aimed = blind ? null : aimedAt({ visible: (a, b) => m.world.visible(a, b) && m.air.sees(a, b) }, eyePos(me.player), cam.yaw, cam.pitch, m.people);
     for (const f of m.people) { const mate = me.team > 0 && f.team === me.team, p = !blind && (mate || f === this.aimed) ? c.crowd.top(f) : null, s = p && onScreen(cam, a, p); let e = this.named.get(f); if (!s || s.x < 0 || s.x > 1 || s.y < 0 || s.y > 1) { if (e) e.hidden = true; continue; } if (!e) { e = el('span', mate ? 'mate' : ''); this.named.set(f, e); this.tags.append(e); } e.hidden = false; const name = s.d < NEAR || f === this.aimed ? nameOf(f) : ''; if (e.textContent !== name) e.textContent = name; e.style.transform = `translate(${(s.x * innerWidth).toFixed(1)}px, ${(s.y * innerHeight).toFixed(1)}px) translate(-50%, -100%)`; }
     for (const [f, e] of this.named) if (!m.people.includes(f)) { e.remove(); this.named.delete(f); }
   }
   private list(m: Match, over: boolean): void {
-    const all = rowsOf(m), won = over ? wonBy(m) : null, left = Math.max(1, Math.ceil(over ? m.left : m.dead)), by = this.by, head = won ? (won.mine ? say(m.me.team ? 'ourWin' : 'youWin') : won.name === null ? say('theirWin') : say('nameWins', won.name)) : m.dead > 0 && by ? (by.f && by.f !== m.me ? say('downedBy', nameOf(by.f)) : say('fellFar')) : '', foot = over ? say('nextRound', left) : m.dead > 0 ? say('backIn', left) : '';
+    const all = rowsOf(m), won = over ? wonBy(m) : null, left = Math.max(1, Math.ceil(over ? m.left : m.dead)), by = this.by, head = won ? (won.mine ? say(m.me.team ? 'ourWin' : 'youWin') : won.name === null ? say('theirWin') : say('nameWins', won.name)) : m.dead > 0 && by ? say(endOf(by, m.me), by.f ? nameOf(by.f) : '') : '', foot = over ? say('nextRound', left) : m.dead > 0 ? say('backIn', left) : '';
     const now = JSON.stringify([all, head, foot]); if (now === this.was) return; this.was = now;
     const line = (r: Row): HTMLElement => el('tr', r.me ? 'me' : r.down ? 'down' : '', el('td', '', r.name || say(r.me ? 'you' : 'friend')), el('td', '', String(r.kills)), el('td', '', String(r.deaths))), sum = (l: Row[]): number => l.reduce((n, r) => n + r.kills, 0);
     this.board.replaceChildren(...(head ? [el('h2', won?.mine ? 'won' : '', head)] : []), el('div', 'lists', ...all.map((l, i) => el('table', '', el('thead', '', el('tr', '', el('th', '', all.length > 1 ? `${say(i ? 'theirSide' : 'ourSide')} ${sum(l)}` : ''), el('th', '', say('kills')), el('th', '', say('deaths')))), el('tbody', '', ...l.map(line))))), ...(foot ? [el('p', '', foot)] : []));

@@ -3,7 +3,9 @@ import { Figure } from '../Animation/figure.ts';
 import { Xf } from '../Animation/xf.ts';
 import { Crowd, type Dolls } from '../Client/crowd.ts';
 import { DT } from '../Config/index.ts';
+import { Airborne } from '../Game/airborne.ts';
 import { newFighter, type Fighter } from '../Game/fighter.ts';
+import { Cloud } from '../Game/smoke.ts';
 import type { Session } from '../Game/session.ts';
 import type { Look } from '../Models/person.ts';
 import { v3, type V3 } from '../Physics/vec.ts';
@@ -24,7 +26,7 @@ class Paper implements Dolls {
 }
 const CAM = { x: 0, y: 0, z: 64, yaw: 0, pitch: 0, roll: 0, fov: 74, viewFov: 54 };
 const setup = (n = 1, brushes = [floor()]): { c: Crowd; p: Paper; people: Fighter[]; game: { game: Session } } => {
-  const people = Array.from({ length: n }, (_, i) => { const f = newFighter({ id: i + 7, name: `N${i}`, team: 0, look: 'def', kind: 'bot' }, ['qasqyr', 'tulki', 'qanjar']); f.player.pos = v3(200, i * 60, 0.05); f.player.onGround = true; f.life = 1; f.arms.phase = 'ready'; return f; }), game = { game: { world: new CollisionWorld(brushes), people } as unknown as Session }, p = new Paper(); return { c: new Crowd(p, game, false), p, people, game };
+  const people = Array.from({ length: n }, (_, i) => { const f = newFighter({ id: i + 7, name: `N${i}`, team: 0, look: 'def', kind: 'bot' }, ['qasqyr', 'tulki', 'qanjar']); f.player.pos = v3(200, i * 60, 0.05); f.player.onGround = true; f.life = 1; f.arms.phase = 'ready'; return f; }), world = new CollisionWorld(brushes), air = new Airborne({ world, map: { bounds: { z0: -500 } }, smash: () => false }), game = { game: { world, people, air } as unknown as Session }, p = new Paper(); return { c: new Crowd(p, game, false), p, people, game };
 };
 const only = <T>(m: Map<unknown, T>): T => { expect(m.size).toBe(1); return [...m.values()][0]!; };
 
@@ -48,6 +50,14 @@ describe('everybody else on the screen', () => {
   it('is not drawn behind the camera or behind a wall, but shows at once when it comes out', () => {
     const { c, p, people } = setup(1, [floor(), box(80, -300, 0, 100, 60, 200)]), f = people[0]!; const look = (n: number): number => { for (let i = 0; i < n; i++) c.draw(CAM, 1, 1 / 60, 1.8); return p.drawn.size; };
     c.tick(); expect(look(4)).toBe(0); f.player.pos.y = 300; f.life++; c.tick(); expect(look(4)).toBe(1); f.player.pos = v3(-300, 0, 0.05); f.life++; c.tick(); expect(look(4)).toBe(0);
+  });
+  it('lets go of a grenade: the hand is empty as soon as it flies', () => {
+    const { c, p, people } = setup(1), f = people[0]!, he = weapon('he'), go = (sec: number): string => { for (let t = 0; t < sec; t += DT) { c.tick(); c.draw(CAM, 1, DT, 1.8); } return only(p.drawn).id; };
+    f.arms.items.push({ w: he, mag: 1 } as Fighter['arms']['items'][number]); f.arms.active = 3; c.on(f, { type: 'draw', w: he, dur: 0.5 }); expect(go(0.6)).toBe('he'); c.on(f, { type: 'throw', w: he, dur: 0.62, power: 1 }); expect(go(0.12)).toBe('he'); expect(go(0.2)).toBe(''); f.arms.active = 0; c.on(f, { type: 'draw', w: weapon('qasqyr'), dur: 0.5 }); expect(go(0.1)).toBe('qasqyr');
+  });
+  it('is not made out behind smoke, not drawn behind thick smoke, and there again when it is gone', () => {
+    const { c, p, people, game } = setup(1), f = people[0]!, air = game.game.air, look = (): void => { for (let i = 0; i < 4; i++) c.draw(CAM, 1, 1 / 60, 1.8); }, smoke = (sec: number): Cloud => new Cloud(game.game.world, v3(100, 0, 2), weapon('smoke').grenade!).ahead(sec);
+    c.tick(); look(); expect(c.seen(f)).toBe(true); air.clouds = [smoke(5)]; look(); expect(c.seen(f)).toBe(false); expect(p.drawn.size).toBe(0); air.clouds = [smoke(0.12)]; look(); expect(p.drawn.size).toBe(1); air.clouds = []; look(); expect(c.seen(f)).toBe(true); expect(p.drawn.size).toBe(1);
   });
   it('goes when somebody leaves, and the room it took is free again', () => { const { c, p, people, game } = setup(3); c.tick(); c.draw(CAM, 1, 1 / 60, 1.8); expect(p.all.size).toBe(3); (game.game as unknown as { people: Fighter[] }).people = people.slice(1); c.tick(); expect(p.all.size).toBe(2); c.clear(); expect(p.all.size).toBe(0); });
   it('needs little time for nine people', () => {

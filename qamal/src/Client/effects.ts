@@ -3,11 +3,11 @@ import { Rng } from '../Engine/random.ts';
 import { Cases, type CaseKind } from '../Effects/cases.ts';
 import { MARK, Marks } from '../Effects/marks.ts';
 import { KIND, Particles } from '../Effects/particles.ts';
-import { breakPane, hitDust, Loose, markOf, muzzleFire, splash } from '../Effects/recipes.ts';
+import { breakPane, explode, glare, hitDust, Loose, markOf, muzzleFire, splash } from '../Effects/recipes.ts';
 import { Ripples } from '../Effects/ripples.ts';
 import type { Session, Stage } from '../Game/session.ts';
 import type { RGB } from '../Models/meshKit.ts';
-import { MASK, surfaceName } from '../Physics/surfaces.ts';
+import { C, MASK, surfaceName } from '../Physics/surfaces.ts';
 import { forwardVec, ma, sub, v3, type V3 } from '../Physics/vec.ts';
 import type { DummyView } from '../Rendering/dummyView.ts';
 import { EffectsView } from '../Rendering/effectsView.ts';
@@ -21,7 +21,10 @@ import type { FirstPerson } from './firstPerson.ts';
 
 /** Speed and length of a visible bullet trail, HU/s and HU. */
 const TRACER = { speed: 9000, length: 340 };
-interface Flash { p: V3; power: number; age: number }
+interface Flash { p: V3; power: number; age: number; /** Seconds. */ life: number; /** HU. */ far: number; tint: RGB }
+const FIRE: RGB = [30, 19, 9], WHITE: RGB = [30, 29, 27];
+/** Largest and smallest spot of soot under a blast, HU. */
+const SOOT = [52, 14] as const;
 /** Whose shot it is, if not the player's: where the muzzle is and how the body moves. */
 export interface Muzzle { p: V3; v: V3 }
 /** Beyond this distance a hit is a few pixels, HU. */
@@ -42,7 +45,7 @@ export class Effects {
 
   /** `by` tells about the weapon when it is somebody else's. */
   shot(w: WeaponDef, flights: readonly Flight[], tracer: boolean, by: Muzzle | null = null): void {
-    const m = by?.p ?? this.first.muzzle, s = by?.v ?? this.game.player.vel, d = flights[0]!.dir, scoped = !by && this.first.scope > 0.5; if (!scoped) { muzzleFire(m, d, s, w.fx.flash, w.fx.smoke, this.light(m), this.r, this.much * (by ? this.share(m) : 1), this.parts.add); if (w.fx.flash > 0) this.flashes.push({ p: ma(m, d, 10), power: w.fx.flash, age: 0 }); }
+    const m = by?.p ?? this.first.muzzle, s = by?.v ?? this.game.player.vel, d = flights[0]!.dir, scoped = !by && this.first.scope > 0.5; if (!scoped) { muzzleFire(m, d, s, w.fx.flash, w.fx.smoke, this.light(m), this.r, this.much * (by ? this.share(m) : 1), this.parts.add); if (w.fx.flash > 0) this.flashes.push({ p: ma(m, d, 10), power: w.fx.flash, age: 0, life: 0.05, far: 330, tint: FIRE }); }
     if (tracer) { const f = flights[0]!, a = by?.p ?? this.first.tracerFrom, l = sub(f.end, a), len = Math.hypot(l.x, l.y, l.z); if (len > 250) { const k = TRACER.speed / len; this.parts.add({ kind: KIND.STREAK, p: ma(a, l, 30 / len), v: v3(l.x * k, l.y * k, l.z * k), size: 0.42, life: Math.max(0.02, (len - 30) / TRACER.speed), color: [15, 9.5, 4], alpha: 0, trail: TRACER.length / TRACER.speed, rise: 0 }); } }
     let budget = 26; for (const f of flights) for (const i of f.impacts) if (budget-- > 0) this.impact(i.p, i.n, f.dir, i.surface, i.kind === 'body' ? i.body! : 0, flights.length > 1 ? 0.45 : i.kind === 'exit' ? 0.7 : 1, i.kind, w, i.wet);
   }
@@ -63,6 +66,17 @@ export class Effects {
   /** The blade meets a wall or a dummy. */
   cut(p: V3, n: V3, surface: number, body: boolean): void { hitDust(surface, p, n, v3(-n.x, -n.y, -n.z), this.light(ma(p, n, 4)), this.r, this.much * 0.6, this.parts.add, this.ground(ma(p, n, 2))); if (!body && markOf(surface) !== null) this.marks.add(p, n, MARK.CUT, 3.4, this.r.range(-0.7, 0.7)); }
   pane(i: number, p: V3, dir: V3): void { this.glass.open(i); const c = this.game.map.glass[i]!.corners; breakPane(c, dir, p, this.light(ma(p, dir, -6)), this.r, this.much, this.ground(ma(p, dir, 12)), this.parts.add); }
+  /** A grenade goes off. */
+  burst(w: WeaponDef, p: V3): void {
+    const { world, map } = this.game, blinds = w.grenade!.trigger === 'time', up = v3(p.x, p.y, p.z + 4), l = this.light(v3(p.x, p.y, p.z + 14)), floor = this.ground(up), k = Math.max(0.7, this.much) * Math.max(0.6, this.share(p)), pool = world.contentsAt(p) & C.WATER ? map.waters.find((q) => p.x > q.x0 && p.x < q.x1 && p.y > q.y0 && p.y < q.y1) : undefined; if (pool) this.splash(v3(p.x, p.y, pool.z), w.damage ? 6 : 2);
+    if (w.damage) { if (!pool) { explode(p, l, this.r, k, floor, this.parts.add); this.soot(up); } this.flashes.push({ p: v3(p.x, p.y, p.z + 24), power: 9, age: 0, life: 0.17, far: 950, tint: FIRE }); }
+    else if (blinds) { glare(p, l, this.r, k, floor, this.parts.add); this.flashes.push({ p: v3(p.x, p.y, p.z + 24), power: 22, age: 0, life: 0.13, far: 1500, tint: WHITE }); } else if (!pool) this.puff(p, 0, 0.9);
+  }
+  /** Soot on the ground, only as large as the ground is even and free around it. */
+  private soot(p: V3): void {
+    const { world } = this.game, t = world.ray(p, v3(p.x, p.y, p.z - 60), MASK.SHOT); if (!t.hit || t.normal.z < 0.7 || t.contents & C.WATER) return; const n = { ...t.normal }, at = { ...t.end }, over = ma(at, n, 4); let size: number = SOOT[0];
+    const holds = (a: number): boolean => { const q = v3(over.x + Math.cos(a) * size * 0.85, over.y + Math.sin(a) * size * 0.85, over.z), h = world.visible(over, q) && world.ray(q, v3(q.x, q.y, q.z - 9), MASK.SHOT); return !!h && h.hit; }; while (size > SOOT[1] && ![0, 1, 2, 3, 4, 5, 6, 7].every((i) => holds((i * Math.PI) / 4))) size *= 0.72; this.marks.add(at, n, MARK.SOOT, size, this.r.range(0, 6.28));
+  }
   /** Puts one of everything in front of the eyes. */
   rehearse(): void { const c = this.first.cam, f = forwardVec(c.pitch, c.yaw), p = ma(c, f, 60), n = v3(-f.x, -f.y, -f.z); for (const kind of Object.values(KIND)) this.parts.add({ kind, p, v: v3(), size: 1, life: 9, color: [1, 1, 1] }); for (const m of Object.values(MARK)) this.marks.add(p, n, m, 2, 0); for (const k of ['pistol', 'magnum', 'rifle', 'long', 'shell'] as const) this.cases.eject(k, p, n, v3(), this.r); }
   /** Takes away every trace of what happened. */
@@ -73,9 +87,9 @@ export class Effects {
   frame(dt: number): void {
     this.t += dt; this.parts.step(dt); this.ripples.step(dt); for (let t = dt; t > 1e-6; t -= 1 / 60) this.cases.step(Math.min(t, 1 / 60)); this.lights.length = 0;
     // the graphics card takes few lights, so the nearest flashes count
-    this.flashes = this.flashes.filter((f) => f.age <= 0.05); if (this.flashes.length > MOST_LIGHTS) this.flashes.sort((a, b) => this.off(a.p) - this.off(b.p)).splice(MOST_LIGHTS); for (const f of this.flashes) { const k = (1 - f.age / 0.06) * f.power; this.lights.push({ x: f.p.x, y: f.p.y, z: f.p.z, radius: 330, r: 30 * k, g: 19 * k, b: 9 * k }); f.age += dt; } this.g.setLights(this.lights);
+    this.flashes = this.flashes.filter((f) => f.age <= f.life); if (this.flashes.length > MOST_LIGHTS) this.flashes.sort((a, b) => this.off(a.p) / a.far - this.off(b.p) / b.far).splice(MOST_LIGHTS); for (const f of this.flashes) { const k = (1 - f.age / (f.life * 1.2)) * f.power, [r, g, b] = f.tint; this.lights.push({ x: f.p.x, y: f.p.y, z: f.p.z, radius: f.far, r: r * k, g: g * k, b: b * k }); f.age += dt; } this.g.setLights(this.lights);
   }
   private off(p: V3): number { const c = this.first.cam; return Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z); }
-  draw(): void { this.view.update(this.first.cam); }
+  draw(veil?: (p: V3) => number): void { this.view.update(this.first.cam, veil); }
   dispose(): void { this.view.dispose(); this.glass.dispose(); this.signs.dispose(); }
 }

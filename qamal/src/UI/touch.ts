@@ -1,6 +1,8 @@
 /** Stick and buttons for fingers: the left thumb walks from wherever it touches, the right one looks and fires. */
 import { B } from '../Input/buttons.ts';
 import type { Controls } from '../Input/controls.ts';
+import { KIND } from '../Weapons/arms.ts';
+import { SLOT } from '../Weapons/defs.ts';
 import { button, el } from './dom.ts';
 import { say, type TextKey } from './text.ts';
 
@@ -8,11 +10,11 @@ import { say, type TextKey } from './text.ts';
 const REACH = 4;
 const ICON = {
   fire: 'M12 1l3 5.8 6.2-2-2 6.2L25 14l-5.8 3 2 6.2-6.2-2L12 27l-3-5.8-6.2 2 2-6.2L-1 14l5.8-3-2-6.2L9 6.8z', aim: 'M11 1h2v5h-2zM11 18h2v5h-2zM1 11h5v2H1zM18 11h5v2h-5zM12 7.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zm0 2a2.5 2.5 0 110 5 2.5 2.5 0 010-5z', jump: 'M12 3l8 9h-5v9H9v-9H4z', duck: 'M12 21l-8-9h5V3h6v9h5z',
-  reload: 'M12 4V0l7 6-7 6V8a5 5 0 105 5h4a9 9 0 11-9-9z', swap: 'M7 2v5h14v4H7v5L0 9zM17 24v-5H3v-4h14v-5l7 7z', rack: 'M2 5h20v3H2zM2 11h20v3H2zM2 17h20v3H2z', pause: 'M5 3h5v18H5zM14 3h5v18h-5z',
+  reload: 'M12 4V0l7 6-7 6V8a5 5 0 105 5h4a9 9 0 11-9-9z', swap: 'M7 2v5h14v4H7v5L0 9zM17 24v-5H3v-4h14v-5l7 7z', nade: 'M9 2h7l4 3-1.3 1.6L15.5 5H15v2.2a7.5 7.5 0 11-6 0zM5.6 13h12.8v2H5.6zM11 8h2v13.6h-2z', rack: 'M2 5h20v3H2zM2 11h20v3H2zM2 17h20v3H2z', pause: 'M5 3h5v18H5zM14 3h5v18h-5z',
 } as const;
 
 export class TouchPad {
-  readonly root = el('div', 'pad'); private c: Controls; /** Lets go of each finger that still counts. */ private ends: (() => void)[] = [];
+  readonly root = el('div', 'pad'); private c: Controls; /** Lets go of each finger that still counts. */ private ends: (() => void)[] = []; private nade: HTMLButtonElement;
   constructor(c: Controls, deeds: { pause(): void; rack(): void; /** The score is touched: shows the table as long as the finger stays. */ table(on: boolean): void }) {
     this.c = c; const walk = el('div', 'zone walk'), look = el('div', 'zone look'), knob = el('i'), stick = el('div', 'stick', knob); let from = { x: 0, y: 0 }; const rest = (): void => { stick.classList.remove('on'); stick.style.left = 'calc(21vmin + var(--edge-l))'; stick.style.top = 'calc(100% - 23vmin - var(--edge-b))'; knob.style.transform = ''; };
     this.finger(walk, (e) => { from = { x: e.clientX, y: e.clientY }; stick.style.left = `${from.x}px`; stick.style.top = `${from.y}px`; knob.style.transform = ''; stick.classList.add('on'); }, (e) => { const r = Math.min(innerWidth, innerHeight) * 0.13, x = (e.clientX - from.x) / r, y = (e.clientY - from.y) / r, l = Math.max(1, Math.hypot(x, y)); knob.style.transform = `translate(${(x / l) * r}px, ${(y / l) * r}px)`; c.stick(x / l, -y / l); }, () => { rest(); c.stick(0, 0); });
@@ -20,7 +22,7 @@ export class TouchPad {
     const put = (icon: keyof typeof ICON, name: TextKey, right: string, bottom?: string): HTMLButtonElement => { const b = button(`b-${icon}`, () => {}); b.innerHTML = `<svg viewBox="${icon === 'fire' ? '-1 1 26 26' : '0 0 24 24'}"><path d="${ICON[icon]}"/></svg>`; b.setAttribute('aria-label', say(name)); b.style.right = `calc(${right} + var(--edge-r))`; if (bottom) b.style.bottom = `calc(${bottom} + var(--edge-b))`; this.root.append(b); return b; };
     const hold = (b: HTMLElement, bit: number, turns = false): void => { if (turns) this.turning(b); b.addEventListener('pointerdown', () => { b.classList.add('on'); c.hold(bit, true); }); for (const t of ['pointerup', 'pointercancel'] as const) b.addEventListener(t, () => { b.classList.remove('on'); c.hold(bit, false); }); };
     hold(put('fire', 'keyFire', '10vmin', '22vmin'), B.FIRE, true); hold(put('jump', 'keyJump', '34vmin', '12vmin'), B.JUMP); hold(put('aim', 'keyAim', '34vmin', '36vmin'), B.ALT, true); hold(put('reload', 'keyReload', '50vmin', '12vmin'), B.RELOAD);
-    const duck = put('duck', 'keyDuck', '50vmin', '28vmin'); let low = false; duck.addEventListener('pointerdown', () => { low = !low; duck.classList.toggle('on', low); c.hold(B.DUCK, low); }); put('swap', 'keyWeapon', '66vmin', '12vmin').addEventListener('pointerdown', () => c.wheel(1));
+    const duck = put('duck', 'keyDuck', '50vmin', '28vmin'); let low = false; duck.addEventListener('pointerdown', () => { low = !low; duck.classList.toggle('on', low); c.hold(B.DUCK, low); }); put('swap', 'keyWeapon', '66vmin', '12vmin').addEventListener('pointerdown', () => c.next()); this.nade = put('nade', 'keyGrenade', '66vmin', '28vmin'); this.nade.addEventListener('pointerdown', () => c.select(SLOT.UTILITY));
     // while another finger lies on the glass, browsers make no click of a tap
     const press = (b: HTMLElement, act: () => void): void => { b.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); const t = e.changedTouches[0]; if (t && b.contains(document.elementFromPoint(t.clientX, t.clientY))) act(); }, { passive: false }); b.addEventListener('click', act); };
     press(put('pause', 'keyPause', '3vmin'), () => deeds.pause()); press(put('rack', 'rack', '19vmin'), () => deeds.rack());
@@ -29,6 +31,8 @@ export class TouchPad {
     this.reset = () => { for (const end of this.ends) end(); low = false; duck.classList.remove('on'); rest(); this.root.querySelectorAll('.on').forEach((b) => b.classList.remove('on')); };
     this.reset();
   }
+  /** Call for every picture: the button of the grenades is there as long as there are any. */
+  frame(): void { const { slots, slot } = this.c, some = slots.some((s) => s >= KIND); if (this.nade.hidden === some) this.nade.hidden = !some; this.nade.classList.toggle('on', slot >= KIND); }
   /** Forgets what is pressed, when the game pauses. */
   readonly reset: () => void;
   private finger(e: HTMLElement, down: (e: PointerEvent) => void, move: (e: PointerEvent) => void, up: () => void): void {

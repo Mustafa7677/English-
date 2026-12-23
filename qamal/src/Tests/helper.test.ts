@@ -11,9 +11,11 @@ import type { Fighter } from '../Game/fighter.ts';
 import type { GameEvent, Session } from '../Game/session.ts';
 import { B } from '../Input/buttons.ts';
 import { loadMap } from '../Maps/registry.ts';
-import { angleDelta, len2D, v3, vecToAngles, type V3 } from '../Physics/vec.ts';
+import { angleDelta, dist, forwardVec, len2D, ma, v3, vecToAngles, type V3 } from '../Physics/vec.ts';
 import { eyePos, newMoveState } from '../Player/moveState.ts';
 import { inHand } from '../Weapons/arms.ts';
+import { weapon } from '../Weapons/defs.ts';
+import { launchOf } from '../Weapons/lob.ts';
 import { navOf } from './helpers.ts';
 
 /** Somebody who has signed in, with a hand of their own on the mouse and the keys. */
@@ -104,4 +106,21 @@ describe('the hand that helps in a match', () => {
       for (let i = 0; i < 5 / DT && g.me.dead <= 0 && o.dead <= 0; i++) p.tick(); if (o.dead > 0) won++; else if (g.me.dead > 0) lost++;
     } } expect(won + lost).toBeGreaterThan(200); expect(won / (won + lost), `${won} : ${lost}`).toBeGreaterThan(0.93);
   });
+});
+
+describe('the hand that helps with grenades', () => {
+  /** Takes a grenade in hand, holds it for a moment and lets go. */
+  const lob = <S extends Session>(p: Player<S>, id: string, hold = 0.6): Player<S> => { p.g.give(id); p.wait(0.9); p.keys = B.FIRE; p.wait(hold); p.keys = 0; return p; };
+  const match = (seed: number): Player<Match> => { const p = new Player(new Match(loadMap('sarai'), ['qasqyr', 'tulki', 'qanjar'], { mode: 'free', bots: 1, level: 1, goal: 999 }, seed, navOf('sarai')), seed); p.g.asleep = true; p.g.me.safe = p.g.people[0]!.safe = 0; return p; };
+
+  it('leaves view and keys alone', () => { const p = yard(10); p.g.give('he'); p.steps = []; p.wait(2); expect(p.steps.every((s) => !s[0] && !s[1])).toBe(true); expect(p.of('fire')).toHaveLength(0); expect(p.of('pin')).toHaveLength(0); expect(inHand(p.g.arms).w.id).toBe('he'); });
+  it('puts a blast at the feet of whoever stands about there', () => { for (const [i, off] of [-25, -8, 12, 30].entries()) { const p = yard(off, i + 1); lob(p, 'he'); p.wait(2.2); const b = p.of('burst'); expect(b).toHaveLength(1); expect(dist(b[0]!.p, v3(p.d.x, p.d.y, p.d.z + 36)), `${off} degrees`).toBeLessThan(85); expect(p.of('hit').some((h) => h.damage > 75), `${off} degrees`).toBe(true); expect(p.g.hp).toBeGreaterThan(90); } });
+  it('finds a way over walls and through windows to people out of sight, if there is one', () => {
+    const nav = navOf('sarai'), r = new Rng(2); let hurt = 0, n = 0, sum = 0; while (n < 24) { const a = nav.anywhere(r.next(), true), b = nav.anywhere(r.next(), true), d = Math.hypot(a.x - b.x, a.y - b.y); if (d < 400 || d > 900) continue; const p = match(n + 1), o = p.g.people[0]!; if (p.g.world.visible(v3(a.x, a.y, a.z + 64), v3(b.x, b.y, b.z + 60))) continue; n++;
+      p.put(a.x, a.y, a.z + 0.1); Object.assign(o.player, newMoveState(v3(b.x, b.y, b.z + 0.1))); p.past(v3(b.x, b.y, b.z + 50), r.range(-20, 20)); lob(p, 'he', 0.7); p.wait(2.1); if (o.hp < 75) hurt++; sum += 100 - o.hp; } expect(hurt, `${hurt} of ${n}, ${sum / n} on average`).toBeGreaterThan(n * 0.3);
+  });
+  it('lets a grenade fly as the player aims when nobody is there', () => { const p = yard(0); p.g.dummies.length = 0; p.view = { yaw: 60, pitch: -12 }; lob(p, 'he'); p.wait(0.5); const s = p.g.air.shells[0]!; expect(s.from).toEqual(launchOf(p.g.world, eyePos(p.g.player), 60, -12, 1, v3())); });
+  it('lets smoke come to rest where the player looks', () => { let worst = 0; for (const [i, [yaw, pitch]] of ([[10, 9], [-15, 7], [40, 12], [0, 20], [25, 6.5]] as const).entries()) { const p = yard(0, i + 1); p.view = { yaw, pitch }; const e = eyePos(p.g.player), t = p.g.world.ray(e, ma(e, forwardVec(pitch, yaw), 1300), 1).end; lob(p, 'smoke', 0.8); p.wait(5.5); const c = p.of('cloud'); expect(c).toHaveLength(1); const at = c[0]!.cloud.pos, d = Math.hypot(at.x - t.x, at.y - t.y); worst = Math.max(worst, d); expect(d, `${yaw} ${pitch}: ${JSON.stringify([t, at])}`).toBeLessThan(60); } expect(worst).toBeGreaterThan(0); });
+  it('blinds whoever is in front, and is hardly blinded itself', () => { let blind = 0; for (let i = 1; i <= 6; i++) { const p = match(i), o = p.g.people[0]!; p.put(-350, -1640); Object.assign(o.player, newMoveState(v3(-350, -1250, 0.1))); o.yaw = -90; o.hp = 1e9; p.view = { yaw: 90 + i * 4, pitch: 0 }; p.g.shade = 0.25; lob(p, 'flash'); p.wait(1.9); if (o.blind > 2.5) blind++; expect(p.g.blind).toBeLessThan(1.2); } expect(blind).toBeGreaterThan(4); });
+  it('sees nobody through smoke', () => { const p = yard(10); p.g.air.toss(weapon('smoke'), { pos: v3((p.d.x - 250) / 2, (p.d.y - 1600) / 2, 4), vel: v3() }, null, () => {}, 2); expect(p.g.air.clouds).toHaveLength(1); p.steps = []; p.wait(1.5); expect(p.of('fire')).toHaveLength(0); expect(p.steps.every((s) => !s[0] && !s[1])).toBe(true); p.g.air.clear(); expect(downAt(p, 1.5)).toBeLessThan(1.5); });
 });

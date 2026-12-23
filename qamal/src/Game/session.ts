@@ -7,30 +7,33 @@ import type { MoveEvent } from '../Player/movement.ts';
 import type { ArmsEvent, ArmsState } from '../Weapons/arms.ts';
 import type { Flight, HitGroup } from '../Weapons/ballistics.ts';
 import type { WeaponDef } from '../Weapons/defs.ts';
+import type { Launch } from '../Weapons/lob.ts';
+import type { Airborne, AirEvent } from './airborne.ts';
 import type { Dummy, DummyEvent } from './dummies.ts';
 import type { Fighter } from './fighter.ts';
 
 /** What the player asks for in one tick. */
-export interface Command { buttons: number; /** Went down since the last tick. */ pressed: number; yaw: number; pitch: number; /** Weapon slot. */ select: number | null; /** Where a bullet goes, wherever view and weapon point; asked only when one is fired. */ sure?: (() => Aim) | null }
+export interface Command { buttons: number; /** Went down since the last tick. */ pressed: number; yaw: number; pitch: number; /** Weapon slot. */ select: number | null; /** Where a bullet goes, wherever view and weapon point; asked only when one is fired. */ sure?: (() => Aim) | null; /** How a grenade leaves the hand, asked only when one does; null for the usual way. */ lob?: ((w: WeaponDef, power: number) => Launch | null) | null }
 /** Degrees; pitch grows downward. */
 export interface Aim { yaw: number; pitch: number }
 /** The blade met something. */
 export type CutEvent = { type: 'cut'; p: V3; n: V3; surface: number; body: boolean };
-export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent
+export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent | AirEvent
   | { type: 'shot'; w: WeaponDef; flights: Flight[]; tracer: boolean }
   /** The player hit somebody or something. */ | { type: 'hit'; id: number; group: HitGroup; damage: number; killed: boolean; p: V3 }
   | { type: 'glass'; pane: number; p: V3; dir: V3 }
-  /** `from`: where the one who did it stands. */ | { type: 'hurt'; amount: number; from?: V3 } | { type: 'died' } | { type: 'spawn' } /** All is as in the beginning. */ | { type: 'restart' }
+  /** `from`: where the one who did it stands. */ | { type: 'hurt'; amount: number; from?: V3 } | { type: 'died'; /** The grenade that did it; null for a fall from high up. */ w: WeaponDef | null } | { type: 'spawn' } /** All is as in the beginning. */ | { type: 'restart' }
   /** Somebody else does something. */ | { type: 'person'; who: Fighter; e: GameEvent }
   /** Somebody falls; `dir` is where the last hit pushes. */ | { type: 'kill'; who: Fighter; by: Fighter | null; w: WeaponDef | null; head: boolean; dir: V3 }
   | { type: 'revive'; who: Fighter } | { type: 'round'; phase: 'play' | 'end' }
   /** A friend comes into the match or leaves it. */ | { type: 'visit'; who: Fighter; here: boolean };
 
-/** Somebody whom the player may shoot at: where head and chest are. */
-export interface Mark { readonly id: number; readonly head: V3; readonly chest: V3 }
+/** Somebody whom the player may shoot at: where head, chest and feet are, and which way they look. */
+export interface Mark { readonly id: number; readonly head: V3; readonly chest: V3; readonly feet: V3; readonly yaw: number }
 
 export interface Session {
   readonly map: MapData; readonly world: CollisionWorld; readonly player: MoveState; readonly arms: ArmsState; readonly dummies: readonly Dummy[]; /** Everybody except the player. */ readonly people: readonly Fighter[];
+  /** Grenades on their way, and smoke. */ readonly air: Airborne; /** Seconds until the player sees again after a flash. */ readonly blind: number; /** Share of a flash that reaches the eyes of the player. */ shade: number;
   readonly hp: number; /** Seconds until the next life, 0 while alive. */ readonly dead: number; readonly spawnYaw: number; /** How far a shot fired now may stray, degrees. */ readonly cone: number;
   emit: (e: GameEvent) => void; /** Everybody who stands and can be hurt, but nobody of the own side. */ marks(): Mark[];
   tick(c: Command): void; /** Takes a weapon into the hands. */ give(id: string): void; /** Begins anew with the weapons at hand. */ restart(): void;

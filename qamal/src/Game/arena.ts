@@ -1,32 +1,41 @@
 /** The town as a place where bullets and blades land: walls, panes, and whoever stands in the way. */
 import type { MapData } from '../Maps/types.ts';
 import { MASK } from '../Physics/surfaces.ts';
-import { forwardVec, ma, type V3 } from '../Physics/vec.ts';
+import { dist, forwardVec, ma, norm, v3, type V3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
-import type { ArmsState } from '../Weapons/arms.ts';
 import { fly, type Flight, type HitGroup, type Shootable } from '../Weapons/ballistics.ts';
+import { carried, usable, type ArmsState } from '../Weapons/arms.ts';
 import { weapon, type WeaponDef } from '../Weapons/defs.ts';
+import { Airborne } from './airborne.ts';
 import type { CutEvent } from './session.ts';
 
 /** Directions in which a swinging blade looks for something, degrees sideways and down. */
 const FAN = [[0, 0], [8, 0], [-8, 0], [0, 9], [16, 3], [-16, 3], [24, 5], [-24, 5]] as const;
+/** Panes break up to this share of the reach of a blast. */
+const SHATTER = 0.65;
 export interface Blow<B> { body: B; damage: number; dir: V3; p: V3 }
 
 export class Arena {
-  readonly map: MapData; readonly world: CollisionWorld; private pane = new Map<number, number>(); /** A pane breaks. */ onGlass: (pane: number, p: V3, dir: V3) => void = () => {};
-  constructor(map: MapData) { this.map = map; map.glass.forEach((g, i) => this.pane.set(g.brush, i)); this.mend(); this.world = new CollisionWorld(map.brushes); }
-  /** Every pane is whole again. */
-  mend(): void { for (const g of this.map.glass) this.map.brushes[g.brush]!.enabled = true; }
+  readonly map: MapData; readonly world: CollisionWorld; /** Grenades on their way, and smoke. */ readonly air: Airborne; private pane = new Map<number, number>(); /** A pane breaks. */ onGlass: (pane: number, p: V3, dir: V3) => void = () => {};
+  constructor(map: MapData) { this.map = map; map.glass.forEach((g, i) => this.pane.set(g.brush, i)); this.world = new CollisionWorld(map.brushes); this.air = new Airborne(this); this.mend(); }
+  /** Every pane is whole again and the air is clear. */
+  mend(): void { this.air.clear(); for (const g of this.map.glass) this.map.brushes[g.brush]!.enabled = true; }
   /** Numbers of the broken panes as bits. */
   get broken(): number { return this.map.glass.reduce((b, g, i) => (this.map.brushes[g.brush]!.enabled ? b : b | (1 << i)), 0); }
-  /** Breaks a pane by its number. */
-  break(i: number, p: V3, dir: V3): void { const g = this.map.glass[i], b = g && this.map.brushes[g.brush]!; if (!b?.enabled || !g!.breakable) return; b.enabled = false; this.onGlass(i, p, dir); }
-  private smash(brush: number, p: V3, dir: V3): void { const i = this.pane.get(brush); if (i !== undefined) this.break(i, p, dir); }
+  /** Breaks a pane by its number. True if it was still whole. */
+  break(i: number, p: V3, dir: V3): boolean { const g = this.map.glass[i], b = g && this.map.brushes[g.brush]!; if (!b?.enabled || !g!.breakable) return false; b.enabled = false; this.onGlass(i, p, dir); return true; }
+  /** The same by the number of its brush. */
+  smash(brush: number, p: V3, dir: V3): boolean { const i = this.pane.get(brush); return i !== undefined && this.break(i, p, dir); }
 
   /** Sends bullets on their way; panes in between break once `spend` is called with the result. */
   volley(from: V3, dirs: readonly V3[], w: WeaponDef, bodies: readonly Shootable[]): Flight[] { return dirs.map((d) => fly(this.world, bodies, from, d, w)); }
-  /** Panes break; everything that hit a body is handed over in order. */
-  spend(flights: readonly Flight[], onBody: (id: number, damage: number, group: HitGroup, dir: V3, p: V3) => void): void { for (const f of flights) for (const i of f.impacts) { if (i.kind === 'glass') this.smash(i.brush!.id, i.p, f.dir); else if (i.kind === 'body') onBody(i.body!, i.damage, i.group!, f.dir, i.p); } }
+  /** Panes break and smoke is torn; everything that hit a body is handed over in order. */
+  spend(flights: readonly Flight[], onBody: (id: number, damage: number, group: HitGroup, dir: V3, p: V3) => void): void { for (const f of flights) { this.air.pierce(f.from, f.end); for (const i of f.impacts) { if (i.kind === 'glass') this.smash(i.brush!.id, i.p, f.dir); else if (i.kind === 'body') onBody(i.body!, i.damage, i.group!, f.dir, i.p); } } }
+
+  /** What a blast does to the town: panes near by break, smoke is blown away. */
+  blast(p: V3, w: WeaponDef): void {
+    this.air.blow(p, w); const r = w.grenade!.radius * SHATTER, from = v3(p.x, p.y, p.z + 4); this.map.glass.forEach((g, i) => { const [a, , c] = g.corners, m = v3((a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2), d = dist(from, m); if (d < r && this.world.visible(from, m)) this.break(i, m, norm(v3(m.x - p.x, m.y - p.y, m.z - p.z))); });
+  }
 
   /** A blade reaches out. The first body in its way is returned; walls and panes answer by themselves, but a blade that is only `shown` breaks nothing. */
   slash<T extends Shootable & { yaw: number }>(eye: V3, yaw: number, pitch: number, w: WeaponDef, stab: boolean, bodies: readonly T[], emit: (e: CutEvent) => void, shown = false): Blow<T> | null {
@@ -42,8 +51,8 @@ export class Arena {
   }
 }
 
-/** Takes a weapon into the hands: the one that is carried with the rounds it has left, or a new one in its slot. */
+/** Takes a weapon into the hands: the one that is carried with the rounds it has left, or a new one in its slot. Every kind of grenade has a place of its own. */
 export function equip(a: ArmsState, id: string): void {
-  const w = weapon(id), at = a.items.findIndex((x) => x.w.slot === w.slot), i = at < 0 ? a.items.length : at, same = a.items[i]?.w.id === id; if (same && i === a.active) return;
-  if (!same) a.items[i] = { w, mag: w.mag, reserve: w.reserve }; if (i !== a.active) a.previous = a.active; a.active = i; a.phase = 'none';
+  const w = weapon(id), at = a.items.findIndex((x) => (w.grenade ? x.w === w : x.w.slot === w.slot)), i = at < 0 ? a.items.length : at, old = a.items[i], same = old?.w === w && usable(old); if (same && i === a.active) return;
+  if (!same) a.items[i] = carried(w); if (i !== a.active && !a.items[a.active]!.w.grenade) a.previous = a.active; if (a.previous === i) a.previous = Math.max(0, a.items.findIndex((x, j) => j !== i && !x.w.grenade)); a.active = i; a.phase = 'none';
 }

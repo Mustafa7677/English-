@@ -19,12 +19,12 @@ import type { Command } from './session.ts';
 export type Kind = 'me' | 'bot' | 'far';
 export interface Fighter extends Shootable {
   id: number; name: string; /** 0: on nobody's side. */ team: number; look: Look; kind: Kind; player: MoveState; arms: ArmsState; yaw: number; pitch: number;
-  hp: number; /** Seconds until the next life, 0 while alive. */ dead: number; /** Seconds for which nothing hurts. */ safe: number; /** When health was lost last, seconds of the session. */ hurtAt: number;
+  hp: number; /** Seconds until the next life, 0 while alive. */ dead: number; /** Seconds for which nothing hurts. */ safe: number; /** Seconds until they see again after a flash. */ blind: number; /** When health was lost last, seconds of the session. */ hurtAt: number;
   /** The middle of the head as everybody sees it. */ head(): V3; kills: number; deaths: number; /** Lives so far; another number means another place. */ life: number;
 }
 
 export function newFighter(o: Pick<Fighter, 'id' | 'name' | 'team' | 'look' | 'kind'>, loadout: readonly string[]): Fighter {
-  const figure = new Figure(), body = { ...o, surface: surfaceId('flesh'), player: newMoveState(), arms: newArms(loadout.map(weapon)), yaw: 90, pitch: 0, hp: 100, dead: 0, safe: 0, hurtAt: -99, kills: 0, deaths: 0, life: 0 };
+  const figure = new Figure(), body = { ...o, surface: surfaceId('flesh'), player: newMoveState(), arms: newArms(loadout.map(weapon)), yaw: 90, pitch: 0, hp: 100, dead: 0, safe: 0, blind: 0, hurtAt: -99, kills: 0, deaths: 0, life: 0 };
   let posed = ''; const pose = (): void => { const p = f.player.pos, key = `${p.x},${p.y},${p.z},${f.yaw},${f.pitch},${f.player.duck},${f.player.gait},${inHand(f.arms).w.id}`; if (key !== posed) { posed = key; figure.solve(postureOf(f), carry(inHand(f.arms).w.id)); } };
   const f: Fighter = Object.assign(body, {
     head: (): V3 => { pose(); const p = f.player.pos, s = Math.sin(f.yaw * DEG), c = Math.cos(f.yaw * DEG), h = figure.bones[BONE.head]!.point(0.6, 0, 3.6); return v3(p.x + h[0]! * c - h[1]! * s, p.y + h[0]! * s + h[1]! * c, p.z + h[2]!); },

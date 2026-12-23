@@ -3,7 +3,10 @@ import { Rng } from '../Engine/random.ts';
 import { Cases } from '../Effects/cases.ts';
 import { Marks, MARK } from '../Effects/marks.ts';
 import { KIND, Particles } from '../Effects/particles.ts';
-import { breakPane, hitDust, Loose, markOf, splash } from '../Effects/recipes.ts';
+import { breakPane, explode, glare, hitDust, Loose, markOf, splash } from '../Effects/recipes.ts';
+import { hazeOf } from '../Effects/haze.ts';
+import { Cloud } from '../Game/smoke.ts';
+import { weapon } from '../Weapons/defs.ts';
 import { Ripples } from '../Effects/ripples.ts';
 import { SURFACES, surfaceId } from '../Physics/surfaces.ts';
 import { clamp, dot, v3, type V3 } from '../Physics/vec.ts';
@@ -18,6 +21,7 @@ describe('particles', () => {
   it('stay on the floor that is under them', () => { const p = new Particles(9); p.add({ life: 5, p: v3(0, 0, 40), v: v3(30, 0, 0), gravity: 1, floor: 0 }); run(p, 3); p.write(); expect(p.a[2]).toBeGreaterThanOrEqual(0); expect(p.a[2]).toBeLessThan(2); const x = p.a[0]!; run(p, 0.5); p.write(); expect(p.a[0]! - x).toBeLessThan(1); });
   it('never outgrow their room; the oldest give way', () => { const p = new Particles(20); for (let i = 0; i < 100; i++) p.add({ life: 9, p: v3(i, 0, 0) }); expect(p.write()).toBe(20); expect(Math.min(...Array.from({ length: 20 }, (_, i) => p.a[i * 4]!))).toBe(80); });
   it('fade out softly', () => { const p = new Particles(5); p.add({ life: 1, color: [1, 1, 1], alpha: 0.8 }); run(p, 0.5); p.write(); const mid = p.c[3]!; run(p, 0.45); p.write(); expect(mid).toBeGreaterThan(0.2); expect(p.c[3]).toBeLessThan(mid * 0.35); });
+  it('are dimmed by what hangs before them', () => { const p = new Particles(5); for (const x of [0, 100]) p.add({ life: 1, p: v3(x, 0, 0), color: [2, 2, 2], alpha: 1, rise: 0 }); p.write(); const free = [...p.c.slice(0, 8)]; p.write((q) => (q.x > 50 ? 0.25 : 1)); expect([...p.c.slice(0, 4)]).toEqual(free.slice(0, 4)); for (let i = 4; i < 8; i++) expect(p.c[i]).toBeCloseTo(free[i]! * 0.25, 5); });
   it('stretch a streak behind its head', () => { const p = new Particles(5); p.add({ kind: KIND.STREAK, life: 1, v: v3(1000, 0, 0), trail: 0.1 }); run(p, 0.2); p.write(); expect(p.b[0]! - p.a[0]!).toBeCloseTo(100, 0); expect(p.b[0]).toBeCloseTo(200, -1); expect(p.b[7 - 4]).toBe(KIND.STREAK); });
 });
 
@@ -36,6 +40,21 @@ describe('what a bullet throws up', () => {
   it('blows the loose dust off a place only once, so that a burst does not hide where it goes', () => { expect(mean((s) => burst(7, 0.12, s))).toBeLessThan(0.45); const l = new Loose(); expect(l.take(v3(), 0)).toBe(1); expect(l.take(v3(3, 0, 0), 0)).toBe(1); expect(l.take(v3(3, 0, 0), 0.1)).toBeLessThan(0.5); expect(l.take(v3(90, 0, 0), 0.1)).toBe(1); expect(l.take(v3(), 9)).toBe(1); });
   it('leaves a mark that suits the surface', () => { expect(markOf(surfaceId('metal'))).toBe(MARK.METAL); expect(markOf(surfaceId('wood'))).toBe(MARK.WOOD); expect(markOf(surfaceId('sand'))).toBe(MARK.SOFT); expect(markOf(surfaceId('water'))).toBeNull(); for (let s = 0; s < SURFACES.length; s++) expect(markOf(s) === null || Number.isInteger(markOf(s))).toBe(true); });
   it('spreads the pieces of a pane over the whole pane', () => { const c = [v3(0, 0, 100), v3(60, 0, 100), v3(60, 0, 160), v3(0, 0, 160)] as const, list: V3[] = []; breakPane([...c] as [V3, V3, V3, V3], v3(0, 1, 0), v3(30, 0, 130), LIGHT, new Rng(2), 1, 0, (x) => { if (x.kind === KIND.CHIP) list.push(x.p!); }); expect(list.length).toBeGreaterThan(30); expect(Math.min(...list.map((p) => p.x))).toBeLessThan(10); expect(Math.max(...list.map((p) => p.x))).toBeGreaterThan(50); expect(list.every((p) => p.x >= 0 && p.x <= 60 && p.z >= 100 && p.z <= 160)).toBe(true); });
+});
+
+describe('grenades that go off', () => {
+  const P = v3(5, 6, 12), what = (f: typeof explode | typeof glare, much = 1): { kind?: number; p?: V3; v?: V3; life?: number; color?: readonly number[]; alpha?: number }[] => { const l: ReturnType<typeof what> = []; f(P, LIGHT, new Rng(4), much, 10, (x) => l.push(x)); return l; };
+  it('throw fire, dust, splinters and sparks, nothing below the ground', () => { const l = what(explode), of = (k: number): number => l.filter((x) => (x.kind ?? KIND.PUFF) === k).length; expect(of(KIND.PUFF)).toBeGreaterThan(12); expect(of(KIND.CHIP)).toBeGreaterThan(8); expect(of(KIND.STREAK)).toBeGreaterThan(8); expect(l.some((x) => x.alpha === 0 && (x.color?.[0] ?? 0) > 5)).toBe(true); for (const x of l) { expect(x.p!.z).toBeGreaterThanOrEqual(10); expect((x.color ?? [1]).every((c) => Number.isFinite(c) && c >= 0)).toBe(true); expect(x.life).toBeGreaterThan(0); } });
+  it('are less on weak machines', () => { expect(what(explode, 0.4).length).toBeLessThan(what(explode).length * 0.7); });
+  it('glare white and leave little smoke when they only dazzle', () => { const l = what(glare), hot = l.filter((x) => x.alpha === 0), c = hot[0]!.color!; expect(hot.length).toBeGreaterThan(3); expect(Math.min(...c)).toBeGreaterThan(Math.max(...c) * 0.6); expect(l.filter((x) => (x.alpha ?? 1) > 0).length).toBeLessThan(what(explode).filter((x) => (x.alpha ?? 1) > 0).length / 2); });
+});
+
+describe('light in smoke', () => {
+  const cloud = (): Cloud => { const c = new Cloud(new CollisionWorld([floor()]), v3(0, 0, 2), weapon('smoke').grenade!); c.ahead(4); return c; }, SUN = v3(0.8, 0, 0.6);
+  it('holds the thickness of every cell as it is now', () => { const c = cloud(), h = hazeOf(c, SUN, () => true); expect(h.length).toBe(c.nx * c.ny * c.nz * 2); for (let i = 0; i < c.now.length; i++) expect(Math.abs(h[i * 2]! / 255 - c.now[i]!)).toBeLessThan(0.003); });
+  it('is brighter towards the sun, and dark where a wall stands before it', () => {
+    const c = cloud(), at = (h: Uint8Array, x: number): number => { const i = Math.round((x - c.org.x) / 28), j = Math.round(-c.org.y / 28), k = Math.round((60 - c.org.z) / 28); return h[(i + (j + k * c.ny) * c.nx) * 2 + 1]!; }, sun = hazeOf(c, SUN, () => true), none = hazeOf(c, SUN, () => false); expect(at(sun, 100)).toBeGreaterThan(at(sun, -100) * 1.5); expect(at(sun, 100)).toBeGreaterThan(90); expect(Math.max(...none.filter((_, i) => i % 2))).toBe(0);
+  });
 });
 
 describe('bullet marks', () => {

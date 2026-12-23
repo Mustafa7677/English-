@@ -30,12 +30,12 @@ export class Particles {
       if (g.p.z < g.floor + 0.2 && g.v.z < 0) { g.p.z = g.floor + 0.2; if (g.v.z < -60) { g.v.z *= -0.28; g.v.x *= 0.5; g.v.y *= 0.5; g.spin *= 0.5; } else { g.v.x = g.v.y = g.v.z = g.spin = 0; } }
     }
   }
-  /** Fills the buffers for the GPU and returns the number of grains. */
-  write(): number {
+  /** Fills the buffers for the GPU and returns the number of grains. `veil` tells how much light comes from a place to the eye, if smoke hangs about. */
+  write(veil?: (p: V3) => number): number {
     const { a, b, c, live } = this; for (let i = 0; i < live.length; i++) {
       const g = live[i]!, o = i * 4, t = g.age / g.life, up = g.rise > 0 ? Math.min(1, t / g.rise) : 1, down = g.kind === KIND.CHIP ? Math.min(1, (1 - t) * 6) : (1 - t) ** 1.4, k = up * down;
       if (g.kind === KIND.STREAK) { const s = Math.min(g.trail, g.age); a[o] = g.p.x - g.v.x * s; a[o + 1] = g.p.y - g.v.y * s; a[o + 2] = g.p.z - g.v.z * s; b[o] = g.p.x; b[o + 1] = g.p.y; b[o + 2] = g.p.z; } else { a[o] = g.p.x; a[o + 1] = g.p.y; a[o + 2] = g.p.z; b[o] = g.turn; b[o + 1] = g.seed; b[o + 2] = t; }
-      a[o + 3] = g.size; b[o + 3] = g.kind; const m = g.alpha > 0 ? g.alpha * k : k; c[o] = g.color[0] * m; c[o + 1] = g.color[1] * m; c[o + 2] = g.color[2] * m; c[o + 3] = g.alpha * k;
+      a[o + 3] = g.size; b[o + 3] = g.kind; const w = veil ? veil(g.p) : 1, m = (g.alpha > 0 ? g.alpha * k : k) * w; c[o] = g.color[0] * m; c[o + 1] = g.color[1] * m; c[o + 2] = g.color[2] * m; c[o + 3] = g.alpha * k * w;
     }
     return live.length;
   }

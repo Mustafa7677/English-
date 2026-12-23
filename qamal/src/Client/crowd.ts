@@ -7,7 +7,7 @@ import { idleClip } from '../Animation/clips.ts';
 import { Handling } from '../Animation/handling.ts';
 import { Ragdoll } from '../Animation/ragdoll.ts';
 import { euler, Xf } from '../Animation/xf.ts';
-import { CAM, DT } from '../Config/index.ts';
+import { CAM, DT, LOB } from '../Config/index.ts';
 import type { Fighter } from '../Game/fighter.ts';
 import type { Stage } from '../Game/session.ts';
 import type { Look } from '../Models/person.ts';
@@ -33,10 +33,12 @@ const STAY = 7, SINK = 1.5;
 const STEP = 4.5, MOST = 26;
 /** Moving shadows are drawn up to here, so bodies count although nobody sees them, HU. */
 const SHADOW = 800;
+/** Behind so much smoke nothing at all is left of somebody. */
+const THICK = 5;
 
 const still = (f: Fighter): Still => { const s = f.player; return { x: s.pos.x, y: s.pos.y, z: s.pos.z, yaw: f.yaw, pitch: f.pitch, eye: eyeHeight(s), duck: s.duck, vx: s.vel.x, vy: s.vel.y, vz: s.vel.z, gait: s.gait, ground: s.onGround || s.onLadder }; };
 class Guest {
-  readonly f: Fighter; doll: Doll | null = null; readonly hands = new Handling(); a: Still; b: Still; life: number; lag = 0; /** Time that the hands have not seen yet. */ owed = 0; /** In the picture and not behind a wall. */ open = false; near = false; readonly gun = new Xf(); /** Between feet and eyes of the last picture. */ readonly at = v3(); eye = 64;
+  readonly f: Fighter; doll: Doll | null = null; readonly hands = new Handling(); a: Still; b: Still; life: number; lag = 0; /** Time that the hands have not seen yet. */ owed = 0; /** In the picture and not behind a wall or thick smoke. */ open = false; /** Not behind any smoke that hides who it is. */ clear = false; near = false; readonly gun = new Xf(); /** Between feet and eyes of the last picture. */ readonly at = v3(); eye = 64;
   constructor(f: Fighter) { this.f = f; this.life = f.life; this.a = this.b = still(f); this.take(); }
   /** Has the weapon of the moment in the hands, without drawing it. */
   take(): void { const w = inHand(this.f.arms).w, vm = this.hands.vm; vm.setWeapon(w.id, idleClip(!!HOLDS[w.id]?.fore)); vm.offset = shiftOf(w.id); vm.auto = w.time.cycle === undefined; vm.onDone = null; }
@@ -73,9 +75,9 @@ export class Crowd {
     const look = view(cam, aspect), dark: Shade[] = []; this.n++;
     for (const g of this.guests.values()) {
       const f = g.f; g.owed += dt; if (f.dead > 0) { if (g.doll) this.dolls.hide(g.doll); continue; }
-      const p = g.b, near = Math.hypot(p.x - cam.x, p.y - cam.y), needed = this.shadows && near < SHADOW, ahead = look(p.x, p.y, p.z + 36, 60); if (!ahead) g.open = g.near = false; else if (!g.near || (this.n + f.id) % 3 === 0) { g.near = true; g.open = this.unhidden(cam, p); }
+      const p = g.b, near = Math.hypot(p.x - cam.x, p.y - cam.y), needed = this.shadows && near < SHADOW, ahead = look(p.x, p.y, p.z + 36, 60); if (!ahead) g.open = g.near = g.clear = false; else if (!g.near || (this.n + f.id) % 3 === 0) { g.near = true; const m = this.before(cam, p); g.open = m < THICK; g.clear = m <= LOB.blind; }
       if (!needed && !g.open) { if (g.doll?.shown) this.dolls.hide(g.doll); if (g.owed > 0.25) this.work(g, 1); this.middle(g, alpha); continue; }
-      g.doll ??= this.dolls.add(f.look); if (!g.doll) continue; this.pose(g, alpha, g.owed); this.dolls.place(g.doll, g.hands.vm.id, g.gun, g.part, cam); const s = this.shadeOf(g); if (s) dark.push(s);
+      g.doll ??= this.dolls.add(f.look); if (!g.doll) continue; this.pose(g, alpha, g.owed); const { id, parts } = g.hands.vm; this.dolls.place(g.doll, parts.get('body')?.show === false ? '' : id, g.gun, g.part, cam); const s = this.shadeOf(g); if (s) dark.push(s);
     }
     for (const b of [...this.fallen]) {
       b.t += dt; if (b.t > STAY + SINK) { this.dolls.remove(b.doll); this.fallen.splice(this.fallen.indexOf(b), 1); continue; } b.rag.step(dt); const m = b.rag.middle; if (!look(m.x, m.y, m.z, 60) && !this.shadows) { this.dolls.hide(b.doll); continue; }
@@ -94,8 +96,8 @@ export class Crowd {
     g.owed = dt; this.work(g, k); this.middle(g, k); const { a, b } = g, d = g.doll!, yaw = a.yaw + angleDelta(a.yaw, b.yaw) * k, c = Math.cos(yaw * DEG), n = Math.sin(yaw * DEG), vx = lerp(a.vx, b.vx, k), vy = lerp(a.vy, b.vy, k), w = inHand(g.f.arms).w;
     d.root.pos(g.at.x, g.at.y, g.at.z).rot(euler(0, 0, yaw)); d.figure.solve({ pitch: lerp(a.pitch, b.pitch, k), eye: g.eye, duck: lerp(a.duck, b.duck, k), vf: vx * c + vy * n, vl: -vx * n + vy * c, gait: lerp(a.gait, b.gait, k), ground: b.ground, way: w.slot > 2 ? 'blade' : w.slot === 2 ? 'short' : 'long' }, g.hands.vm); g.gun.mul(d.root, d.figure.gun);
   }
-  /** Can any part of somebody be seen past the walls? */
-  private unhidden(c: V3, p: Still): boolean { const w = this.stage.game.world, l = Math.hypot(p.x - c.x, p.y - c.y) || 1, sx = (-(p.y - c.y) / l) * 17, sy = ((p.x - c.x) / l) * 17; for (const [side, up] of LOOKS) if (w.visible(c, v3(p.x + sx * side, p.y + sy * side, p.z + p.eye * up))) return true; return false; }
+  /** How much smoke is before the part of somebody that is seen best; more than any smoke if walls hide all of them. */
+  private before(c: V3, p: Still): number { let least = Infinity; const { world: w, air } = this.stage.game, smoky = air.clouds.length > 0, l = Math.hypot(p.x - c.x, p.y - c.y) || 1, sx = (-(p.y - c.y) / l) * 17, sy = ((p.x - c.x) / l) * 17; for (const [side, up] of LOOKS) { const q = v3(p.x + sx * side, p.y + sy * side, p.z + p.eye * up); if (!w.visible(c, q)) continue; if (!smoky) return 0; least = Math.min(least, air.murk(c, q)); if (least <= LOB.blind) break; } return least; }
   private shadeOf(g: Guest): Shade | null { const p = g.at; if (g.b.ground) return { x: p.x, y: p.y, z: p.z, r: 19, k: 1 }; const t = this.stage.game.world.ray(v3(p.x, p.y, p.z + 4), v3(p.x, p.y, p.z - 130), MASK.SHOT); return t.hit ? { x: p.x, y: p.y, z: t.end.z, r: 19 + (p.z - t.end.z) * 0.12, k: saturate(1 - (p.z - t.end.z) / 120) } : null; }
 
   // ---------------------------------------------------------------- places on somebody
@@ -104,7 +106,7 @@ export class Crowd {
   /** Where a case leaves the weapon of somebody who is seen from near. */
   port(f: Fighter, cam: V3): { p: V3; d: V3 } | null { const g = this.guests.get(f), e = HOLDS[inHand(f.arms).w.id]?.eject; if (!g?.doll?.shown || !e || Math.hypot(g.at.x - cam.x, g.at.y - cam.y) > 520) return null; const p = g.gun.point(e[0], e[1], e[2], T), at = v3(p[0], p[1], p[2]), d = g.gun.dir(e[3], e[4], e[5], T); return { p: at, d: v3(d[0], d[1], d[2]) }; }
   /** Can the player see somebody now? */
-  seen(f: Fighter): boolean { return !!this.guests.get(f)?.open && f.dead <= 0; }
+  seen(f: Fighter): boolean { return !!this.guests.get(f)?.clear && f.dead <= 0; }
   /** A point over the head, for a name. */
   top(f: Fighter): V3 | null { const g = this.guests.get(f); return g && f.dead <= 0 ? v3(g.at.x, g.at.y, g.at.z + g.eye + 13) : null; }
   /** Takes everybody away. */

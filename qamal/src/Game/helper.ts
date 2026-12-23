@@ -11,12 +11,13 @@ import { angleDelta, clamp, DEG, type V3 } from '../Physics/vec.ts';
 import { eyePos } from '../Player/moveState.ts';
 import { inHand, zoomFov } from '../Weapons/arms.ts';
 import { Hand, towards } from './aim.ts';
-import type { Aim, Mark, Session } from './session.ts';
+import { Lineup } from './lineup.ts';
+import type { Aim, Command, Mark, Session } from './session.ts';
 
 /** Somebody out of sight is looked for this long, and is somebody new after that; seconds. */
 const LINGER = 0.22, FORGET = 0.8;
 
-export interface Keys { buttons: number; pressed: number; select: number | null; /** Where a shot of this tick goes. */ sure?: (() => Aim) | null }
+export interface Keys { buttons: number; pressed: number; select: number | null; /** Where a shot of this tick goes, and how a grenade flies. */ sure?: (() => Aim) | null; lob?: Command['lob'] }
 interface Sight { since: number; react: number; last: number; /** What can be seen of them, the head if possible. */ part: 'head' | 'chest' }
 /** How this meeting goes; no two are the same. */
 interface Form { at: number; snap: number; settle: number; err: [number, number]; noise: [number, number] }
@@ -26,7 +27,8 @@ export class Helper {
   private rng: Rng; private hand = new Hand(); private t = 0; private turn = 0; private sights = new Map<number, Sight>(); private who: number | null = null; private form: Form = { at: 0, snap: 14, settle: 0.15, err: [0, 0], noise: [0, 0] };
   /** View after the last tick: what differs now was turned by the player. */ private mine: Aim | null = null; private away = 0; private free = 0; private pause = 0; /** The player spins round until then. */ private round = 0; private was: Aim | null = null; private ride: [number, number] = [0, 0];
   private hold = 0; private shots = 0; private firing = false; private quiet = 0; private drawn = false; private alarm: { from: V3; at: number; off: [number, number] } | null = null;
-  constructor(seed: number) { this.rng = new Rng(seed); }
+  private lineup: Lineup;
+  constructor(seed: number) { this.rng = new Rng(seed); this.lineup = new Lineup(new Rng(seed ^ 0x51ed27)); }
   /** A hit came from there: somebody whom the player has not seen. An expert turns round, knowing only roughly where to. */
   feel(from: V3): void { if (this.who !== null || (this.alarm && this.t - this.alarm.at < data.startled)) return; this.alarm = { from: { ...from }, at: this.t + this.range(data.startle), off: [this.rng.gauss() * data.blur, this.rng.gauss() * data.blur * 0.4] }; }
   /** The view for a picture between two ticks, `part` 0..1: what the hand added last comes in evenly, what the player turns is there at once. */
@@ -39,11 +41,13 @@ export class Helper {
 
   /** One tick, before the session takes the view and the keys. `aspect`: width of the picture by its height. */
   help(g: Session, view: Aim, c: Keys, aspect = 16 / 9): void {
-    this.t += DT; this.step[0] = this.step[1] = 0; c.sure = null; if (g.dead > 0) { this.rest(); this.sights.clear(); this.mine = null; this.alarm = null; return; } const own = this.mine ? ([angleDelta(this.mine.yaw, view.yaw), view.pitch - this.mine.pitch] as const) : ([0, 0] as const), all = g.marks(), a = g.arms, e = eyePos(g.player);
+    this.t += DT; this.step[0] = this.step[1] = 0; c.sure = c.lob = null; if (g.dead > 0) { this.rest(); this.lineup.rest(); this.sights.clear(); this.mine = null; this.alarm = null; return; } if (inHand(g.arms).w.grenade) { this.throwing(g, view, c); return; } const own = this.mine ? ([angleDelta(this.mine.yaw, view.yaw), view.pitch - this.mine.pitch] as const) : ([0, 0] as const), all = g.marks(), a = g.arms, e = eyePos(g.player);
     if (Math.abs(own[0]) > data.spin * DT) { this.round = this.t + data.spun; this.rest(); } const round = this.t < this.round; this.hold -= DT; if (a.shots !== this.shots) { this.shots = a.shots; this.quiet = 0; if (!inHand(a).w.auto) this.hold = this.range(data.click); } this.look(g, e, view, all, aspect, round); const m = all.find((x) => x.id === this.who);
     if (round) this.passing(g, e, view, c, all); else if (m) { this.quiet = 0; this.alarm = null; this.fight(g, e, view, c, m, own); } else { this.turnRound(e, view, own); this.calm(g, c); }
     this.mine = { yaw: view.yaw, pitch: view.pitch }; const { yaw, pitch } = view; c.sure = () => this.bullet(g, { yaw, pitch }, all, aspect, round);
   }
+  /** With a grenade in hand the player does everything alone, only the way it flies is a better one. */
+  private throwing(g: Session, view: Aim, c: Keys): void { this.rest(); this.sights.clear(); this.alarm = null; this.quiet = 0; this.lineup.think(g, inHand(g.arms).w, view, g.marks(), DT); c.lob = (w) => this.lineup.launch(g, w); this.mine = { yaw: view.yaw, pitch: view.pitch }; }
   /** Where a bullet fired now goes: to whoever is nearest to the middle of the picture, all round while the player spins, and straight ahead if there is nobody. */
   private bullet(g: Session, view: Aim, all: readonly Mark[], aspect: number, round: boolean): Aim {
     const e = eyePos(g.player); let best = Infinity, out = view; for (const m of all) { const part = round ? this.part(g, e, m) : this.seen(g, e, view, m, aspect, 0); if (!part) continue; const p = m[part], at = towards(e, p.x, p.y, p.z), off = Math.hypot(angleDelta(view.yaw, at.yaw), at.pitch - view.pitch); if (off < best) { best = off; out = { yaw: at.yaw, pitch: at.pitch }; } } return out;
@@ -51,7 +55,7 @@ export class Helper {
 
   // ---------------------------------------------------------------- eyes
   /** What of somebody can be seen from there. */
-  private part(g: Session, e: V3, m: Mark): 'head' | 'chest' | null { return g.world.visible(e, m.head) ? 'head' : g.world.visible(e, m.chest) ? 'chest' : null; }
+  private part(g: Session, e: V3, m: Mark): 'head' | 'chest' | null { return g.air.sees(e, m.head) ? 'head' : g.air.sees(e, m.chest) ? 'chest' : null; }
   /** The same, but only in the picture or up to `margin` degrees beside it. */
   private seen(g: Session, e: V3, view: Aim, m: Mark, aspect: number, margin: number): 'head' | 'chest' | null {
     const at = towards(e, m.chest.x, m.chest.y, m.chest.z), v = zoomFov(g.arms, CAM.fovVertical) / 2, h = Math.atan(Math.tan(v * DEG) * aspect) / DEG; return Math.abs(angleDelta(view.yaw, at.yaw)) > h + margin || Math.abs(at.pitch - view.pitch) > v + margin ? null : this.part(g, e, m);

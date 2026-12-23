@@ -77,7 +77,7 @@ export class Menu {
     else this.sheets([el('h1', 'unseen', 'ҚАМАЛ'), el('p', 'lead', hall ? say('goesOn', hall.code) : say('paused')), big('resume', () => this.d.play()), el('div', 'rows', hall && !hall.keeper ? null : this.row('again', () => this.d.again(), '', 'again'), this.row(hall ? 'leaveRoom' : this.d.now() === 'match' ? 'leaveMatch' : 'toFirst', () => this.d.leave(), '', 'leave'))], [el('div', 'rows', hall?.keeper ? this.road() : null, ...more), ...(this.touch ? [] : [this.keys()]), last]);
   }
   private keys(): HTMLElement {
-    const list: [TextKey, string | HTMLElement][] = [['keyMove', 'W A S D'], ['look', say('mouse')], ['keyFire', mouse('leftButton')], ['keyAim', mouse('rightButton')], ['keyJump', say('space')], ['keyReload', 'R'], ['keyDuck', 'C'], ['keyWeapon', '1 2 3'], ['keySlow', 'Shift'], ['keyLast', 'Q'], ['rack', 'B'], ['keyTable', 'Tab'], ['keyInspect', 'F'], ['keyPause', 'Esc']];
+    const list: [TextKey, string | HTMLElement][] = [['keyMove', 'W A S D'], ['look', say('mouse')], ['keyFire', mouse('leftButton')], ['keyAim', mouse('rightButton')], ['keyJump', say('space')], ['keyReload', 'R'], ['keyDuck', 'C'], ['keyWeapon', '1 2 3'], ['keyGrenade', '4'], ['keySlow', 'Shift'], ['keyLast', 'Q'], ['rack', 'B'], ['keyTable', 'Tab'], ['keyInspect', 'F'], ['keyPause', 'Esc']];
     return el('dl', 'keys', ...list.map(([k, v]) => el('div', '', el('dt', '', say(k)), el('dd', '', v))));
   }
 

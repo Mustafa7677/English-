@@ -3,6 +3,7 @@ import { DT } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import { Arena } from '../Game/arena.ts';
 import type { Fighter } from '../Game/fighter.ts';
+import { kitOf } from '../Game/kit.ts';
 import type { Rules } from '../Game/match.ts';
 import type { GameEvent } from '../Game/session.ts';
 import { loadMap } from '../Maps/registry.ts';
@@ -32,7 +33,7 @@ export class Page {
   readonly m: Online; readonly wire: Wire; log: GameEvent[] = []; yaw = 90; pitch = 0; keys = 0; /** Nobody looks at this page, so its time stands still. */ hidden = false; private prev = 0;
   constructor(hall: Hall, label: string, name: string, rules: Partial<Rules> | null, primary = 'qasqyr', town = 'sarai', /** The page as it was in another town. */ before?: Page) {
     const map = loadMap(town), own: MapData = { ...map, brushes: map.brushes.map((b) => ({ ...b, enabled: true })) }; this.wire = before?.wire ?? hall.link(label);
-    this.m = new Online(new Arena(own), [primary, 'tulki', 'qanjar'], { link: this.wire, rules: rules && { mode: 'free', bots: 0, level: 1, goal: 25, ...rules }, before: before?.m, name, seed: label.charCodeAt(0) * 77 + 5, nav: navOf(town), now: () => hall.now }); this.m.asleep = true; this.m.emit = (e) => this.log.push(e);
+    this.m = new Online(new Arena(own), kitOf(primary, 'tulki'), { link: this.wire, rules: rules && { mode: 'free', bots: 0, level: 1, goal: 25, ...rules }, before: before?.m, name, seed: label.charCodeAt(0) * 77 + 5, nav: navOf(town), now: () => hall.now }); this.m.asleep = true; this.m.emit = (e) => this.log.push(e);
   }
   tick(): void { if (this.hidden) return; this.m.tick({ buttons: this.keys, pressed: this.keys & ~this.prev, yaw: this.yaw, pitch: this.pitch, select: null }); this.prev = this.keys; }
   /** Puts the player of this page somewhere. */

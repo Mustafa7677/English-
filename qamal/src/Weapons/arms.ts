@@ -2,18 +2,19 @@
  * What the hands are doing: drawing, firing, reloading, aiming, swinging the blade. Advances one tick at a time from
  * the same buttons as the movement, and tells the outside through events. Plain data, so it can be replayed.
  */
-import { CAM, DT, SHOOT } from '../Config/index.ts';
+import { CAM, DT, LOB, SHOOT } from '../Config/index.ts';
 import type { Rng } from '../Engine/random.ts';
 import { B } from '../Input/buttons.ts';
-import { damp, DEG, type V3 } from '../Physics/vec.ts';
+import { approach, damp, DEG, type V3 } from '../Physics/vec.ts';
 import { coneOf, coolDown, scatter, type Stance } from './accuracy.ts';
-import { recoilAt, type WeaponDef } from './defs.ts';
+import { recoilAt, SLOT, type WeaponDef } from './defs.ts';
 
+/** `mag` of a grenade is how many of its kind are left. */
 export interface Carried { w: WeaponDef; mag: number; reserve: number }
-export type ArmsPhase = 'none' | 'ready' | 'draw' | 'reload' | 'shellStart' | 'shell' | 'shellEnd' | 'shellBreak';
+export type ArmsPhase = 'none' | 'ready' | 'draw' | 'reload' | 'shellStart' | 'shell' | 'shellEnd' | 'shellBreak' | 'pin' | 'held' | 'throw';
 export interface ArmsState {
-  items: Carried[]; active: number; previous: number;
-  phase: ArmsPhase; /** Seconds into the phase, and its length. */ t: number; dur: number; /** Rounds of this reload are already counted. */ loaded: boolean;
+  items: Carried[]; active: number; /** What was in the hands before, never a grenade. */ previous: number; /** Asked for while a grenade was already on its way out of the hand, else -1. */ then: number;
+  phase: ArmsPhase; /** Seconds into the phase, and its length. */ t: number; dur: number; /** Rounds of this reload are already counted, or the grenade has left the hand. */ loaded: boolean; /** Strength of the throw, 0..1. */ power: number;
   /** Seconds until the next shot. */ wait: number; /** Bolt or pump: seconds until it is worked, and seconds of work left. */ cycleIn: number; cycle: number;
   /** Place in the spray pattern. */ spray: number; sinceShot: number; heat: number; shots: number;
   /** Recoil shown by the camera, degrees up and left. */ punch: [number, number];
@@ -33,31 +34,46 @@ export type ArmsEvent =
   | { type: 'swing'; w: WeaponDef; stab: boolean; n: number; dur: number }
   /** The blade reaches as far as it goes. */ | { type: 'strike'; w: WeaponDef; stab: boolean }
   | { type: 'zoom'; w: WeaponDef; level: number }
-  | { type: 'inspect'; w: WeaponDef; dur: number };
+  | { type: 'inspect'; w: WeaponDef; dur: number }
+  | { type: 'pin'; w: WeaponDef; dur: number }
+  /** The arm swings. */ | { type: 'throw'; w: WeaponDef; dur: number; power: number }
+  /** The grenade leaves the hand. */ | { type: 'toss'; w: WeaponDef; power: number };
 export interface ArmsContext {
-  buttons: number; pressed: number; /** Slot asked for in this tick. */ select: number | null; yaw: number; pitch: number;
+  buttons: number; pressed: number; /** Slot asked for in this tick, or KIND and the number of one kind of grenade. */ select: number | null; yaw: number; pitch: number;
   /** Where a bullet goes, without spread or recoil, if somebody knows it better than the view. */ sure?: (() => { yaw: number; pitch: number }) | null;
-  stance: Omit<Stance, 'scoped'>; rng: Rng; /** The reserve never runs out. */ infinite: boolean; emit: (e: ArmsEvent) => void;
+  stance: Omit<Stance, 'scoped'>; rng: Rng; /** The reserve never runs out. */ infinite: boolean; /** Nor do the grenades. */ plenty?: boolean; emit: (e: ArmsEvent) => void;
 }
+
+/** From here on a number asks for one kind of grenade. */
+export const KIND = 100;
+/** What to ask for to get this weapon. */
+export const codeOf = (w: WeaponDef): number => (w.grenade ? KIND + w.n : w.slot);
+/** A throw from below, and the share of the motion after which the grenade is out of the hand. */
+export const fromBelow = (power: number): boolean => power < 0.34;
+const outAt = (power: number): number => (fromBelow(power) ? 0.4 : 0.34);
 
 export function newArms(defs: readonly WeaponDef[]): ArmsState {
   return {
-    items: defs.map((w) => ({ w, mag: w.mag, reserve: w.reserve })), active: 0, previous: Math.min(1, defs.length - 1), phase: 'none', t: 0, dur: 0, loaded: false,
+    items: defs.map(carried), active: 0, previous: Math.min(1, defs.length - 1), then: -1, phase: 'none', t: 0, dur: 0, loaded: false, power: 1,
     wait: 0, cycleIn: 0, cycle: 0, spray: 0, sinceShot: 99, heat: 0, shots: 0, punch: [0, 0], zoom: 0, zoomBack: 0, zoomWait: 0, click: Infinity, wantReload: false, swing: null, swings: 0, inspect: 0,
   };
 }
+export const carried = (w: WeaponDef): Carried => ({ w, mag: w.grenade ? w.max : w.mag, reserve: w.reserve });
 export const inHand = (s: ArmsState): Carried => s.items[s.active]!;
+/** Can it be taken in hand? A grenade only while one is left. */
+export const usable = (i: Carried): boolean => !i.w.grenade || i.mag > 0;
 export const speedOf = (s: ArmsState): number => { const w = inHand(s).w; return s.zoom > 0 ? w.speedScoped : w.speed; };
 /** Vertical field of view, degrees, of the current scope level. Levels are written as horizontal angles of a 4:3 picture. */
 export function zoomFov(s: ArmsState, normal: number): number { const h = s.zoom > 0 ? inHand(s).w.zoom[s.zoom - 1] : undefined; return h === undefined ? normal : (2 * Math.atan(Math.tan((h / 2) * DEG) * 0.75)) / DEG; }
 
 export function stepArms(s: ArmsState, c: ArmsContext): void {
   if (s.phase === 'none') equip(s, s.active, c);
-  if (c.select !== null) { const i = s.items.findIndex((x) => x.w.slot === c.select); if (i >= 0 && i !== s.active) { s.previous = s.active; equip(s, i, c); } }
+  if (c.select !== null) choose(s, c.select, c);
   const g = inHand(s), w = g.w, hit = (b: number): boolean => (c.pressed & b) !== 0;
   s.wait -= DT; s.sinceShot += DT; s.click = hit(B.FIRE) ? 0 : s.click + DT; s.zoomWait -= DT; s.inspect = Math.max(0, s.inspect - DT); s.heat = coolDown(s.heat, w, DT); if (hit(B.RELOAD)) s.wantReload = true;
   settle(s, w); work(s, w, c); s.t += DT; if (s.phase !== 'ready' && s.t >= s.dur - 1e-9) next(s, g, c); count(s, g, c);
-  if (s.phase === 'ready') { if (w.melee) blade(s, w, c, hit(B.ALT)); else gun(s, g, c, hit); }
+  if (inHand(s) !== g) return; if (w.grenade) lob(s, g, c);
+  else if (s.phase === 'ready') { if (w.melee) blade(s, w, c, hit(B.ALT)); else gun(s, g, c, hit); }
   else if ((s.phase === 'shellStart' || s.phase === 'shell' || s.phase === 'shellEnd') && hit(B.FIRE) && g.mag > 0) { begin(s, 'shellBreak', SHOOT.shellBreak); c.emit({ type: 'break', w }); }
   // the camera follows a part of the recoil; the bullets take all of it
   recoilAt(w, s.spray, R); const k = damp(SHOOT.punchFollow, DT); s.punch[0] += (R[0] * CAM.punchViewShare - s.punch[0]) * k; s.punch[1] += (R[1] * CAM.punchViewShare - s.punch[1]) * k;
@@ -65,8 +81,18 @@ export function stepArms(s: ArmsState, c: ArmsContext): void {
 const R: [number, number] = [0, 0];
 const begin = (s: ArmsState, p: ArmsPhase, dur: number): void => { s.phase = p; s.t = 0; s.dur = dur; s.loaded = false; };
 
+/** Something else than what is in the hands is asked for. */
+function choose(s: ArmsState, select: number, c: ArmsContext): void {
+  const n = s.items.length, now = inHand(s).w.grenade ? s.active : -1; let i = -1;
+  if (select >= KIND) i = s.items.findIndex((x) => x.w.n === select - KIND && usable(x)); else if (select !== SLOT.UTILITY) i = s.items.findIndex((x) => x.w.slot === select); else for (let k = 1; k <= n && i < 0; k++) { const j = (now + k + n) % n; if (s.items[j]!.w.grenade && s.items[j]!.mag > 0) i = j; }
+  if (i < 0 || i === s.active) return; if (s.phase === 'throw' && !s.loaded) s.then = i; else take(s, i, c);
+}
+/** Takes something else and remembers what the hands go back to. */
+function take(s: ArmsState, i: number, c: ArmsContext): void {
+  if (!inHand(s).w.grenade) s.previous = s.active; if (s.previous === i) { const k = s.items.findIndex((x, j) => j !== i && !x.w.grenade); if (k >= 0) s.previous = k; } equip(s, i, c);
+}
 function equip(s: ArmsState, i: number, c: ArmsContext): void {
-  s.active = i; const w = inHand(s).w; begin(s, 'draw', w.time.draw); s.wait = s.cycleIn = s.cycle = s.spray = s.heat = s.inspect = s.zoomBack = 0; s.swing = null; s.wantReload = false; s.click = Infinity; s.sinceShot = 99; zoom(s, w, 0, c); c.emit({ type: 'draw', w, dur: w.time.draw });
+  s.active = i; s.then = -1; const w = inHand(s).w; begin(s, 'draw', w.time.draw); s.wait = s.cycleIn = s.cycle = s.spray = s.heat = s.inspect = s.zoomBack = 0; s.swing = null; s.wantReload = false; s.click = Infinity; s.sinceShot = 99; zoom(s, w, 0, c); c.emit({ type: 'draw', w, dur: w.time.draw });
 }
 function zoom(s: ArmsState, w: WeaponDef, level: number, c: ArmsContext): void { if (s.zoom === level) return; s.zoom = level; c.emit({ type: 'zoom', w, level }); }
 
@@ -93,6 +119,8 @@ function next(s: ArmsState, g: Carried, c: ArmsContext): void {
     case 'shellStart': begin(s, 'shell', w.time.reload); c.emit({ type: 'shell', w, dur: s.dur }); return;
     case 'shell': fill(g, 1, c.infinite); if (more()) { begin(s, 'shell', w.time.reload); c.emit({ type: 'shell', w, dur: s.dur }); } else { begin(s, 'shellEnd', w.time.shellEnd!); c.emit({ type: 'shellEnd', w, dur: s.dur }); } return;
     case 'shellBreak': s.click = 0; break;
+    case 'pin': begin(s, 'held', Infinity); return;
+    case 'throw': if (g.mag > 0 && c.plenty) equip(s, s.active, c); else if (s.items.some((x) => !x.w.grenade)) take(s, s.previous, c); else break; return;
     case 'reload': if (!s.loaded) { s.loaded = true; fill(g, w.mag - g.mag, c.infinite); } break;
     default:
   }
@@ -122,6 +150,16 @@ function gun(s: ArmsState, g: Carried, c: ArmsContext, hit: (b: number) => boole
   if (w.pellets > 1) { const p = -Math.asin(Math.max(-1, Math.min(1, one.z))) / DEG, y = Math.atan2(one.y, one.x) / DEG; dirs.length = 0; for (let i = 0; i < w.pellets; i++) dirs.push(scatter(y, p, 0, 0, (w.spread.pellet ?? 0) * (sure ? 0.4 : 1), c.rng)); }
   s.spray += 1; s.sinceShot = 0; s.heat += w.spread.shot; if (w.time.cycle && (g.mag > 0 || w.anim.reload === 'shells')) s.cycleIn = Math.max(DT, w.interval - w.time.cycle);
   c.emit({ type: 'fire', w, dirs, last: g.mag === 0, tracer: w.fx.tracer > 0 && s.shots % w.fx.tracer === 0 });
+}
+
+/** A grenade: the pin comes out when a button goes down, the arm waits as long as one is held, letting go throws. */
+function lob(s: ArmsState, g: Carried, c: ArmsContext): void {
+  const w = g.w, fire = (c.buttons & B.FIRE) !== 0, alt = (c.buttons & B.ALT) !== 0, keys = fire || alt, want = fire ? (alt ? 0.5 : 1) : 0;
+  if (s.phase === 'ready') {
+    if (g.mag > 0 && (keys || s.click <= SHOOT.clickBuffer)) { s.click = Infinity; s.inspect = 0; s.power = keys ? want : 1; begin(s, 'pin', w.time.pin!); c.emit({ type: 'pin', w, dur: s.dur }); }
+    else if ((c.pressed & B.INSPECT) !== 0) { s.inspect = w.time.inspect; c.emit({ type: 'inspect', w, dur: w.time.inspect }); }
+  } else if (s.phase === 'pin' || s.phase === 'held') { if (keys) s.power = approach(s.power, want, LOB.change * DT); else if (s.phase === 'held') { begin(s, 'throw', w.time.throw!); c.emit({ type: 'throw', w, dur: s.dur, power: s.power }); } }
+  else if (s.phase === 'throw' && !s.loaded && s.t >= s.dur * outAt(s.power)) { s.loaded = true; if (!c.plenty) g.mag--; c.emit({ type: 'toss', w, power: s.power }); if (s.then >= 0) take(s, s.then, c); }
 }
 
 function blade(s: ArmsState, w: WeaponDef, c: ArmsContext, alt: boolean): void {
