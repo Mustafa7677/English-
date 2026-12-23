@@ -12,18 +12,18 @@ import { columns } from './bricks.ts';
 import { button, el } from './dom.ts';
 import { Gallery } from './gallery.ts';
 import { scaleIn } from './sideView.ts';
-import { language, say, setLanguage, type TextKey } from './text.ts';
+import { language, percent, say, setLanguage, type TextKey } from './text.ts';
 
-export type Page = 'main' | 'pause' | 'settings' | 'sign' | 'rack' | 'maps' | 'bots' | 'friend' | 'rules' | 'room';
+export type Page = 'main' | 'pause' | 'settings' | 'sign' | 'buttons' | 'rack' | 'maps' | 'bots' | 'friend' | 'rules' | 'room';
 /** Pages that are reached from another one than the first. */
-const PARENT: Partial<Record<Page, Page>> = { rules: 'friend', sign: 'settings' };
+const PARENT: Partial<Record<Page, Page>> = { rules: 'friend', sign: 'settings', buttons: 'settings' };
 /** The room with friends, or the way there. */
 export interface Hall { code: string; /** This page has opened it. */ mine: boolean; state: 'going' | 'empty' | 'open' | 'failed'; /** What went wrong. */ why: TextKey | null; rules: Rules | null; people: { name: string; /** Plays already. */ here: boolean; me: boolean }[]; /** This page keeps the room, so it can begin a new round. */ keeper: boolean }
 /** What the pages can ask for. */
 export interface Deeds {
   /** Goes on with what was played. */ play(): void; practise(): void; /** Begins a match with bots. */ fight(): void; again(): void; /** Back to the first page; the match is over. */ leave(): void; /** What wins: falls, or rounds with the bomb. */ goal(m: Mode): number;
   take(id: string): void; /** The rules of what is played choose the weapons, so the rack is of no use. */ issued(): boolean; change(s: Partial<Settings>): void; /** In rounds with the bomb: whether the player goes over to the other side, and a way to change that. */ side(): { other: boolean; turn(): void } | null; /** Loads the town anew with another picture quality. */ apply(): void; reload(): void;
-  /** Goes to full screen or back; false if that is refused here. */ full(): Promise<boolean>; isFull(): boolean; /** There is a screen to fill: the game does not run as an app of its own that has all of it. */ canFull(): boolean; signal(kind: 'press' | 'hover'): void; /** The wall has to cover everything; the page needs a second sheet, or the room of the name. */ cover(yes: boolean, two: boolean, bare?: boolean): void; /** What is played. */ now(): 'practice' | 'match';
+  /** Goes to full screen or back; false if that is refused here. */ full(): Promise<boolean>; isFull(): boolean; /** There is a screen to fill: the game does not run as an app of its own that has all of it. */ canFull(): boolean; signal(kind: 'press' | 'hover'): void; /** Takes the wall away and lets the player move the buttons for fingers, or ends that. */ arrange(on: boolean): void; /** The wall has to cover everything; the page needs a second sheet, or the room of the name. */ cover(yes: boolean, two: boolean, bare?: boolean): void; /** What is played. */ now(): 'practice' | 'match';
   /** The town that is there. */ town(): string; /** Goes to another one, then shows the page `back`. */ travel(id: string, back: Page): void;
   /** Enters the room with this code, or opens it, a new one if there is no code. */ meet(code: string | null, mine: boolean): void; /** Goes out of the room before playing. */ part(): void; hall(): Hall | null; /** Sends a friend the address of the room; true if it was only copied. Nothing where friends cannot open it. */ share: (() => Promise<boolean>) | null; /** Ties a button to the sheet for inviting friends to the page; gives what a press has to do. Nothing where everybody can open the page. */ invite(at: HTMLElement, change: (g: Guests) => void): (() => void) | null;
   signed(): boolean; /** True if name and word belong together. */ signIn(name: string, word: string): Promise<boolean>; signOut(): void;
@@ -44,6 +44,7 @@ export class Menu {
   }
   /** The page to which one goes back. */
   private up(p: Page): Page { return p === 'maps' ? this.from : PARENT[p] ?? this.home; }
+  private turn(p: typeof this.page): void { const was = this.page; this.page = p; if ((was === 'buttons') !== (p === 'buttons')) this.d.arrange(p === 'buttons'); }
   /** Escape goes back, arrows move between the buttons. */
   private key(e: KeyboardEvent): void {
     if (!this.page || this.page === 'laying' || this.page === 'trouble') return; if (e.code === 'Escape' || (e.code === 'KeyB' && this.page === 'rack' && this.home === 'pause')) { e.preventDefault(); e.stopImmediatePropagation(); if (this.page === 'pause' || e.code === 'KeyB') this.d.play(); else if (this.page !== this.home) this.show(this.up(this.page)); return; }
@@ -51,19 +52,19 @@ export class Menu {
   }
 
   show(page: Page): void {
-    this.look = () => {}; if (page === 'main' || page === 'pause' || page === 'room') this.home = page; const back = this.page && this.page !== 'laying' && this.page !== 'trouble' && this.page !== this.home ? this.page : null; this.page = page; this.root.hidden = false; const whole = page === 'rack' || page === 'maps'; this.rack.hidden = !whole; this.rack.classList.toggle('towns', page === 'maps'); this.d.cover(whole, !whole, page === 'rack'); document.documentElement.lang = this.s.language; setLanguage(this.s.language);
+    this.look = () => {}; if (page === 'main' || page === 'pause' || page === 'room') this.home = page; const back = this.page && this.page !== 'laying' && this.page !== 'trouble' && this.page !== this.home ? this.page : null; this.root.hidden = page === 'buttons'; const whole = page === 'rack' || page === 'maps'; this.rack.hidden = !whole; this.rack.classList.toggle('towns', page === 'maps'); this.d.cover(whole, !whole, page === 'rack'); document.documentElement.lang = this.s.language; setLanguage(this.s.language); this.turn(page); if (page === 'buttons') return;
     if (page === 'settings') this.settings(); else if (page === 'sign') this.sign(); else if (page === 'rack') this.weapons(); else if (page === 'maps') this.towns(); else if (page === 'bots' || page === 'rules') this.match(page === 'rules'); else if (page === 'friend') this.friend(); else if (page === 'room') this.room(); else this.first(); this.root.scrollTop = 0; const at = back && (page === this.home || this.up(back) === page) ? this.root.querySelector<HTMLElement>(`[data-to=${back}]`) : this.root.querySelector<HTMLElement>('[data-start]') ?? this.root.querySelector<HTMLElement>('.go') ?? this.root.querySelector<HTMLElement>('button'); if (back || !this.touch) at?.focus({ preventScroll: true });
   }
   /** The screen has another shape; `u` is a course of the wall. A field in which somebody types stays in sight when the keyboard takes its part of the screen. */
   fit(u: number): void { this.gallery.fit(scaleIn(innerWidth, innerHeight, u)); this.spread(); const at = document.activeElement; if (at instanceof HTMLInputElement && at.matches('[type=text], [type=password], :not([type])')) at.scrollIntoView({ block: 'nearest' }); }
-  hide(): void { this.page = null; this.root.hidden = this.rack.hidden = true; }
+  hide(): void { this.turn(null); this.root.hidden = this.rack.hidden = true; }
   /** How far loading is. */
   laying(key: TextKey, share: number): void {
-    this.note = { key, share }; if (this.page !== 'laying') { this.page = 'laying'; this.look = () => {}; this.root.hidden = false; this.rack.hidden = true; this.d.cover(true, false); setLanguage(this.s.language); document.documentElement.lang = this.s.language; const b = el('b'), p = el('p'); p.setAttribute('role', 'status'); this.root.replaceChildren(el('div', 'col', el('div', 'laying', b, p), this.tongues())); }
+    this.note = { key, share }; if (this.page !== 'laying') { this.turn('laying'); this.look = () => {}; this.root.hidden = false; this.rack.hidden = true; this.d.cover(true, false); setLanguage(this.s.language); document.documentElement.lang = this.s.language; const b = el('b'), p = el('p'); p.setAttribute('role', 'status'); this.root.replaceChildren(el('div', 'col', el('div', 'laying', b, p), this.tongues())); }
     const [b, p] = this.root.querySelector('.laying')!.children as unknown as [HTMLElement, HTMLElement]; b.textContent = percent(Math.round(share * 100)); if (p.textContent !== say(key)) p.textContent = say(key);
   }
   /** `why`: the reason in the words of the machine, so that a picture of the screen tells enough to repair it. */
-  trouble(key: TextKey, why = ''): void { this.page = 'trouble'; this.root.hidden = false; this.rack.hidden = true; this.d.cover(true, false); setLanguage(this.s.language); document.documentElement.lang = this.s.language; const p = el('p', 'lead', say(key)); p.setAttribute('role', 'alert'); this.root.replaceChildren(el('div', 'col', p, button('go', () => this.d.reload(), say('reload')), ...(why ? [el('p', 'why', why)] : []), this.tongues(() => this.trouble(key, why)))); }
+  trouble(key: TextKey, why = ''): void { this.turn('trouble'); this.root.hidden = false; this.rack.hidden = true; this.d.cover(true, false); setLanguage(this.s.language); document.documentElement.lang = this.s.language; const p = el('p', 'lead', say(key)); p.setAttribute('role', 'alert'); this.root.replaceChildren(el('div', 'col', p, button('go', () => this.d.reload(), say('reload')), ...(why ? [el('p', 'why', why)] : []), this.tongues(() => this.trouble(key, why)))); }
 
   private tongues(again: () => void = () => { if (this.page === 'laying') { this.page = null; this.laying(this.note.key, this.note.share); } else this.show(this.page as Page); }): HTMLElement {
     return el('div', 'tongues', ...(Object.keys(LANGUAGES) as Language[]).map((l) => { const b = button('', () => { this.d.change({ language: l }); again(); }, LANGUAGES[l]); b.lang = l; b.setAttribute('aria-pressed', String(l === this.s.language)); return b; }));
@@ -107,7 +108,7 @@ export class Menu {
     const apply = button('go wide', () => this.d.apply(), say('apply')), fresh = (): void => { apply.hidden = s.quality === this.loaded; }; if (!this.d.hall()) this.choice(one, 'quality', (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((q) => [q, say(q)] as const), () => s.quality, (q) => { this.d.change({ quality: q }); fresh(); }, true); fresh(); if (!this.d.hall()) one.append(apply);
     this.slide(two, this.touch ? 'touchSense' : 'sensitivity', 'sensitivity', 0.1, (v) => number(v, 1)); this.tick(two, 'invert', 'invertY');
     for (const k of ['master', 'effects', 'ambience', 'brightness'] as const) this.slide(two, k, k, 0.05, (v) => percent(v * 100)); this.tick(two, 'showRate', 'rate');
-    this.sheets([this.title(say('settings')), one], [two, el('div', 'rows', this.d.signed() ? this.row('signOut', () => { this.d.signOut(); this.show('settings'); }, say('signedIn'), 'sign') : this.row('signIn', () => this.show('sign'), '', 'sign'))]);
+    this.sheets([this.title(say('settings')), one], [two, el('div', this.touch ? 'rows pair' : 'rows', this.touch ? this.row('buttons', () => this.show('buttons'), '', 'buttons') : null, this.d.signed() ? this.row('signOut', () => { this.d.signOut(); this.show('settings'); }, say('signedIn'), 'sign') : this.row('signIn', () => this.show('sign'), '', 'sign'))]);
   }
   /** Login and password stand on top of their sheet: on a phone the keyboard covers everything below. */
   private sign(): void {
@@ -185,5 +186,3 @@ function breach(n: number): string {
 /** A mouse with the button that is meant. */
 function mouse(side: 'leftButton' | 'rightButton'): HTMLElement { const e = el('span', side === 'leftButton' ? 'mouse' : 'mouse right'); e.setAttribute('role', 'img'); e.setAttribute('aria-label', say(side)); e.title = say(side); e.innerHTML = '<svg viewBox="0 0 16 22"><path d="M7.4 1.1A6.6 6.6 0 001.4 7.6V9h6z"/><rect x="1.4" y="1" width="13.2" height="20" rx="6.6" fill="none" stroke-width="1.8"/></svg>'; return e; }
 const number = (v: number, digits: number): string => v.toLocaleString(language() === 'en' ? 'en-US' : 'ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-/** Kazakh and Russian leave a gap before the sign. */
-const percent = (v: number): string => `${Math.round(v)}${language() === 'en' ? '' : '\u00a0'}%`;

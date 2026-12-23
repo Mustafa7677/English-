@@ -1,7 +1,7 @@
 /** Draws the wall of the menus: it is laid while the game loads, its right side then falls away and shows the town. */
 import { clamp } from '../Physics/vec.ts';
 import { rim, wall, WORD, type Brick } from './bricks.ts';
-import { calm, el } from './dom.ts';
+import { calm, edge, el } from './dom.ts';
 
 /** Cells: margin of the name at the left and top, and width of the part that stays, on a screen without a notch. */
 const LEFT = 5, TOP = 5, KEEP = LEFT + WORD[0]!.length + 5;
@@ -12,8 +12,6 @@ const SPREAD = 0.55, FALL = 1.15;
 const mix = (a: readonly number[], b: readonly number[], t: number): string => `rgb(${a.map((v, i) => Math.round(v + (b[i]! - v) * t)).join(',')})`;
 const BAKED: readonly (readonly [number, number, number])[] = [[182, 134, 90], [208, 164, 116]], GLAZE: readonly (readonly [number, number, number])[] = [[23, 40, 104], [38, 66, 146]], SHINE = 'rgba(150,190,232,.55)', MORTAR = '#a27a52', PLASTER = '#d6b387';
 
-/** Width of a strip at the edge of the screen that a notch or the bar of an app covers. */
-const edge = (side: 'l' | 't' | 'r'): number => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(`--edge-${side}`)) || 0;
 
 export class WallView {
   readonly canvas = el('canvas', 'wall'); /** Size of a cell in CSS pixels; the whole interface is measured in it. */ cell = 8; onResize: () => void = () => {};
