@@ -135,7 +135,7 @@ input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-d
 .dealt { position: absolute; left: calc(50% + var(--u) * 3); top: calc(50% - var(--u) * 4.5); font-size: var(--t3); font-weight: 700; opacity: 0; text-shadow: 0 0 3px #0d1a44, 0 1px 2px #0d1a44; }
 .head { color: var(--safran); }
 .hint, .tips, .news { position: absolute; left: 50%; translate: -50% 0; padding: calc(var(--u) * .6) calc(var(--u) * 1.6); background: var(--plate); text-align: center; text-wrap: balance; width: max-content; max-width: 80vw; }
-.hint { top: calc(50% + var(--u) * 9); } .tips { bottom: calc(var(--u) * 11 + var(--edge-b)); } .news { top: 32%; font-size: var(--t2); font-weight: 700; }
+.hint { top: calc(50% + var(--u) * 9); } .tips { bottom: calc(var(--u) * 11 + var(--edge-b)); max-width: min(80vw, 100vw - var(--u) * 76); } .news { top: 32%; font-size: var(--t2); font-weight: 700; }
 .lens { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, transparent calc(44vh - 3px), rgba(6, 11, 30, .85) calc(44vh - 1px), #060b1e 44.5vh); }
 .lens svg { position: absolute; left: 50%; top: 50%; width: 88vh; height: 88vh; translate: -50% -50%; }
 
