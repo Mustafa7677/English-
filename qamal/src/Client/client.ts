@@ -52,7 +52,7 @@ export class Client implements Stage {
   }
 
   private on(e: GameEvent): void {
-    this.sound.on(e); this.onEvent(e); if (e.type === 'hurt' && e.from) this.helper?.feel(e.from);
+    this.sound.on(e); this.onEvent(e);
     switch (e.type) {
       case 'draw': case 'fire': case 'dry': case 'cycle': case 'reload': case 'shellStart': case 'shell': case 'shellEnd': case 'break': case 'swing': case 'strike': case 'zoom': case 'inspect': case 'pin': case 'throw': this.first.onArms(e); break;
       case 'shot': this.fx.shot(e.w, e.flights, e.tracer); if (!e.w.time.cycle) this.fx.eject(e.w); break;
@@ -92,7 +92,7 @@ export class Client implements Stage {
 
   /** One step of the simulation with the input gathered so far. */
   tick(): void {
-    const c = this.controls, i = c.take(), a = this.game.arms; c.slots = a.items.filter(usable).map((x) => codeOf(x.w)); this.game.shade = this.helper ? SHADE : 1; this.helper?.help(this.game, c, i, this.g.aspect); this.game.tick({ ...i, yaw: c.yaw, pitch: c.pitch }); this.after();
+    const c = this.controls, i = c.take(), a = this.game.arms; c.slots = a.items.filter(usable).map((x) => codeOf(x.w)); this.game.shade = this.helper ? SHADE : 1; this.helper?.help(this.game, c, i); this.game.tick({ ...i, yaw: c.yaw, pitch: c.pitch }); this.after();
   }
   private after(): void { const c = this.controls, a = this.game.arms; c.slot = codeOf(a.items[a.active]!.w); c.lastSlot = codeOf((a.items[a.previous] ?? a.items[a.active]!).w); this.first.tick(); this.dummies.tick(); this.crowd.tick(); }
   /** Moves everything on by a part of a second; nothing is drawn. */

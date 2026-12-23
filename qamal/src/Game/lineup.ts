@@ -17,7 +17,7 @@ import type { Aim, Mark, Session } from './session.ts';
 /** Throws that are thought through in a tick; share of them that are not near the best. */
 const MANY = 4, WILD = 0.4;
 /** Somebody is meant if they are so near, HU, and so many degrees beside the middle of the picture at most. */
-const NEAR = 90, FAR = 1500, WIDE = 70;
+const NEAR = 90, FAR = 1500, WIDE = 30;
 /** Seconds from now until the grenade is out of the hand, about, and the longest time for which a way is thought on. */
 const HAND = 0.25, AHEAD = 1.3;
 /** A throw is only taken when it does so much, or comes so near to where the player looks, HU. */

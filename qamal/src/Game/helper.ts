@@ -1,112 +1,118 @@
 /**
- * The hand that helps whoever has signed in. It turns the view to somebody in the picture the way a practised hand does,
- * and fires. Bullets go to a head that can be seen from where the player stands, also in the middle of a spin. The player
- * walks and looks around as always; whoever turns away is let go at once.
+ * The hand that helps whoever has signed in, and only while they pull the trigger themselves. When somebody can be seen near
+ * the middle of the picture it goes the last bit to them the way a practised hand does, lets the shot off when the weapon
+ * points there, stays with them as long as the trigger is held and keeps a burst together. It never turns, fires, loads or
+ * changes a weapon on its own, no bullet flies anywhere but to the middle of the picture, and whoever turns away is let go.
  */
-import { CAM, DT } from '../Config/index.ts';
+import { CAM, DT, SHOOT } from '../Config/index.ts';
 import data from '../Config/hand.json' with { type: 'json' };
 import { Rng } from '../Engine/random.ts';
 import { B } from '../Input/buttons.ts';
-import { angleDelta, clamp, DEG, type V3 } from '../Physics/vec.ts';
+import { angleDelta, clamp, DEG, ma, type V3 } from '../Physics/vec.ts';
 import { eyePos } from '../Player/moveState.ts';
-import { inHand, zoomFov } from '../Weapons/arms.ts';
+import { inHand, zoomFov, type ArmsState } from '../Weapons/arms.ts';
 import { Hand, towards } from './aim.ts';
 import { Lineup } from './lineup.ts';
 import type { Aim, Command, Mark, Session } from './session.ts';
 
-/** Somebody out of sight is looked for this long, and is somebody new after that; seconds. */
-const LINGER = 0.22, FORGET = 0.8;
-
 export interface Keys { buttons: number; pressed: number; select: number | null; /** Where a shot of this tick goes, and how a grenade flies. */ sure?: (() => Aim) | null; lob?: Command['lob'] }
-interface Sight { since: number; react: number; last: number; /** What can be seen of them, the head if possible. */ part: 'head' | 'chest' }
-/** How this meeting goes; no two are the same. */
-interface Form { at: number; snap: number; settle: number; err: [number, number]; noise: [number, number] }
+/** How this meeting goes; no two are the same. `low` is the place on the body, 0 head .. 1 chest. */
+interface Form { at: number; /** Time for the way there. */ dur: number; low: number; err: [number, number]; noise: [number, number]; snap: number; settle: number }
+type Part = 'head' | 'chest';
+/** Radius of a head, HU. */
+const HEAD = 5;
+/** Share of the way that a hand has covered after a share of the time: gentle at both ends. */
+const covered = (s: number): number => { const k = clamp(s, 0, 1); return k * k * k * (10 + k * (6 * k - 15)); };
+
+/** Where the middle of the picture points: the view and what the kick of the weapon does to it. */
+const middle = (view: Aim, a: ArmsState): Aim => ({ yaw: view.yaw + a.punch[1], pitch: view.pitch - a.punch[0] });
 
 export class Helper {
   /** What the last tick has added to yaw and pitch, so that the picture can show it evenly. */ readonly step: [number, number] = [0, 0];
-  private rng: Rng; private hand = new Hand(); private t = 0; private turn = 0; private sights = new Map<number, Sight>(); private who: number | null = null; private form: Form = { at: 0, snap: 14, settle: 0.15, err: [0, 0], noise: [0, 0] };
-  /** View after the last tick: what differs now was turned by the player. */ private mine: Aim | null = null; private away = 0; private free = 0; private pause = 0; /** The player spins round until then. */ private round = 0; private was: Aim | null = null; private ride: [number, number] = [0, 0];
-  private hold = 0; private shots = 0; private firing = false; private quiet = 0; private drawn = false; private alarm: { from: V3; at: number; off: [number, number] } | null = null;
-  private lineup: Lineup;
+  private rng: Rng; private lineup: Lineup; private hand = new Hand(); private t = 0;
+  /** View after the last tick: what differs now was turned by the player. */ private mine: Aim | null = null; /** How fast the player turns, degrees a tick. */ private turn = 0;
+  /** Where everybody was seen from the player's eyes, and how fast that changes, degrees per second. */ private ways = new Map<number, { yaw: number; pitch: number; ride: [number, number] }>();
+  /** Whom the hand goes to, what of them is seen and when that was last, and how it goes there. */ private who: number | null = null; private part: Part = 'head'; private last = 0; private form: Form = { at: 0, dur: 0, low: 0, err: [0, 0], noise: [0, 0], snap: 17, settle: 0.1 };
+  /** Nobody new is noticed before. */ private next = 0; private away = 0; private free = 0; /** Since when a shot waits for the weapon to point there; negative when none does. */ private pull = -1;
+  /** Where the middle of the picture was to be. */ private goal: Aim | null = null; private kick: [number, number] = [0, 0]; /** What was held down of the kick and has not been given back yet; `k` is how strong it was then. */ private low: { x: number; y: number; k: number; until: number } | null = null;
   constructor(seed: number) { this.rng = new Rng(seed); this.lineup = new Lineup(new Rng(seed ^ 0x51ed27)); }
-  /** A hit came from there: somebody whom the player has not seen. An expert turns round, knowing only roughly where to. */
-  feel(from: V3): void { if (this.who !== null || (this.alarm && this.t - this.alarm.at < data.startled)) return; this.alarm = { from: { ...from }, at: this.t + this.range(data.startle), off: [this.rng.gauss() * data.blur, this.rng.gauss() * data.blur * 0.4] }; }
   /** The view for a picture between two ticks, `part` 0..1: what the hand added last comes in evenly, what the player turns is there at once. */
   shown(view: Aim, part: number): Aim { return { yaw: view.yaw - this.step[0] * (1 - part), pitch: view.pitch - this.step[1] * (1 - part) }; }
-  /** Has somebody in sight. */
-  get busy(): boolean { return this.who !== null; }
 
-  private range(r: readonly number[]): number { return this.rng.range(r[0]!, r[1]!); }
-  private rest(): void { this.who = null; this.hand.rest(); this.was = null; this.firing = false; }
-
-  /** One tick, before the session takes the view and the keys. `aspect`: width of the picture by its height. */
-  help(g: Session, view: Aim, c: Keys, aspect = 16 / 9): void {
-    this.t += DT; this.step[0] = this.step[1] = 0; c.sure = c.lob = null; if (g.dead > 0) { this.rest(); this.lineup.rest(); this.sights.clear(); this.mine = null; this.alarm = null; return; } if (inHand(g.arms).w.grenade) { this.throwing(g, view, c); return; } const own = this.mine ? ([angleDelta(this.mine.yaw, view.yaw), view.pitch - this.mine.pitch] as const) : ([0, 0] as const), all = g.marks(), a = g.arms, e = eyePos(g.player);
-    if (Math.abs(own[0]) > data.spin * DT) { this.round = this.t + data.spun; this.rest(); } const round = this.t < this.round; this.hold -= DT; if (a.shots !== this.shots) { this.shots = a.shots; this.quiet = 0; if (!inHand(a).w.auto) this.hold = this.range(data.click); } this.look(g, e, view, all, aspect, round); const m = all.find((x) => x.id === this.who);
-    if (round) this.passing(g, e, view, c, all); else if (m) { this.quiet = 0; this.alarm = null; this.fight(g, e, view, c, m, own); } else { this.turnRound(e, view, own); this.calm(g, c); }
-    this.mine = { yaw: view.yaw, pitch: view.pitch }; const { yaw, pitch } = view; c.sure = () => this.bullet(g, { yaw, pitch }, all, aspect, round);
+  /** One tick, before the session takes the view and the keys. */
+  help(g: Session, view: Aim, c: Keys): void {
+    this.t += DT; this.step[0] = this.step[1] = 0; c.sure = c.lob = null; if (g.dead > 0) { this.rest(); this.lineup.rest(); this.ways.clear(); this.mine = null; this.turn = 0; return; }
+    const own: [number, number] = this.mine ? [angleDelta(this.mine.yaw, view.yaw), view.pitch - this.mine.pitch] : [0, 0], w = inHand(g.arms).w; this.turn += (own[0] - this.turn) * 0.5;
+    if (w.grenade) { this.rest(); this.lineup.think(g, w, view, g.marks(), DT); c.lob = (x) => this.lineup.launch(g, x); } else if (w.melee) this.rest(); else this.fire(g, view, c, own);
+    this.mine = { yaw: view.yaw, pitch: view.pitch };
   }
-  /** With a grenade in hand the player does everything alone, only the way it flies is a better one. */
-  private throwing(g: Session, view: Aim, c: Keys): void { this.rest(); this.sights.clear(); this.alarm = null; this.quiet = 0; this.lineup.think(g, inHand(g.arms).w, view, g.marks(), DT); c.lob = (w) => this.lineup.launch(g, w); this.mine = { yaw: view.yaw, pitch: view.pitch }; }
-  /** Where a bullet fired now goes: to whoever is nearest to the middle of the picture, all round while the player spins, and straight ahead if there is nobody. */
-  private bullet(g: Session, view: Aim, all: readonly Mark[], aspect: number, round: boolean): Aim {
-    const e = eyePos(g.player); let best = Infinity, out = view; for (const m of all) { const part = round ? this.part(g, e, m) : this.seen(g, e, view, m, aspect, 0); if (!part) continue; const p = m[part], at = towards(e, p.x, p.y, p.z), off = Math.hypot(angleDelta(view.yaw, at.yaw), at.pitch - view.pitch); if (off < best) { best = off; out = { yaw: at.yaw, pitch: at.pitch }; } } return out;
+  private range(r: readonly number[]): number { return this.rng.range(r[0]!, r[1]!); }
+  private rest(): void { this.who = this.goal = this.low = null; this.pull = -1; this.hand.rest(); }
+  private add(view: Aim, x: number, y: number): void { const p = clamp(view.pitch + y, -CAM.pitchLimit, CAM.pitchLimit); this.step[0] += x; this.step[1] += p - view.pitch; view.yaw += x; view.pitch = p; }
+
+  private fire(g: Session, view: Aim, c: Keys, own: readonly [number, number]): void {
+    const a = g.arms, h = inHand(a), t = this.t, held = (c.buttons & B.FIRE) !== 0, ready = a.phase === 'ready' && h.mag > 0 && a.cycleIn <= 0 && Math.max(a.cycle, a.wait) <= SHOOT.clickBuffer + DT;
+    // where the eyes are when a shot of this tick goes off
+    const e = ma(eyePos(g.player), g.player.vel, DT), all = g.blind > data.blind ? [] : g.marks(); this.follow(e, all); const rise = [(a.punch[1] - this.kick[0]) / DT, (this.kick[1] - a.punch[0]) / DT] as const; this.kick = [a.punch[1], a.punch[0]];
+    if (!ready) this.pull = -1; else if (c.pressed & B.FIRE) { this.pull = t; this.free = 0; } if (!ready || (this.pull < 0 && !(held && h.w.auto))) { this.drop(view); this.giveBack(view, a); return; }
+    const lens = zoomFov(a, CAM.fovVertical) / CAM.fovVertical, spin = Math.abs(this.turn) > data.spin * DT; let wait = false, to: Aim, fix = data.fix * lens, tilt = fix;
+    if (spin) { const mid = middle(view, a), by = this.passing(g, e, mid, all); this.who = this.goal = this.low = null; this.hand.rest(); if (!by) wait = t - this.pull < data.stop && this.nearest(g, e, mid, all) !== null; else if (by.n > 0.5) wait = true; else { this.goal = by.goal; fix = Math.abs(this.turn) + 0.5; tilt = data.tilt; } } // perhaps it is only a turn that went too far
+    else { this.away = this.turnedAway(view, own) ? 0 : this.away; const m = this.choose(g, e, view, all, this.pull === t); if (m) wait = !this.go(g, e, view, m, rise, data.near * lens); else this.goal = null; }
+    // ---- the shot waits until the weapon points there, but never long
+    if (this.pull >= 0) { if (wait && t - this.pull < (spin ? data.pass : data.most)) { c.buttons &= ~B.FIRE; c.pressed &= ~B.FIRE; } else if (Math.max(a.wait, a.cycle) <= DT) { c.buttons |= B.FIRE; c.pressed |= B.FIRE; this.pull = -1; } else if (t - this.pull > data.most) this.pull = -1; }
+    // ---- a bullet goes to the middle of the picture; between two ticks that has passed over what was aimed at
+    to = middle(view, a); if (this.goal) { const x = angleDelta(to.yaw, this.goal.yaw), y = this.goal.pitch - to.pitch; to = { yaw: to.yaw + clamp(x, -fix, fix), pitch: to.pitch + clamp(y, -tilt, tilt) }; }
+    c.sure = () => { const s = data.tight * g.cone ** data.bend; return { yaw: to.yaw + this.rng.gauss() * s, pitch: to.pitch + this.rng.gauss() * s }; };
   }
 
   // ---------------------------------------------------------------- eyes
+  private follow(e: V3, all: readonly Mark[]): void {
+    for (const id of this.ways.keys()) if (!all.some((m) => m.id === id)) this.ways.delete(id);
+    for (const m of all) { const at = towards(e, m.head.x, m.head.y, m.head.z), w = this.ways.get(m.id); if (!w) { this.ways.set(m.id, { yaw: at.yaw, pitch: at.pitch, ride: [0, 0] }); continue; } const r = [angleDelta(w.yaw, at.yaw) / DT, (at.pitch - w.pitch) / DT] as const; for (const i of [0, 1] as const) w.ride[i] = Math.abs(r[i]) > 900 ? 0 : w.ride[i] + (r[i] - w.ride[i]) * 0.18; w.yaw = at.yaw; w.pitch = at.pitch; }
+  }
   /** What of somebody can be seen from there. */
-  private part(g: Session, e: V3, m: Mark): 'head' | 'chest' | null { return g.air.sees(e, m.head) ? 'head' : g.air.sees(e, m.chest) ? 'chest' : null; }
-  /** The same, but only in the picture or up to `margin` degrees beside it. */
-  private seen(g: Session, e: V3, view: Aim, m: Mark, aspect: number, margin: number): 'head' | 'chest' | null {
-    const at = towards(e, m.chest.x, m.chest.y, m.chest.z), v = zoomFov(g.arms, CAM.fovVertical) / 2, h = Math.atan(Math.tan(v * DEG) * aspect) / DEG; return Math.abs(angleDelta(view.yaw, at.yaw)) > h + margin || Math.abs(at.pitch - view.pitch) > v + margin ? null : this.part(g, e, m);
+  private sees(g: Session, e: V3, m: Mark): Part | null { return g.air.sees(e, m.head) ? 'head' : g.air.sees(e, m.chest) ? 'chest' : null; }
+  /** Who can be seen nearest to the middle of the picture, but not far from it. */
+  private nearest(g: Session, e: V3, mid: Aim, all: readonly Mark[]): { m: Mark; part: Part } | null {
+    const reach = (zoomFov(g.arms, CAM.fovVertical) / 2) * data.reach; let best = Infinity, out: { m: Mark; part: Part } | null = null;
+    for (const m of all) { const at = towards(e, m.head.x, m.head.y, m.head.z), low = towards(e, m.chest.x, m.chest.y, m.chest.z), off = Math.hypot(angleDelta(mid.yaw, at.yaw), clamp(mid.pitch, at.pitch, Math.max(at.pitch, low.pitch)) - mid.pitch), k = off + at.d / 120; if (off > reach * Math.min(1, Math.sqrt(data.far / at.d)) || k >= best) continue; const part = this.sees(g, e, m); if (part) { best = k; out = { m, part }; } } return out;
   }
-  private look(g: Session, e: V3, view: Aim, all: readonly Mark[], aspect: number, round: boolean): void {
-    const t = this.t; for (const id of this.sights.keys()) if (!all.some((m) => m.id === id)) this.sights.delete(id);
-    // whoever has just fallen is followed by a short breath
-    if (this.who !== null && !this.sights.has(this.who)) { this.rest(); this.pause = t + this.range(data.next); }
-    this.turn = (this.turn + 1) % Math.max(1, all.length); for (const m of new Set([all[this.turn], all.find((x) => x.id === this.who)])) {
-      if (!m) continue; const now = m.id === this.who, part = this.seen(g, e, view, m, aspect, now ? 12 : -2); let s = this.sights.get(m.id); if (!part) { if (s && t - s.last > LINGER) { if (now) this.rest(); if (t - s.last > FORGET) this.sights.delete(m.id); } continue; }
-      const at = towards(e, m.chest.x, m.chest.y, m.chest.z); if (!s) this.sights.set(m.id, (s = { since: t, react: this.range(data.react) + data.reactPerDegree * Math.abs(angleDelta(view.yaw, at.yaw)), last: t, part })); else if (t - s.last > LINGER) { s.since = t; s.react = this.range(data.react) * 0.7; } s.last = t; s.part = part;
-    }
-    if (round || t < this.free || t < this.pause) return; let best = this.who === null ? Infinity : this.worth(e, view, all.find((m) => m.id === this.who)!) * 0.55, pick: Mark | null = null; for (const m of all) { const s = this.sights.get(m.id); if (!s || m.id === this.who || t - s.last > LINGER || t - s.since < s.react) continue; const k = this.worth(e, view, m); if (k < best) { best = k; pick = m; } } if (pick) this.meet(e, view, pick);
+  /** Whom the player means: the one the hand is with already, or whoever is nearest. `now`: the trigger has just been pulled. */
+  private choose(g: Session, e: V3, view: Aim, all: readonly Mark[], now: boolean): Mark | null {
+    const t = this.t; if (this.who !== null) { const m = all.find((x) => x.id === this.who), part = m && this.sees(g, e, m); if (part) { this.part = part; this.last = t; } if (m && t - this.last < data.lost) return m; this.drop(view); this.next = t + this.range(m ? data.react : data.next); }
+    if (t < this.free) return null; const mid = middle(view, g.arms), to = this.nearest(g, e, mid, all); if (!to) this.next = Math.max(this.next, t + this.range(data.react)); if (!to || (!now && t < this.next)) return null; this.meet(e, mid, to.m, to.part); return to.m;
   }
-  /** The nearer to the middle of the picture, and the nearer at all, the sooner. */
-  private worth(e: V3, view: Aim, m: Mark): number { const a = towards(e, m.chest.x, m.chest.y, m.chest.z); return Math.hypot(angleDelta(view.yaw, a.yaw), a.pitch - view.pitch) + a.d / 45; }
-  private meet(e: V3, view: Aim, m: Mark): void {
-    const a = towards(e, m.head.x, m.head.y, m.head.z), r = this.rng, x = angleDelta(view.yaw, a.yaw), y = a.pitch - view.pitch, k = data.off; this.who = m.id; this.was = null; this.ride = [0, 0]; this.away = 0;
-    this.form = { at: this.t, snap: this.range(data.snap), settle: this.range(data.settle), err: [x * r.range(-k, k * 0.7) + r.gauss() * 0.3, y * r.range(-k, k) + x * r.range(-k, k) * 0.35 + r.gauss() * 0.2], noise: [0, 0] };
+  private meet(e: V3, mid: Aim, m: Mark, part: Part): void {
+    const r = this.rng, at = towards(e, m.head.x, m.head.y, m.head.z), size = Math.atan(HEAD / at.d) / DEG, x = angleDelta(mid.yaw, at.yaw), y = at.pitch - mid.pitch, way = Math.hypot(x, y); this.who = m.id; this.part = part; this.last = this.t; this.away = 0; this.low = null; this.hand.rest(); if (this.pull >= 0) this.pull = this.t;
+    const f: Form = (this.form = { at: this.t - DT, dur: 0, low: part === 'chest' ? 1 : 0, err: [-x, -y], noise: [0, 0], snap: this.range(data.snap), settle: this.range(data.settle) }); if (part === 'head' && way < size * 0.8) return; // it points there already
+    const good = r.chance(data.good[0]! - data.good[1]! * way), k = size * (good ? data.fine : data.rough); f.err = [r.gauss() * k, r.gauss() * k]; if (part === 'head') f.low = good ? Math.abs(r.gauss()) * 0.08 : r.range(0.3, 1); f.dur = Math.min(data.most, (data.flick[0]! + data.flick[1]! * Math.log2(1 + way / size)) * (1 + clamp(r.gauss(), -2, 2) * data.vary));
+  }
+  /** In the middle of a spin: who comes by the middle of the picture next, in how many ticks, and where a shot has to go then. */
+  private passing(g: Session, e: V3, mid: Aim, all: readonly Mark[]): { n: number; goal: Aim } | null {
+    const v = this.turn; let best: { n: number; goal: Aim } | null = null;
+    for (const m of all) { const at = towards(e, m.head.x, m.head.y, m.head.z), n = angleDelta(mid.yaw, at.yaw) / v; if (n < -0.5 || n > data.pass / DT || Math.abs(at.pitch - mid.pitch) > data.tall || (best && n >= best.n)) continue; const p = this.sees(g, e, m); if (!p) continue; const k = (Math.atan(HEAD / at.d) / DEG) * data.fine * 1.3, o = p === 'head' ? at : towards(e, m.chest.x, m.chest.y, m.chest.z); best = { n, goal: { yaw: o.yaw + this.rng.gauss() * k, pitch: o.pitch + Math.abs(this.rng.gauss()) * k } }; } return best;
   }
 
   // ---------------------------------------------------------------- hands
-  private press(c: Keys, bit: number): void { c.buttons |= bit; c.pressed |= bit; }
-  private fight(g: Session, e: V3, view: Aim, c: Keys, m: Mark, own: readonly [number, number]): void {
-    const f = this.form, a = g.arms, w = inHand(a).w, up = m[this.sights.get(m.id)!.part], at = towards(e, up.x, up.y, up.z), d = at.d, to = [angleDelta(view.yaw, at.yaw), at.pitch - view.pitch] as const;
-    // ---- the player knows better
-    const turned = Math.hypot(own[0], own[1]); if (turned > 0.02 && own[0] * to[0] + own[1] * to[1] < 0) this.away += turned; else this.away *= 0.9; if (this.away > data.away) { this.away = 0; this.free = this.t + data.free; this.rest(); return; }
-    // ---- aim: the first guess is a little wrong and gets better, the hand trembles, the kick of the weapon is held down
-    const k = Math.exp(-DT / f.settle), lens = a.zoom > 0 ? zoomFov(a, CAM.fovVertical) / CAM.fovVertical : 1, far = Math.min(1, 260 / d + 0.35) * lens; for (const i of [0, 1] as const) { f.err[i] *= k; f.noise[i] += (-f.noise[i] * 2.2 + this.rng.gauss() * data.wobble * 9) * DT; }
-    if (this.was) { const r = [angleDelta(this.was.yaw, at.yaw) / DT, (at.pitch - this.was.pitch) / DT] as const; for (const i of [0, 1] as const) this.ride[i] += (r[i] - this.ride[i]) * 0.14; } this.was = { yaw: at.yaw, pitch: at.pitch };
-    const [x, y] = this.hand.step(view.yaw, view.pitch, at.yaw + f.err[0] + f.noise[0] * far - a.punch[1], at.pitch + f.err[1] + f.noise[1] * far + a.punch[0], f.snap, data.turn * Math.max(0.35, lens) * this.soft(f.at), DT, [this.ride[0] * data.lead, this.ride[1] * data.lead]); this.add(view, x, y);
-    // ---- the weapon for it: no blade over a distance, a pistol when there is no time to load
-    if (w.melee) { if (d > 110) c.select ??= 1; return; } if (w.slot === 1 && inHand(a).mag === 0 && d < 650 && a.items.some((i) => i.w.slot === 2 && i.mag > 0)) { c.select ??= 2; this.drawn = true; return; }
-    // ---- fire as soon as the weapon points about there
-    const go = a.phase === 'ready' && this.hold <= 0 && Math.hypot(angleDelta(view.yaw, at.yaw) * Math.cos(at.pitch * DEG), at.pitch - view.pitch) < Math.max((Math.atan(5 / d) / DEG) * data.loose, data.near) + Math.hypot(a.punch[0], a.punch[1]); if (go) { if (!this.firing) this.press(c, B.FIRE); else c.buttons |= B.FIRE; } this.firing = go && w.auto;
+  /** The player knows better: they turn away from whom the hand has gone to. */
+  private turnedAway(view: Aim, own: readonly [number, number]): boolean {
+    const w = this.who === null ? undefined : this.ways.get(this.who); if (!w) return false; const n = Math.hypot(own[0], own[1]); if (n > 0.02 && own[0] * angleDelta(view.yaw, w.yaw) + own[1] * (w.pitch - view.pitch) < 0) this.away += n; else this.away *= 0.9; if (this.away < data.away) return false; this.who = this.goal = this.low = null; this.hand.rest(); this.free = this.t + data.free; return true;
   }
-  /** In the middle of a spin: whoever comes by near enough is hit. */
-  private passing(g: Session, e: V3, view: Aim, c: Keys, all: readonly Mark[]): void {
-    if (g.arms.phase !== 'ready' || inHand(g.arms).w.melee || this.hold > 0) return; for (const m of all) { const at = towards(e, m.head.x, m.head.y, m.head.z); if (Math.hypot(angleDelta(view.yaw, at.yaw), at.pitch - view.pitch) < data.pass && this.part(g, e, m)) { this.press(c, B.FIRE); return; } }
+  /** Moves on towards somebody. True when the weapon points there. */
+  private go(g: Session, e: V3, view: Aim, m: Mark, rise: readonly [number, number], near: number): boolean {
+    const f = this.form, k = f.low, at = towards(e, m.head.x + (m.chest.x - m.head.x) * k, m.head.y + (m.chest.y - m.head.y) * k, m.head.z + (m.chest.z - m.head.z) * k), size = Math.atan(HEAD / at.d) / DEG, ride = this.ways.get(m.id)!.ride, { yaw, pitch } = middle(view, g.arms), s0 = f.dur > 0 ? (this.t - DT - f.at) / f.dur : 1, s1 = f.dur > 0 ? (this.t - f.at) / f.dur : 1;
+    // ---- the first guess is a little wrong and gets better, and no hand is quite still
+    if (s0 >= 1) { f.low += ((this.part === 'chest' ? 1 : 0) - f.low) * (1 - Math.exp(-DT / data.climb)); for (const i of [0, 1] as const) { f.err[i] *= Math.exp(-DT / f.settle); f.noise[i] += -f.noise[i] * 4 * DT + this.rng.gauss() * data.wobble * Math.sqrt(8 * DT) * 0.6; } } const to = (this.goal = { yaw: at.yaw + f.err[0] + f.noise[0] * size * 0.8, pitch: at.pitch + f.err[1] + f.noise[1] * size * 0.8 }), x = angleDelta(yaw, to.yaw), y = to.pitch - pitch;
+    if (s0 < 1) { const n = s1 >= 1 ? 1 : (covered(s1) - covered(s0)) / (1 - covered(s0)); this.hand.v[0] = (x * n) / DT; this.hand.v[1] = (y * n) / DT; this.add(view, x * n, y * n); return s1 >= data.there || Math.hypot(x, y) * (1 - n) < near; }
+    // ---- then it stays there and holds down the kick, as far as it knows it
+    const v = [ride[0] * data.lead - rise[0] * data.known, ride[1] * data.lead - rise[1] * data.known] as const, o = this.hand.step(yaw + v[0] * DT, pitch + v[1] * DT, to.yaw, to.pitch, f.snap, data.turn, DT, v); this.add(view, o[0], o[1]); return true;
   }
-  /** Towards the place where a hit has come from, until somebody is seen there. */
-  private turnRound(e: V3, view: Aim, own: readonly [number, number]): void {
-    const a = this.alarm; if (!a || this.t < a.at) return; const at = towards(e, a.from.x, a.from.y, a.from.z + 50), k = Math.min(at.d, 400) / Math.max(1, at.d) / DEG, yaw = at.yaw + a.off[0] * k * 2, pitch = at.pitch + a.off[1] * k, dx = angleDelta(view.yaw, yaw);
-    if (this.t - a.at > data.startled || this.t < this.free || (Math.abs(own[0]) > 0.25 && own[0] * dx < 0) || Math.hypot(dx, pitch - view.pitch) < 2.5) { this.alarm = null; this.hand.rest(); return; } const [x, y] = this.hand.step(view.yaw, view.pitch, yaw, pitch, 13, data.turn * this.soft(a.at), DT); this.add(view, x, y);
+  /** Lets go of whom the hand was with. */
+  private drop(view: Aim): void {
+    if (this.who !== null && this.goal) { const k = Math.hypot(this.kick[0], this.kick[1]), x = angleDelta(view.yaw, this.goal.yaw), y = this.goal.pitch - view.pitch, l = Math.hypot(x, y), n = Math.min(1, k / Math.max(1e-6, l)); this.low = k > 0.05 && l > data.slight ? { x: x * n, y: y * n, k, until: 0 } : null; } this.who = this.goal = null; this.hand.rest();
   }
-  /** No hand is at full speed at once. */
-  private soft(since: number): number { return Math.min(1, 0.12 + (this.t - since) / data.start); }
-  private add(view: Aim, x: number, y: number): void { const p = clamp(view.pitch + y, -CAM.pitchLimit, CAM.pitchLimit); this.step[0] = x; this.step[1] = p - view.pitch; view.yaw += x; view.pitch = p; }
-  /** Nobody there: back to the weapon that is best, and a new magazine when little is left. */
-  private calm(g: Session, c: Keys): void {
-    const a = g.arms, h = inHand(a), before = this.quiet; this.quiet += DT; const once = (at: number): boolean => before < at && this.quiet >= at; if (a.phase !== 'ready' || c.buttons & B.FIRE) return;
-    if (this.drawn && once(0.5)) { this.drawn = false; c.select ??= 1; } else if (once(data.quiet) && h.w.mag && h.mag < h.w.mag * 0.35) this.press(c, B.RELOAD);
+  /** While the weapon comes to rest the view goes back as far as the hand had held it down, so that the picture stays where it is. */
+  private giveBack(view: Aim, a: ArmsState): void {
+    const l = this.low; if (!l) return; l.until ||= this.t + data.back; const k = Math.hypot(a.punch[0], a.punch[1]); if (this.t > l.until) { this.low = null; return; } if (k < l.k) { const n = 1 - k / l.k; this.add(view, l.x * n, l.y * n); l.x *= 1 - n; l.y *= 1 - n; } l.k = k; if (k < 0.03) this.low = null;
   }
 }
