@@ -168,6 +168,10 @@ describe('collision', () => {
     expect(min).toBeGreaterThan(249);
   });
 
+  it('is not held fast by a wall or a floor that somebody touches exactly', () => {
+    for (const [y, z] of [[84, 0.1], [84.01, 0.1], [0, 0], [84, 0]] as const) { const r = new Rig([floor(), box(-4000, 100, 0, 4000, 200, 200)], v3(0, y, z)); r.tick(B.FWD, 64); expect(r.s.pos.x, `${y} ${z}`).toBeGreaterThan(200); expect(Math.abs(r.s.pos.y - y)).toBeLessThan(0.1); expect(r.s.pos.z).toBeLessThan(0.1); }
+  });
+
   it('is blocked by other players and can stand on them', () => {
     const r = new Rig([floor()]).tick(0, 4);
     r.bodies = [{ id: 2, mins: v3(80, -16, 0), maxs: v3(112, 16, 72) }];

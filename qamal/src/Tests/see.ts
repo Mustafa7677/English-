@@ -6,8 +6,10 @@ import type { MapData } from '../Maps/types.ts';
 import { C, MASK } from '../Physics/surfaces.ts';
 import { add, cross, dot, norm, scale, sub, v3, type V3 } from '../Physics/vec.ts';
 import { CollisionWorld, emptyTrace } from '../Physics/world.ts';
+import { B } from '../Input/buttons.ts';
 import { sunDirection } from '../Rendering/skyModel.ts';
 import { buildBvh, Tracer } from '../../tools/bake/bvh.ts';
+import { Rig } from './helpers.ts';
 
 /** Where the ground is missing, even if it is only a narrow strip. */
 export const VOID = 'the void below the town';
@@ -75,4 +77,28 @@ export function leaksIn(map: MapData, step = 24): { looked: number; leaks: strin
     });
   }
   return { looked, leaks: [...found].map(([w, { n, at }]) => `${n}x ${w}, first at ${at}`) };
+}
+
+/**
+ * Lets somebody walk upright through the town, the way a player does, along ways that lead to somewhere: places where they do
+ * not get on although nothing is to be seen that stands in the way between knee and chin.
+ */
+export function stopsIn(map: MapData, walks: number, seed = 5): { walked: number; stops: string[] } {
+  const LONG = 12, body = new Rig(map.brushes), world = body.world, nodes = walkGrid(world, map.spawns.map((s) => s.pos)).nodes, r = new Rng(seed), t = emptyTrace(), found = new Map<string, { n: number; at: string }>(); let walked = 0;
+  for (let tries = 0; walked < walks && tries < walks * 4; tries++) {
+    const a = r.int(0, nodes.length - 1), p = nodes[a]!; if (p.crouch || world.overlaps(v3(p.i * 16, p.j * 16, p.z + 36.2), 16.04, 16.04, 36, MASK.PLAYER)) continue;
+    // a goal some way off, and the shortest way there on foot
+    const from = new Map([[a, -1]]); let front = [a], end: number[] = []; for (let s = 0; s < LONG && front.length; s++) { const next: number[] = []; for (const q of front) nodes[q]!.link.forEach((m, d) => { if (m >= 0 && nodes[q]!.kind[d] === 0 && !from.has(m)) { from.set(m, q); next.push(m); } }); if (next.length) end = next; front = next; }
+    end = end.filter((q) => !nodes[q]!.crouch); if (!end.length) continue; const way: V3[] = []; for (let q = end[r.int(0, end.length - 1)]!; q !== -1; q = from.get(q)!) way.unshift(v3(nodes[q]!.i * 16, nodes[q]!.j * 16, nodes[q]!.z));
+    const w = new Rig([], v3(way[0]!.x, way[0]!.y, way[0]!.z + 0.1)), far = (k: number): number => Math.hypot(way[k]!.x - w.s.pos.x, way[k]!.y - w.s.pos.y); w.world = world; walked++; let k = 1, still = 0, tried = 0, aside = 0;
+    for (let n = 0; n < 64 * 12 && k < way.length; n++) {
+      for (let q = Math.min(way.length - 1, k + 3); q >= k; q--) if (far(q) < 20) { k = q + 1; break; } if (k >= way.length) break;
+      // whoever does not get on tries it a little to the left and to the right
+      w.yaw = Math.atan2(way[k]!.y - w.s.pos.y, way[k]!.x - w.s.pos.x) * 180 / Math.PI + (aside > 0 ? (tried % 2 ? 60 : -60) : 0); aside--; w.tick(B.FWD); still = w.speed < 20 ? still + 1 : 0; if (still > 20) { if (++tried > 6) break; aside = 14 + tried * 3; still = 0; }
+    }
+    if (k >= way.length) continue; const at = w.s.pos, l = far(k) || 1, x = (way[k]!.x - at.x) / l, y = (way[k]!.y - at.y) / l;
+    if ([0, 25, -25].some((turn) => { const c = Math.cos(turn * Math.PI / 180), s = Math.sin(turn * Math.PI / 180); world.sweep(v3(at.x, at.y, at.z + 40), v3(at.x + (x * c - y * s) * 30, at.y + (x * s + y * c) * 30, at.z + 40), 11, 11, 21, MASK.SHOT, t); return t.startSolid || t.fraction < 0.999; })) continue;
+    const c = map.callouts.find((o) => at.x > o.x0 && at.x < o.x1 && at.y > o.y0 && at.y < o.y1 && at.z > o.z0 - 40 && at.z < o.z1), place = `${c?.name.en ?? 'somewhere'} near ${[at.x, at.y, at.z].map((q) => Math.round(q / 50) * 50).join()}`, o = found.get(place); if (o) o.n++; else found.set(place, { n: 1, at: [at.x, at.y, at.z].map((q) => q.toFixed(0)).join() });
+  }
+  return { walked, stops: [...found].map(([place, { n, at }]) => `${n}x ${place}, first at ${at}`) };
 }

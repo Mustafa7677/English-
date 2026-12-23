@@ -401,10 +401,11 @@ function stayOnGround(s: MoveState, ctx: MoveContext, h: number): void {
   }
 }
 
+/** Gets a body out of a wall, and away from one that it exactly touches: along that one it could not move either. */
 function unstick(s: MoveState, ctx: MoveContext): void {
   const h = hullHeight(s);
-  if (fits(ctx, s.pos, h, -0.02)) return;
-  for (const r of [0.5, 1, 2, 4, 8, 16]) {
+  if (fits(ctx, s.pos, h)) return;
+  for (const r of [PHYS.surfaceEpsilon, 0.5, 1, 2, 4, 8, 16]) {
     for (const [x, y, z] of NUDGES) {
       const p = v3(s.pos.x + x * r, s.pos.y + y * r, s.pos.z + z * r);
       if (fits(ctx, p, h, 0)) { s.pos = p; return; }

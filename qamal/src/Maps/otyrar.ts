@@ -63,8 +63,8 @@ export function buildOtyrar(): MapData {
   p.hall(-820, -860, -780, -740, T, 116, { arch: 'pointed', rise: 46 }).stairway(-780, -860, -560, -740, M, T, '-x', 124).hall(-560, -860, -440, -580, M, 124).hall(-440, -700, -260, -580, M, 124, { arch: 'low', rise: 16, frame: 'stone' });
   // doors and window of site B
   p.hall(-700, 572, -660, 688, 0, 132, gate).hall(-460, 1080, -260, 1200, 0, 120, { ...arch, rise: 46 }).hall(-660, 860, -460, 1220, 0, 136, { wall: CLAY, floor: { mat: 'floortile', tint: [1, 0.92, 0.8] }, ceil: WOOD }).hall(-700, 876, -660, 984, 44, 88, { frame: 'wood' });
-  // karez: an old water channel under the houses, from the excavation to the lane
-  p.hall(620, -1180, 1160, -1084, PIT, 100, { arch: 'round', rise: 36, ribs: 6, frame: 'stone' }).hall(524, -1180, 620, -604, PIT, 100).hall(236, -700, 524, -604, PIT, 100, { arch: 'round', rise: 36, ribs: 4 }).stairway(140, -700, 236, -604, PIT, M, '-x', 100, { frame: 'stone' });
+  // karez: an old water channel under the houses, from the excavation to the lane; higher before the stairs, where whoever climbs them already stands on the first ones
+  p.hall(620, -1180, 1160, -1084, PIT, 100, { arch: 'round', rise: 36, ribs: 6, frame: 'stone' }).hall(524, -1180, 620, -604, PIT, 100).hall(236, -700, 524, -604, PIT, 132, { arch: 'round', rise: 36, ribs: 4 }).stairway(140, -700, 236, -604, PIT, M, '-x', 128, { frame: 'stone' });
 
   // ---------------------------------------------------------------- houses: around the attackers
   p.house(-1360, -1900, -1100, -1560, 330, clay).house(-1100, -1960, -700, -1760, 300, mud).house(-1360, -1560, -1100, -1060, 280, pale).house(-900, -1560, -700, -1060, 310, fired).house(-700, -2140, -200, -1900, 300, pale).house(-200, -2140, 300, -1900, 360, clay);
@@ -103,7 +103,7 @@ export function buildOtyrar(): MapData {
   // ---------------------------------------------------------------- cover
   const crates = (z: number, ...list: (readonly [number, number, number?, number?])[]): void => { for (const [x, y, up = 0, yaw = 0] of list) b.prop('crate', x, y, z + up * 64, yaw); };
   // lane: the box beside the catwalk with a small one as a step, cover behind the gate
-  crates(M, [-14, 40, 0, 0], [-14, 40, 0, 0]); b.props.pop(); b.prop('crate_small', -14, -10, M, 6); crates(M, [-226, -500, 0, 4]); b.prop('barrel', -240, 250, M); b.prop('barrel', -214, 262, M); b.prop('cart', -200, 560, M, 82); b.prop('sandbags', -40, 700, M, 90); crates(M, [104, -724, 0, 2]); b.prop('crate_small', 58, -738, M, 12);
+  crates(M, [-14, 40, 0, 0], [-14, 40, 0, 0]); b.props.pop(); b.prop('crate_small', -14, -10, M, 6); crates(M, [-226, -500, 0, 4]); b.prop('barrel', -240, 250, M); b.prop('barrel', -214, 262, M); b.prop('cart', -200, 560, M, 82); b.prop('sandbags', -40, 700, M, 90); b.prop('crate_long', 84, -735, M, 2); b.prop('crate_small', 104, -737, M + 40, 14);
   // long street
   b.prop('stall', 1208, -250, 0, 90, { variant: 5 }); crates(0, [1384, 330, 0, 0], [1384, 396, 0, 3], [1384, 360, 1, 10], [1196, 520, 0, 0]); b.prop('crate_long', 1196, 140, 0, 90); b.prop('barrel', 1396, -420, 0); b.prop('barrel', 1392, -392, 0); b.prop('sandbags', 1290, -690, 0, 0); crates(0, [912, -760, 0, 0], [912, -760, 1, 8], [1086, -980, 0, 0]);
   crates(0, [836, -1300, 0, 0], [836, -1300, 1, 14]); b.prop('barrel', 1076, -1310, 0);
@@ -121,7 +121,7 @@ export function buildOtyrar(): MapData {
   // halls
   b.prop('shelf', -640, 1180, 0, 90); b.prop('table', -560, 1180, 0, 0); b.prop('rug_stack', -490, 900, 0, 0); b.prop('table', 1090, -900, 0, 90); b.prop('shelf', 900, -620, 0, 90); b.prop('jar', -1250, -650, T, 0, { variant: 1 }); b.prop('jar', -846, -640, T, 0, { variant: 2, scale: 0.8 });
   for (const [x, y, z, v] of [[-1190, -500, T + 128, 0], [-1190, -300, T + 128, 0], [-1180, 40, 134, 1], [-500, -720, M + 122, 0], [-350, -640, M + 122, 0], [1000, -900, 156, 1], [1000, -680, 156, 1], [-560, 1100, 134, 0], [-1220, -960, T + 174, 1], [-880, -680, T + 174, 1]] as const) b.prop('lamp_hang', x, y, z, 0, { variant: v, scale: 0.7 });
-  for (const [x, y] of [[1000, -1132], [760, -1132], [572, -1000], [572, -780], [400, -652]] as const) b.prop('bulb', x, y, PIT + 98, 0);
+  for (const [x, y] of [[1000, -1132], [760, -1132], [572, -1000], [572, -780]] as const) b.prop('bulb', x, y, PIT + 98, 0); b.prop('bulb', 400, -652, PIT + 130, 0);
 
   // ---------------------------------------------------------------- shade, wires, wares
   shade(b, [v3(-260, -1000, 176), v3(-40, -1000, 200), v3(-40, -880, 198), v3(-260, -880, 174)], [0.72, 0.26, 0.15]); shade(b, [v3(-260, -120, 118), v3(140, -120, 176), v3(140, 0, 174), v3(-260, 0, 120)], [0.16, 0.42, 0.46], 24); shade(b, [v3(-260, 560, 108), v3(20, 560, 130), v3(20, 660, 128), v3(-260, 660, 110)], [0.75, 0.55, 0.2]);
