@@ -50,6 +50,10 @@ describe('bots', () => {
     for (let i = 1; i < 4; i++) expect(time[i]!, text).toBeLessThan(time[i - 1]!); expect(time[3]!, text).toBeLessThan(1.4); expect(time[3]!, text).toBeGreaterThan(0.3); expect(time[0]!, text).toBeGreaterThan(2.2); expect(time[0]!, text).toBeLessThan(9);
   });
 
+  it('with nothing but a blade runs to its enemy and brings them down', () => {
+    for (const d of [160, 380]) { let won = 0, sum = 0; for (let s = 1; s <= 12; s++) { const { m, bot } = meet(1, d, 90, s); bot.arms.items = bot.arms.items.filter((i) => i.w.melee); bot.arms.active = 0; bot.arms.phase = 'none'; const t = run(m, 14, () => bot.kills > 0); sum += t; if (bot.kills) won++; } expect(won, `from ${d} HU`).toBeGreaterThanOrEqual(11); expect(sum / 12, `from ${d} HU`).toBeLessThan(d / 215 + 4.5); }
+  });
+
   it('does not see what is behind its back, but turns around when it is hit', () => {
     const { m, bot } = meet(3, 260, -90), b = m.brains.get(bot)!; bot.player.vel = v3(); m.command = (f) => ({ ...b.think(), buttons: 0, pressed: 0, yaw: f.yaw, pitch: 0 }); run(m, 0.5); expect(b.foe).toBeNull(); m.command = null; m.hurt(bot, 20, m.me, 'chest', m.arms.items[0]!.w, v3(0, -1, 0)); run(m, 0.9, () => b.foe === m.me); expect(b.foe).toBe(m.me);
   });

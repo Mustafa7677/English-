@@ -59,3 +59,5 @@ export function equip(a: ArmsState, id: string): void {
   const w = weapon(id), at = a.items.findIndex((x) => (w.grenade ? x.w === w : x.w.slot === w.slot)), i = at < 0 ? a.items.length : at, old = a.items[i], same = old?.w === w && usable(old); if (same && i === a.active) return;
   if (!same) a.items[i] = carried(w); if (i !== a.active && !a.items[a.active]!.w.grenade) a.previous = a.active; if (a.previous === i) a.previous = Math.max(0, a.items.findIndex((x, j) => j !== i && !x.w.grenade)); a.active = i; a.phase = 'none';
 }
+/** Takes everything away from somebody and puts the first of these weapons into their hands. */
+export function issue(a: ArmsState, ids: readonly string[]): void { a.items = ids.map((id) => carried(weapon(id))); a.active = 0; a.previous = Math.min(1, ids.length - 1); a.phase = 'none'; }

@@ -9,7 +9,7 @@ import { DT } from '../Config/index.ts';
 import type { Arena } from '../Game/arena.ts';
 import { newFighter, type Fighter } from '../Game/fighter.ts';
 import { kitOf } from '../Game/kit.ts';
-import { AGAIN, Match, type Rules } from '../Game/match.ts';
+import { AGAIN, alone, Match, type Rules } from '../Game/match.ts';
 import { BOT_NAMES } from '../Game/names.ts';
 import type { Command, GameEvent } from '../Game/session.ts';
 import { turn } from '../Game/siege.ts';
@@ -65,9 +65,9 @@ export class Online extends Match {
   /** What people who have left had done for the two sides. */
   private get before(): [number, number] { if (!this.term) return this.told; const n: [number, number] = [0, 0]; for (const o of this.past.values()) if (o.team) n[o.team - 1]! += o.kills; return n; }
 
-  /** The player comes in: on the smaller side, away from enemies. */
+  /** The player comes in: on the smaller side, away from enemies, in a race where the last one is. */
   enter(): void {
-    if (!this.absent || !this.open) return; const m = this.me, mode = this.rules.mode; this.absent = false; m.team = 0; m.team = mode === 'free' ? 0 : mode === 'together' ? 1 : this.smaller(); m.look = m.team ? (m.team === 1 ? 'att' : 'def') : [...this.folk.values()].filter((p) => !p.bot).length % 2 ? 'def' : 'att'; this.place(m, true); if (this.siege && !this.siege.open) m.dead = Infinity; this.missed = false; this.quiet = 0;
+    if (!this.absent || !this.open) return; const m = this.me, mode = this.rules.mode; this.absent = false; m.team = 0; m.team = alone(mode) ? 0 : mode === 'together' ? 1 : this.smaller(); if (mode === 'race' && this.people.length) m.kills = Math.max(m.kills, Math.min(...this.people.map((f) => f.kills))); m.look = m.team ? (m.team === 1 ? 'att' : 'def') : [...this.folk.values()].filter((p) => !p.bot).length % 2 ? 'def' : 'att'; this.place(m, true); if (this.siege && !this.siege.open) m.dead = Infinity; this.missed = false; this.quiet = 0;
   }
   leave(): void { this.release().leave(); }
   /** Stops listening and gives the line back, for a room that goes on in another town. */

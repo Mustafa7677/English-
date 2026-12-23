@@ -4,6 +4,7 @@ import type { NavMesh } from '../Bots/navmesh.ts';
 import { Arena } from '../Game/arena.ts';
 import type { Fighter } from '../Game/fighter.ts';
 import type { Helper } from '../Game/helper.ts';
+import { issues } from '../Game/kit.ts';
 import { Match } from '../Game/match.ts';
 import { Practice } from '../Game/practice.ts';
 import type { GameEvent, Session, Stage } from '../Game/session.ts';
@@ -52,9 +53,12 @@ export class Client implements Stage {
   get match(): Match | null { return this.game instanceof Match ? this.game : null; }
   /** Another session takes over the town. */
   begin(s: Session): void {
-    this.game.emit = () => {}; this.crowd.clear(); this.game = s; s.emit = (e) => this.on(e); this.arena.onGlass = (pane, p, dir) => this.on({ type: 'glass', pane, p, dir }); this.arena.mend(); this.dummies.show(s === this.practice); this.fx.clear(); if (this.match?.siege) this.first.rig.prepare('resonator', 'kit');
+    this.game.emit = () => {}; this.crowd.clear(); this.game = s; s.emit = (e) => this.on(e); this.arena.onGlass = (pane, p, dir) => this.on({ type: 'glass', pane, p, dir }); this.arena.mend(); this.dummies.show(s === this.practice); this.fx.clear();
     s.arms.phase = 'none'; this.controls.yaw = s.spawnYaw; this.controls.pitch = 0; this.first.reset(); this.tick();
   }
+
+  /** Builds what will come into the hands all of a sudden, so that nothing has to wait for it later. */
+  ready(): void { const m = this.match; if (m) this.first.rig.prepare(...issues(m.rules.mode), ...(m.siege ? ['resonator', 'kit'] : [])); }
 
   private on(e: GameEvent): void {
     this.sound.on(e); this.onEvent(e);

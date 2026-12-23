@@ -3,23 +3,34 @@ import type { Fighter } from '../Game/fighter.ts';
 import type { Match } from '../Game/match.ts';
 import { angleDelta, DEG, forwardVec, ma, v3, type V3 } from '../Physics/vec.ts';
 import type { CollisionWorld } from '../Physics/world.ts';
-import type { WeaponDef } from '../Weapons/defs.ts';
+import { LADDER } from '../Game/kit.ts';
+import { weapon, type WeaponDef } from '../Weapons/defs.ts';
 import type { CameraState } from '../Rendering/renderer.ts';
+import { say } from './text.ts';
 
 /** Names are read up to here, HU. */
 const READ = 3200;
 
 export type Standing = Pick<Match, 'me' | 'all' | 'table' | 'rules' | 'sides' | 'winner'>;
+/** Falls of enemies that somebody has brought about; in a race the number of the weapon at which they are. */
+const reached = (m: Standing, f: Fighter): number => (m.rules.mode === 'race' ? Math.min(f.kills + 1, m.rules.goal) : f.kills);
 /** Own falls of enemies against the best other person or the other side. */
 export interface Score { mine: number; theirs: number; /** Null when sides play. */ rival: string | null; goal: number }
 export function scoreOf(m: Standing): Score {
   const goal = m.rules.goal; if (m.me.team) { const i = m.me.team - 1; return { mine: m.sides[i]!, theirs: m.sides[1 - i]!, rival: null, goal }; }
-  const o = m.table.find((f) => f !== m.me); return { mine: m.me.kills, theirs: o?.kills ?? 0, rival: o?.name ?? null, goal };
+  const o = m.table.find((f) => f !== m.me); return { mine: reached(m, m.me), theirs: o ? reached(m, o) : 0, rival: o?.name ?? null, goal };
 }
+/** Lines of the plate. In a race everybody is somewhere on the way to the last weapon, and the next one is named. */
+export function linesOf(m: Standing): [string, string | number][] {
+  const s = scoreOf(m), of = `/${s.goal}`; if (m.me.team) return [[say('ourSide'), s.mine], [say('theirSide'), s.theirs], [say('goal'), s.goal]]; const rival = s.rival ?? say('rival');
+  if (m.rules.mode !== 'race') return [[say('you'), s.mine], [rival, s.theirs], [say('goal'), s.goal]]; const next = LADDER[s.mine]; return [[say('you'), s.mine + of], [rival, s.theirs + of], [say('nextGun'), next ? weapon(next).name : say('victory')]];
+}
+/** Whoever has only the last weapon of a race left. */
+export const atLast = (m: Standing): Fighter[] => (m.rules.mode === 'race' ? m.all.filter((f) => f.kills >= m.rules.goal - 1) : []);
 export interface Row { name: string; kills: number; deaths: number; me: boolean; bot: boolean; down: boolean }
 /** One list for everybody, or one for each side with the own one first. */
 export function rowsOf(m: Standing): Row[][] {
-  const row = (f: Fighter): Row => ({ name: f.name, kills: f.kills, deaths: f.deaths, me: f === m.me, bot: f.kind === 'bot', down: f.dead > 0 }), all = m.table; if (!m.me.team) return [all.map(row)]; return [all.filter((f) => f.team === m.me.team).map(row), all.filter((f) => f.team !== m.me.team).map(row)];
+  const row = (f: Fighter): Row => ({ name: f.name, kills: reached(m, f), deaths: f.deaths, me: f === m.me, bot: f.kind === 'bot', down: f.dead > 0 }), all = m.table; if (!m.me.team) return [all.map(row)]; return [all.filter((f) => f.team === m.me.team).map(row), all.filter((f) => f.team !== m.me.team).map(row)];
 }
 /** Is it the player or their side? Otherwise the name, null for the other side. */
 export function wonBy(m: Standing): { mine: boolean; name: string | null } { const w = m.winner; if (typeof w === 'number') return { mine: w === m.me.team, name: null }; return { mine: w === m.me, name: w === m.me ? null : w?.name ?? null }; }

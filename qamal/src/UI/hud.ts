@@ -22,7 +22,7 @@ export class Hud {
   /** Shows pictures per second. */ private speed = el('span', 'rate'); private rate = new Rate();
   private place = el('p'); private hp = el('b'); private standing = bits(10); private health: HTMLElement; private mag = el('b'); private name = el('span'); private rounds = el('span', 'rounds'); private ammo: HTMLElement; private score = el('dl', 'plate east score'); private belt = el('ol', 'plate east belt'); private endless = el('span', 'endless', '8');
   private aim = el('div', 'cross', ...bits(4), el('b')); private struck = el('div', 'struck', ...bits(4)); private dealt = el('span', 'dealt'); private hint = el('p', 'hint'); private tips = el('p', 'tips'); private news = el('p', 'news'); private lens = el('div', 'lens');
-  private was = { hp: -1, mag: -1, w: '', belt: '', place: '', aim: '', hint: '', line: '' }; private t = 0; private beltUntil = 0; private newsUntil = 0; private tipUntil = -1; private lessons = LESSONS;
+  private was = { hp: -1, mag: -1, w: '', belt: '', place: '', aim: '', hint: '', line: '' }; private t = 0; /** What the score plate says, and when to look at it again: in a room others count for themselves. */ private tally = ''; private countAt = 0; private beltUntil = 0; private newsUntil = 0; private tipUntil = -1; private lessons = LESSONS;
 
   constructor(c: Client, radar: RadarImage, fingers: boolean) {
     this.c = c; this.fingers = fingers; this.root.classList.toggle('fingers', fingers); this.radar = new Radar(radar); this.lens.innerHTML = LENS; this.lens.hidden = this.news.hidden = this.hint.hidden = this.tips.hidden = true; for (const e of [this.aim, this.struck, this.dealt]) e.setAttribute('aria-hidden', 'true');
@@ -36,7 +36,7 @@ export class Hud {
   /** Writes all words anew, after another language was chosen. */
   relabel(): void { this.was = { hp: -1, mag: -1, w: '', belt: '', place: '', aim: '', hint: '', line: '' }; this.match.clear(); this.siege.relabel(); this.news.hidden = true; this.count(); }
   /** Shows for a while which keys lead out of the game, or what the two thumbs do. */
-  tip(): void { this.tips.textContent = say(this.fingers ? 'touchHelp' : this.c.match ? 'matchHint' : 'rackHint'); this.tipUntil = this.t + 8; }
+  tip(): void { this.tips.textContent = say(this.fingers ? 'touchHelp' : this.c.match ? (this.c.match.issued ? 'issuedHint' : 'matchHint') : 'rackHint'); this.tipUntil = this.t + 8; }
 
   on(e: GameEvent): void {
     const m = this.c.match; if (m) this.match.on(e, m); if (e.type === 'bomb' || e.type === 'siege') this.siege.on(e);
@@ -48,11 +48,11 @@ export class Hud {
       default:
     }
   }
-  private count(): void { const m = this.c.match, s = this.c.practice.stats, a = share(s.hits, s.shots), all: [string, string | number][] = m ? this.match.score(m) : [[say('accuracy'), a === null ? '–' : `${a}\u00a0%`], [say('targets'), s.kills], [say('heads'), s.heads]]; this.score.replaceChildren(...all.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', String(v))))); }
+  private count(): void { const m = this.c.match, s = this.c.practice.stats, a = share(s.hits, s.shots), all: [string, string | number][] = m ? this.match.score(m) : [[say('accuracy'), a === null ? '–' : `${a}\u00a0%`], [say('targets'), s.kills], [say('heads'), s.heads]], now = all.join(); this.countAt = this.t + 0.25; if (now === this.tally) return; this.tally = now; this.score.replaceChildren(...all.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', String(v))))); }
 
   /** Call once per picture. */
   frame(dt: number): void {
-    this.t += dt; const fps = this.rate.push(dt); if (fps !== null && !this.speed.hidden) this.speed.textContent = `${fps} FPS`; const m = this.c.match, s = m?.siege ?? null; if (m) this.match.frame(dt, m); this.siege.frame(dt, m); if (this.score.hidden !== !!s) this.score.hidden = !!s; const g = this.c.game, a = g.arms, now = inHand(a), w = now.w, was = this.was, first = this.c.first, hp = Math.ceil(g.hp);
+    this.t += dt; const fps = this.rate.push(dt); if (fps !== null && !this.speed.hidden) this.speed.textContent = `${fps} FPS`; const m = this.c.match, s = m?.siege ?? null; if (m) this.match.frame(dt, m); this.siege.frame(dt, m); if (this.score.hidden !== !!s) this.score.hidden = !!s; if (m && !s && this.t > this.countAt) this.count(); const g = this.c.game, a = g.arms, now = inHand(a), w = now.w, was = this.was, first = this.c.first, hp = Math.ceil(g.hp);
     if (hp !== was.hp) { was.hp = hp; this.hp.textContent = String(hp); const n = bricksOf(g.hp); this.standing.forEach((b, i) => b.classList.toggle('gone', i >= n)); this.health.classList.toggle('low', hp <= 30); this.health.setAttribute('aria-label', `${say('health')} ${hp}`); }
     if (w.id !== was.w) {
       was.w = w.id; was.mag = -1; this.name.textContent = nameFor(w); const n = w.mag, r = roundsOf(n); this.rounds.hidden = !n || !!w.grenade; this.mag.hidden = !n || (!!w.grenade && !m); this.endless.hidden = !n || (!!w.grenade && !!m); this.ammo.classList.toggle('nade', !!w.grenade); this.rounds.style.gridTemplateColumns = `repeat(${r.perRow}, minmax(0, calc(var(--u) * 1.4)))`; this.rounds.style.justifyContent = 'end'; this.rounds.classList.toggle('two', r.rows > 1); this.rounds.replaceChildren(...bits(n));

@@ -88,7 +88,7 @@ export class Brain {
     recoilAt(w, a.spray, R); const far = Math.min(1, 260 / d + 0.35), toYaw = at.yaw + (this.err[0] + this.noise[0]) * far - R[1] * s.recoil, toPitch = at.pitch + (this.err[1] + this.noise[1]) * far + R[0] * s.recoil;
     if (saw > s.react * 0.45) { const [y, x] = this.hand.step(c.yaw, c.pitch, toYaw, toPitch, s.snap, s.turn, DT, [this.ride[0] * s.lead, this.ride[1] * s.lead]); c.yaw += y; c.pitch = clamp(c.pitch + x, -88, 88); }
     // ---- fire: when the shot would go near enough
-    const size = Math.atan((up > 55 && this.want === 'head' ? 5 : 8) / d) / DEG, off = Math.hypot(angleDelta(c.yaw + R[1], at.yaw) * Math.cos(at.pitch * DEG), at.pitch - (c.pitch - R[0])), scope = w.class === 'sniper' && d > 300, close = w.melee ? d < w.melee.stabRange * 0.9 : !w.grenade, speed = len2D(f.player.vel), steady = w.spread.move < 2.5 || speed < w.speed * 0.36 || d < 180 || !(this.pick % 100 < s.stop * 100);
+    const size = Math.atan((up > 55 && this.want === 'head' ? 5 : 8) / d) / DEG, off = Math.hypot(angleDelta(c.yaw + R[1], at.yaw) * Math.cos(at.pitch * DEG), at.pitch - (c.pitch - R[0])), scope = w.class === 'sniper' && d > 300, close = w.melee ? d < w.melee.slashRange * 0.92 : !w.grenade, speed = len2D(f.player.vel), steady = w.spread.move < 2.5 || speed < w.speed * 0.36 || d < 180 || !(this.pick % 100 < s.stop * 100);
     if (a.shots !== this.shots) { this.burst += a.shots - this.shots; this.shots = a.shots; } if (this.hold > 0 && (this.hold -= DT) <= 0) this.burst = 0;
     const most = w.auto ? (d < 320 ? 14 : d < 720 ? 6 : 3) : 1; if (this.burst >= most && this.hold <= 0) this.hold = (w.auto ? (d < 320 ? 0.12 : d < 720 ? 0.28 : 0.42) : w.class === 'sniper' ? 0.05 : 0.09 + d / 6000) * s.pause * this.rng.range(0.7, 1.4);
     if (scope && a.zoom === 0 && a.cycle <= 0 && a.cycleIn <= 0 && a.phase === 'ready' && saw > 0.12) c.buttons |= (this.keys & B.ALT) === 0 ? B.ALT : 0; if (!scope && w.class === 'sniper' && a.zoom > 0) c.buttons |= (this.keys & B.ALT) === 0 ? B.ALT : 0;
@@ -98,7 +98,7 @@ export class Brain {
     else if (w.slot === 1 && g.mag === 0 && d < 700 && s.head > 0.1 && f.arms.items.some((i) => i.w.slot === 2 && i.mag > 0)) c.select = 2; else if (w.slot === 2 && g.mag === 0) c.select = 1;
     // ---- feet
     if ((this.strafeFor -= DT) <= 0) { this.strafeFor = this.rng.range(0.28, 0.95); this.strafe = this.rng.chance(s.strafe) ? this.rng.sign() : 0; } const best = REACH[w.class] ?? 600, stand = !steady && ready && off < 4 && (this.rng.chance(0.5) || speed > 60), sideways = at.yaw + this.strafe * 90; let to: number | null = this.strafe ? sideways : null;
-    if (d > best * 1.5 && saw > 0.5) { const n = this.follow(p, 0.7); if (n !== null) to = n; } else if (d < best * 0.42 && w.class !== 'shotgun') to = at.yaw + 180 - this.strafe * 45; else if (w.class === 'shotgun' && d > 120) to = this.follow(p, 0.4) ?? at.yaw;
+    if (w.melee) { if (d > w.melee.slashRange * 0.7) to = this.follow(p, 0.25) ?? at.yaw; } else if (d > best * 1.5 && saw > 0.5) { const n = this.follow(p, 0.7); if (n !== null) to = n; } else if (d < best * 0.42 && w.class !== 'shotgun') to = at.yaw + 180 - this.strafe * 45; else if (w.class === 'shotgun' && d > 120) to = this.follow(p, 0.4) ?? at.yaw;
     // stopping is quicker against the way of walking
     if (stand) { if (speed > 70) { const v = Math.atan2(f.player.vel.y, f.player.vel.x) / DEG; this.go(c, v + 180); } } else if (to !== null) { if (this.safe(to)) this.go(c, to); else this.strafe *= -1; }
     if (this.low && ready && d > 300) c.buttons |= B.DUCK;

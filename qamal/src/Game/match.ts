@@ -15,21 +15,26 @@ import { eyePos, hullHeight, newMoveState, type MoveState } from '../Player/move
 import { coneOf } from '../Weapons/accuracy.ts';
 import { inHand, newArms, type ArmsEvent, type ArmsState } from '../Weapons/arms.ts';
 import type { Flight, HitGroup } from '../Weapons/ballistics.ts';
-import type { WeaponDef } from '../Weapons/defs.ts';
+import { weapon, type WeaponDef } from '../Weapons/defs.ts';
 import { launchOf, type Launch } from '../Weapons/lob.ts';
 import { chestOf } from './aim.ts';
 import { blastOn, dazzleOf, type Airborne, type AirEvent } from './airborne.ts';
-import { Arena, equip } from './arena.ts';
+import { Arena, equip, issue } from './arena.ts';
 import { foes, newFighter, roomOf, stanceOf, stepFighter, type Fighter } from './fighter.ts';
-import { kitOf } from './kit.ts';
+import { kitFor, kitOf } from './kit.ts';
 import { BOT_NAMES } from './names.ts';
 import type { Command, GameEvent, Mark, Session } from './session.ts';
 import { lookOf, Siege, turn } from './siege.ts';
 
-/** Everybody for themselves, two sides, all people together against the bots, or two sides with a bomb. */
-export type Mode = 'free' | 'teams' | 'together' | 'bomb';
-export const MODES: readonly Mode[] = ['free', 'teams', 'together', 'bomb'];
-export interface Rules { mode: Mode; bots: number; /** Strength of the bots, 0..3. */ level: number; /** Falls of enemies that win a round; with the bomb: rounds that win the match. */ goal: number }
+/**
+ * Everybody for themselves, two sides, all people together against the bots, or two sides with a bomb. In a race every fall
+ * of an enemy gives the next weapon, and snipers all have the same rifle; there, too, everybody is on their own.
+ */
+export type Mode = 'free' | 'teams' | 'together' | 'bomb' | 'race' | 'snipers';
+export const MODES: readonly Mode[] = ['free', 'teams', 'together', 'bomb', 'race', 'snipers'];
+/** Are there no sides in this mode? */
+export const alone = (m: Mode): boolean => m === 'free' || m === 'race' || m === 'snipers';
+export interface Rules { mode: Mode; bots: number; /** Strength of the bots, 0..3. */ level: number; /** Falls of enemies that win a round, in a race the number of weapons; with the bomb: rounds that win the match. */ goal: number }
 
 /** Seconds until the next life, seconds of protection after it, seconds for which the result of a round is shown. */
 export const AGAIN = 3, SAFE = 1.6, RESULT = 9;
@@ -49,7 +54,7 @@ export class Match implements Session {
 
   constructor(place: MapData | Arena, loadout: readonly string[], rules: Rules, seed = 1, nav: NavMesh | null = null, name = '') {
     this.arena = place instanceof Arena ? place : new Arena(place); this.map = this.arena.map; this.world = this.arena.world; this.nav = nav; this.rules = { ...rules }; this.rng = new Rng(seed); this.arena.mend(); this.arena.onGlass = (pane, p, dir) => this.emit({ type: 'glass', pane, p, dir });
-    this.me = newFighter({ id: this.newId(), name, team: rules.mode === 'free' ? 0 : 1, look: 'att', kind: 'me' }, loadout); this.fill(); for (const f of this.all) this.place(f, true); this.arrange(); this.siege?.begin();
+    this.me = newFighter({ id: this.newId(), name, team: alone(rules.mode) ? 0 : 1, look: 'att', kind: 'me' }, loadout); this.fill(); for (const f of this.all) this.place(f, true); this.arrange(); this.siege?.begin();
   }
   /** The player takes part. */
   protected get present(): boolean { return true; }
@@ -70,7 +75,7 @@ export class Match implements Session {
   fill(): void {
     const mine = this.people.filter((f) => f.kind === 'bot'); for (const f of mine.splice(this.rules.bots)) this.drop(f);
     for (let n = mine.length; n < this.rules.bots; n++) {
-      const used = new Set(this.all.map((f) => f.name)), name = this.rng.pick(BOT_NAMES.filter((x) => !used.has(x))) ?? `Бот ${n + 1}`, team = this.rules.mode === 'free' ? 0 : this.rules.mode === 'together' ? 2 : this.smaller(), look = team ? lookOf(team) : n % 3 === 1 ? 'att' : 'def';
+      const used = new Set(this.all.map((f) => f.name)), name = this.rng.pick(BOT_NAMES.filter((x) => !used.has(x))) ?? `Бот ${n + 1}`, team = alone(this.rules.mode) ? 0 : this.rules.mode === 'together' ? 2 : this.smaller(), look = team ? lookOf(team) : n % 3 === 1 ? 'att' : 'def';
       const f = newFighter({ id: this.newId(), name, team, look, kind: 'bot' }, kitOf(this.rng.pick(TASTE), this.rng.pick(['tulki', 'torgai', 'susar', 'aibalta']))); f.dead = this.siege ? Infinity : 0.01; this.people.push(f); if (this.nav) this.brains.set(f, new Brain(f, this, this.rng.int(1, 1e9)));
     }
   }
@@ -88,9 +93,11 @@ export class Match implements Session {
     const list = all.filter((s) => near.every((o) => Math.hypot(o.player.pos.x - s.pos.x, o.player.pos.y - s.pos.y) > 56)).map((s) => { let d = 1500; for (const o of foe) d = Math.min(d, Math.hypot(o.player.pos.x - s.pos.x, o.player.pos.y - s.pos.y) + Math.abs(o.player.pos.z - s.pos.z)); return { s, k: (d < 600 ? d * 4 - 2000 : d) + this.rng.range(0, 700) - (was && Math.hypot(was.x - s.pos.x, was.y - s.pos.y) < 700 ? 900 : 0) }; }).sort((a, b) => b.k - a.k);
     // a place in sight of an enemy is only taken when everything else is far worse
     let at = list[0]?.s ?? all[0]!, best = -Infinity; if (!home) for (const { s, k } of list) { if (k <= best) break; const e = v3(s.pos.x, s.pos.y, s.pos.z + CAM.standEye), score = foe.some((o) => this.world.visible(e, eyePos(o.player))) ? k - 1800 : k; if (score > best) { best = score; at = s; } }
-    f.player = newMoveState(v3(at.pos.x, at.pos.y, at.pos.z + 0.05)); f.yaw = at.yaw; f.pitch = 0; f.hp = 100; f.dead = f.blind = f.sheds = 0; f.works = false; f.safe = SAFE; f.life++; f.arms = newArms(f.arms.items.map((i) => i.w)); this.brains.get(f)?.wake(); if (f === this.me) { this.spawnYaw = at.yaw; if (!first) this.emit({ type: 'spawn' }); } else if (!first) this.emit({ type: 'revive', who: f });
+    f.player = newMoveState(v3(at.pos.x, at.pos.y, at.pos.z + 0.05)); f.yaw = at.yaw; f.pitch = 0; f.hp = 100; f.dead = f.blind = f.sheds = 0; f.works = false; f.safe = SAFE; f.life++; f.arms = newArms(kitFor(this.rules.mode, f.kills)?.map(weapon) ?? f.arms.items.map((i) => i.w)); this.brains.get(f)?.wake(); if (f === this.me) { this.spawnYaw = at.yaw; if (!first) this.emit({ type: 'spawn' }); } else if (!first) this.emit({ type: 'revive', who: f });
   }
-  give(id: string): void { equip(this.me.arms, id); }
+  /** The rules choose the weapons, not the player. */
+  get issued(): boolean { return kitFor(this.rules.mode, 0) !== null; }
+  give(id: string): void { if (!this.issued) equip(this.me.arms, id); }
   marks(): Mark[] { return this.phase === 'end' ? [] : this.people.filter((f) => f.dead <= 0 && f.safe <= 0 && foes(this.me, f)).map((f) => { const p = f.player.pos; return { id: f.id, head: f.head(), chest: v3(p.x, p.y, p.z + chestOf(f)), feet: { ...p }, yaw: f.yaw }; }); }
   /** A new round with a clean table. */
   restart(): void { this.siege?.reset(); this.renew(true); }
@@ -110,6 +117,7 @@ export class Match implements Session {
   }
   protected step(f: Fighter, c: Command): void {
     if (f.dead > 0) { f.blind = Math.max(0, f.blind - DT); f.dead -= DT; if (f.dead <= 0) { f.dead = 0; this.place(f); } return; }
+    const kit = kitFor(this.rules.mode, f.kills); if (kit && kit[0] !== f.arms.items[0]!.w.id) issue(f.arms, kit); // whoever has got further has the next weapon at once
     const s = this.siege, had = f.works; f.works = !!s && s.works(f, (c.buttons & B.USE) !== 0); if (had && !f.works) f.arms.phase = 'none'; f.sheds = s && c.pressed & B.DROP ? SHED : Math.max(0, f.sheds - DT); if (f.works) c = { ...c, buttons: B.DUCK, pressed: 0, select: null };
     const p = f.player.pos, out = this.voice(f), bodies = []; for (const o of this.all) if (o.dead <= 0 && foes(f, o) && Math.abs(o.player.pos.x - p.x) < 120 && Math.abs(o.player.pos.y - p.y) < 120) bodies.push(roomOf(o));
     f.safe = Math.max(0, f.safe - DT); f.blind = Math.max(0, f.blind - DT); stepFighter(f, c, { world: this.world, bodies, rng: this.rng, frozen: this.phase === 'end' || s?.stage === 'ready', busy: f.works, emit: (e) => { out(e); if (e.type === 'falldamage') this.hurt(f, e.amount, null, 'leg', null, v3(0, 0, -1)); else if (e.type === 'fire' || e.type === 'strike') this.use(f, e); else if (e.type === 'toss') this.lob(f, e.w, e.power, c); else if (e.type === 'footstep' && e.loud) this.noise(f, 650); } });
@@ -152,7 +160,10 @@ export class Match implements Session {
     if (o.dead > 0 || (o.safe > 0 && by) || this.phase !== 'play' || this.siege?.stage === 'ready') return false; o.hp = Math.max(0, o.hp - damage); o.hurtAt = this.time; if (by && by !== o) this.brains.get(o)?.feel(by); if (o === this.me) this.emit({ type: 'hurt', amount: damage, ...(by ? { from: { ...(from ?? by.player.pos) } } : {}) });
     if (o.hp > 0) return false; this.fell(o, by, w, group === 'head', dir); return true;
   }
-  protected fell(o: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean, dir: V3): void { o.dead = this.siege ? Infinity : AGAIN; o.deaths++; if (by && by !== o && by.kind !== 'far') by.kills++; this.emit({ type: 'kill', who: o, by, w, head, dir }); if (o === this.me) this.emit({ type: 'died', w }); if (by) this.judge(by); }
+  protected fell(o: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean, dir: V3): void {
+    o.dead = this.siege ? Infinity : AGAIN; o.deaths++; if (by && by !== o && by.kind !== 'far') by.kills++; if (this.rules.mode === 'race' && by && by !== o && w?.melee && o.kills > 0) o.kills--; // the blade sets back
+    this.emit({ type: 'kill', who: o, by, w, head, dir }); if (o === this.me) this.emit({ type: 'died', w }); if (by) this.judge(by);
+  }
   /** Has somebody reached the goal? */
   protected judge(by: Fighter): void { if (this.siege) return; const n = by.team ? this.sides[by.team - 1]! : by.kills; if (n >= this.rules.goal && this.phase !== 'end') this.finish(by.team || by); }
   /** Somebody, or a side, has won. */
