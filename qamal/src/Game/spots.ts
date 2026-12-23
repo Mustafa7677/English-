@@ -105,4 +105,31 @@ export const SPOTS: Record<string, readonly DummySpot[]> = {
     { x: 1120, y: 780, z: 0.03, yaw: 0 },
     { x: 1680, y: 600, z: 0.03, yaw: -90 },
   ],
+  tortbaq: [
+    // the yard before the gate, in sight of the start
+    { x: -210, y: -452, z: 0.03, yaw: -72 },
+    { x: 150, y: -450, z: 0.03, yaw: -90, to: [320, -450], speed: 90 },
+    { x: 440, y: -540, z: 0.03, yaw: -165 },
+    // the walks between the gardens
+    { x: 62, y: -260, z: 0.03, yaw: -76 },
+    { x: -62, y: 170, z: 0.03, yaw: -90 },
+    { x: 440, y: -190, z: 0.03, yaw: -90 },
+    { x: -440, y: -60, z: 0.03, yaw: -90, to: [-440, 170], speed: 120 },
+    { x: 230, y: 68, z: 0.03, yaw: 180, to: [380, 68], speed: 80 },
+    { x: 410, y: 360, z: 0.03, yaw: -90 },
+    // the gallery in the west
+    { x: -640, y: -180, z: 64.03, yaw: -60 },
+    { x: -640, y: 130, z: 64.03, yaw: -90, to: [-640, 330], speed: 110 },
+    { x: -716, y: 20, z: 64.03, yaw: 0 },
+    // the gallery in the east
+    { x: 640, y: -150, z: 64.03, yaw: -120 },
+    { x: 610, y: 210, z: 64.03, yaw: 180 },
+    { x: 690, y: 350, z: 64.03, yaw: -90 },
+    // before the palace
+    { x: -60, y: 690, z: 0.03, yaw: -90, to: [190, 690], speed: 140 },
+    { x: -330, y: 600, z: 0.03, yaw: -80 },
+    { x: 330, y: 470, z: 0.03, yaw: -90 },
+    { x: 650, y: 660, z: 0.03, yaw: -130 },
+    { x: -650, y: 660, z: 0.03, yaw: -50 },
+  ],
 };

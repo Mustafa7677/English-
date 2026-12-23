@@ -4,9 +4,11 @@ import { MeshKit, matMul, matRotate, matTranslate, planeAxes, type Mat, type Pai
 import { BOX_FACES, boxBrush, boxVerts, brushFromPoly, type Brush } from '../Physics/brush.ts';
 import { C, surfaceName } from '../Physics/surfaces.ts';
 import { cross, dot, norm, sub, v3, type V3 } from '../Physics/vec.ts';
+import { archParts, archProfile, type Arch } from './arch.ts';
 import { PROPS } from './props.ts';
+import { recesses } from './recess.ts';
 import type {
-  BuyZone, Callout, DecalDef, Face, GlassPane, LightDef, MapData, MapMeta, MapObject, PropPlacement, ReverbZone, Site, SoundEmitter, Spawn, TeamId, Text3, WaterDef,
+  BuyZone, Callout, DecalDef, Face, GlassPane, LightDef, MapData, MapMeta, MapObject, PropPlacement, Recess, ReverbZone, Site, SoundEmitter, Spawn, Spring, TeamId, Text3, WaterDef,
 } from './types.ts';
 
 export interface Skin {
@@ -26,7 +28,7 @@ export const skin = (s: SkinLike): Skin => (typeof s === 'string' ? { mat: s } :
 export interface Opening {
   /** Distance from the wall's start to the middle of the opening. */
   at: number; w: number; h: number; sill?: number;
-  arch?: 'round' | 'pointed' | 'low'; rise?: number;
+  arch?: Arch; rise?: number;
   /** What closes it. Leave out for a real hole. */
   fill?: string; depth?: number;
   frame?: string; frameTint?: RGB; tint?: RGB;
@@ -52,14 +54,6 @@ export interface WallOpts {
 const FAR = 1e4;
 const uniq = (a: number[]): number[] => [...new Set(a.map((x) => Math.round(x * 1000) / 1000))].sort((x, y) => x - y);
 
-/** Height of an arch above its springing line at normalised offset x in -1..1. */
-export function archProfile(kind: Opening['arch'], x: number): number {
-  const a = Math.min(1, Math.abs(x));
-  if (kind === 'pointed') { const c = 0.55, R = 1 + c; return Math.sqrt(Math.max(0, R * R - (a + c) ** 2)) / Math.sqrt(1 + 2 * c); }
-  if (kind === 'low') return 1 - a * a;
-  return Math.sqrt(Math.max(0, 1 - a * a));
-}
-
 /** Local frame of a wall: x along it, y into the building, z up. */
 export function wallFrame(ax: number, ay: number, bx: number, by: number, z = 0): Mat {
   const l = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / l, uy = (by - ay) / l;
@@ -73,6 +67,7 @@ export class MapBuilder {
   lights: LightDef[] = [];
   glass: GlassPane[] = [];
   waters: WaterDef[] = [];
+  springs: Spring[] = [];
   decals: DecalDef[] = [];
   emitters: SoundEmitter[] = [];
   reverbs: ReverbZone[] = [];
@@ -81,6 +76,7 @@ export class MapBuilder {
   buyZones: BuyZone[] = [];
   callouts: Callout[] = [];
   objects: MapObject[] = [];
+  recesses: Recess[] = [];
   private kits = new Map<string, MeshKit>();
   private counters: Record<string, number> = {};
   private cur = -1;
@@ -370,7 +366,7 @@ export class MapBuilder {
       if (!q.arch) this.quad(P(q.u0, far, q.v1), u, n, w, far, jamb, [false, false, through, true]);
     }
     if (q.arch) {
-      const N = w > 90 ? 14 : w > 44 ? 10 : 6;
+      const N = archParts(w);
       const pt = (i: number): [number, number] => { const x = -1 + (2 * i) / N; return [q.at + (x * w) / 2, vs + rise * archProfile(q.arch, x)]; };
       for (let i = 0; i < N; i++) {
         const [xa, za] = pt(i), [xb, zb] = pt(i + 1);
@@ -401,6 +397,7 @@ export class MapBuilder {
       }
       if (solid && w <= 44 && q.fill === undefined) this.prismB(P, q.u0, q.u1, vs + rise * 0.6, q.v1, t, mat, C.DETAIL);
     }
+    if (q.fill) this.recesses.push(...recesses(q.fill, !q.open, { o: P(q.u0, 0, q.v0), u, n, w, h: q.v1 - q.v0, depth: deep, arch: q.arch, rise, side: jamb.mat }));
     if (q.fill || q.frame || q.extra) {
       const mid = P(q.at, 0, 0);
       OPENING_DECOR.fn?.(this, this.detail(mid.x, mid.y), frame, q, { v0: q.v0, v1: q.v1, spring: vs, rise, deep, t, z0 });
@@ -443,6 +440,7 @@ export class MapBuilder {
         const a = (yaw * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
         this.lights.push({ ...l, pos: v3(x + (l.pos.x * c - l.pos.y * s) * sc, y + (l.pos.x * s + l.pos.y * c) * sc, z + l.pos.z * sc) });
       }
+      if (def.pool) { const q = def.pool, w = q.r * sc; this.water(x - w, y - w, x + w, y + w, z + q.z * sc, q.depth * sc, q.tint, [0.05, 0.03], true); for (const [r, up, low] of q.falls) this.springs.push({ p: v3(x, y, z + up * sc), r: r * sc, low: z + low * sc }); }
       return this;
     }, yaw);
   }
@@ -456,10 +454,10 @@ export class MapBuilder {
   light(x: number, y: number, z: number, color: RGB, power: number, radius = 500, o: { dir?: V3; cone?: number; flicker?: number } = {}): this {
     this.lights.push({ pos: v3(x, y, z), color, power, radius, ...o }); return this;
   }
-  water(x0: number, y0: number, x1: number, y1: number, z: number, depth: number, tint: RGB = [0.16, 0.3, 0.3], flow: [number, number] = [0.3, 0.1]): this {
+  water(x0: number, y0: number, x1: number, y1: number, z: number, depth: number, tint: RGB = [0.16, 0.3, 0.3], flow: [number, number] = [0.3, 0.1], round = false): this {
     return this.object('water', x0, y0, z - depth, x1, y1, z, 'marble', () => {
-      this.waters.push({ x0, y0, x1, y1, z, depth, flow, tint });
-      this.boxB(x0, y0, z - depth, x1, y1, z, 'marble', C.WATER);
+      this.waters.push({ x0, y0, x1, y1, z, depth, flow, tint, ...(round ? { round } : {}) });
+      if (round) this.cylB((x0 + x1) / 2, (y0 + y1) / 2, z - depth, z, (x1 - x0) / 2, 'marble', C.WATER, 16); else this.boxB(x0, y0, z - depth, x1, y1, z, 'marble', C.WATER);
       return this;
     });
   }
@@ -506,8 +504,8 @@ export class MapBuilder {
     }
     return {
       meta: this.meta, faces: this.faces, details: [...this.kits].map(([key, kit]) => ({ key, kit })), brushes: this.brushes, props: this.props,
-      lights: this.lights, glass: this.glass, waters: this.waters, decals: this.decals, emitters: this.emitters, reverbs: this.reverbs,
-      spawns: this.spawns, sites: this.sites, buyZones: this.buyZones, callouts: this.callouts, objects: this.objects, bounds: { x0, y0, z0, x1, y1, z1 },
+      lights: this.lights, glass: this.glass, waters: this.waters, springs: this.springs, decals: this.decals, emitters: this.emitters, reverbs: this.reverbs,
+      spawns: this.spawns, sites: this.sites, buyZones: this.buyZones, callouts: this.callouts, objects: this.objects, recesses: this.recesses, bounds: { x0, y0, z0, x1, y1, z1 },
     };
   }
 }

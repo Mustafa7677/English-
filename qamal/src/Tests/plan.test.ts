@@ -75,6 +75,15 @@ describe('a hall in a house', () => {
     const down = town((p) => { p.ground(0, 0, 400, 200, 128, SAND); p.ground(0, 500, 400, 700, 0, SAND); p.house(0, 200, 400, 500, 320, PLAIN); p.house(-100, -100, 500, 0, 380, PLAIN); p.house(-100, 700, 500, 800, 260, PLAIN); p.house(-100, 0, 0, 700, 300, PLAIN); p.house(400, 0, 500, 700, 300, PLAIN); p.stairway(140, 200, 260, 500, 0, 128, '-y', 120); });
     const all = reach(down.w, 200, 100, 128); expect(all.some((q) => q.y > 600 && Math.abs(q.z) < 2)).toBe(true); expect(solid(down.w, 200, 490, 60)).toBe(false); expect(solid(down.w, 200, 490, 140)).toBe(true); expect(solid(down.w, 200, 210, 230)).toBe(false); expect(solid(down.w, 200, 210, 100)).toBe(true); expect(solid(down.w, 130, 350, 100)).toBe(true);
   });
+  it('keeps its ceiling level over stairs that are open to a room beside them', () => {
+    const { map: m, w: at } = town((p) => { p.ground(0, 0, 200, 400, 0, SAND); ring(p, -400, 0, 200, 400, 320); p.house(-400, 0, 0, 400, 320, PLAIN); p.hall(-300, 200, -24, 380, 64, 150); p.stairway(-160, 80, -24, 200, 0, 64, '-x', 150, { flat: true }); p.hall(-300, 80, -160, 200, 64, 150); p.hall(-24, 80, 0, 200, 0, 120); });
+    // one ceiling at one height, over the lowest step as well, and rock above it
+    const low = facing(m, v3(0, 0, -1), (q) => Math.abs(q.z - 214) < 0.01), over = (x: number, y: number): boolean => low.some((f) => Math.min(...f.p.map((q) => q.x)) < x && Math.max(...f.p.map((q) => q.x)) > x && Math.min(...f.p.map((q) => q.y)) < y && Math.max(...f.p.map((q) => q.y)) > y);
+    for (const [x, y] of [[-30, 140], [-100, 140], [-150, 90], [-200, 140], [-100, 300]] as const) { expect(over(x, y), `${x},${y}`).toBe(true); expect(solid(at, x, y, 208)).toBe(false); expect(solid(at, x, y, 220)).toBe(true); }
+    // above the doorway at the foot of the stairs there is a wall up to the ceiling
+    expect(solid(at, -12, 140, 60)).toBe(false); expect(solid(at, -12, 140, 170)).toBe(true); expect(facing(m, v3(-1, 0, 0), (q) => q.x === -24).some((f) => Math.min(...f.p.map((q) => q.z)) < 170 && Math.max(...f.p.map((q) => q.z)) > 170 && Math.min(...f.p.map((q) => q.y)) < 140 && Math.max(...f.p.map((q) => q.y)) > 140)).toBe(true);
+    expect(reach(at, 100, 200, 0).some((q) => q.z > 63 && q.y > 300)).toBe(true);
+  });
 });
 
 describe('a dome over a hall', () => {

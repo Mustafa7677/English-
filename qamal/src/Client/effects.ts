@@ -3,9 +3,10 @@ import { Rng } from '../Engine/random.ts';
 import { Cases, type CaseKind } from '../Effects/cases.ts';
 import { MARK, Marks } from '../Effects/marks.ts';
 import { KIND, Particles } from '../Effects/particles.ts';
-import { breakPane, explode, glare, hitDust, Loose, markOf, muzzleFire, splash } from '../Effects/recipes.ts';
+import { breakPane, explode, glare, hitDust, Loose, markOf, muzzleFire, splash, trickle } from '../Effects/recipes.ts';
 import { Ripples } from '../Effects/ripples.ts';
 import type { Session, Stage } from '../Game/session.ts';
+import type { Spring } from '../Maps/types.ts';
 import type { RGB } from '../Models/meshKit.ts';
 import { C, MASK, surfaceName } from '../Physics/surfaces.ts';
 import { forwardVec, ma, sub, v3, type V3 } from '../Physics/vec.ts';
@@ -29,12 +30,16 @@ const SOOT = [52, 14] as const;
 export interface Muzzle { p: V3; v: V3 }
 /** Beyond this distance a hit is a few pixels, HU. */
 const FAINT = 1400, MOST_LIGHTS = 4;
+/** Drops that run over the rim of a fountain in a second, and seconds between the rings that they make in its basin. */
+const DROPS = 110, RING = 1.1;
+/** The water of a fountain: drops and seconds that are still due. */
+interface Run { s: Spring; drops: number; ring: number; light?: RGB }
 
 export class Effects {
-  readonly parts: Particles; readonly marks: Marks; readonly cases: Cases; private view: EffectsView; private glass: GlassView; private signs: SignView; private g: GameRenderer; private stage: Stage; private first: FirstPerson; private dummies: DummyView; private r = new Rng(77); private loose = new Loose(); private ripples = new Ripples(RINGS); private t = 0; private much: number; private flashes: Flash[] = []; private lights: PointLight[] = []; private sun: V3; private sunLight: RGB;
+  readonly parts: Particles; readonly marks: Marks; readonly cases: Cases; private view: EffectsView; private glass: GlassView; private signs: SignView; private g: GameRenderer; private stage: Stage; private first: FirstPerson; private dummies: DummyView; private r = new Rng(77); private loose = new Loose(); private ripples = new Ripples(RINGS); private t = 0; private much: number; private flashes: Flash[] = []; private runs: Run[]; private lights: PointLight[] = []; private sun: V3; private sunLight: RGB;
   constructor(g: GameRenderer, layer: LayerOf, stage: Stage, first: FirstPerson, dummies: DummyView, ring: (k: CaseKind, p: V3, speed: number, surface: number) => void) {
     const { game } = stage; this.g = g; this.stage = stage; this.first = first; this.dummies = dummies; this.much = g.q.particles; this.parts = new Particles(Math.round(900 * this.much)); this.marks = new Marks(Math.round(320 * Math.max(0.5, this.much))); this.cases = new Cases(game.world, Math.round(36 * Math.max(0.4, this.much)), ring);
-    this.view = new EffectsView(g, layer, this.parts, this.marks, this.cases); this.glass = new GlassView(g, game.map, this.ripples.data); this.signs = new SignView(g, game.map); const s = g.shared.uSunDir!.value as V3, e = game.map.meta.env; this.sun = v3(s.x, s.y, s.z); this.sunLight = [e.sunColor[0] * e.sunPower, e.sunColor[1] * e.sunPower, e.sunColor[2] * e.sunPower];
+    this.view = new EffectsView(g, layer, this.parts, this.marks, this.cases); this.runs = game.map.springs.map((s) => ({ s, drops: 0, ring: 0 })); this.glass = new GlassView(g, game.map, this.ripples.data); this.signs = new SignView(g, game.map); const s = g.shared.uSunDir!.value as V3, e = game.map.meta.env; this.sun = v3(s.x, s.y, s.z); this.sunLight = [e.sunColor[0] * e.sunPower, e.sunColor[1] * e.sunPower, e.sunColor[2] * e.sunPower];
   }
   private get game(): Session { return this.stage.game; }
   /** How much of something is worth showing at a distance from the eyes. */
@@ -84,8 +89,15 @@ export class Effects {
   /** Dust from under something that falls or lands. */
   puff(p: V3, surface: number, power: number): void { const l = this.light(v3(p.x, p.y, p.z + 6)), c: RGB = ['sand', 'dirt', 'grass'].includes(surfaceName(surface)) ? [0.6, 0.48, 0.32] : [0.52, 0.47, 0.4]; for (let i = Math.round(9 * this.much * Math.min(1.6, power)); i > 0; i--) { const a = this.r.range(0, 6.283), s = this.r.range(25, 85) * power; this.parts.add({ p: v3(p.x + Math.cos(a) * 5, p.y + Math.sin(a) * 5, p.z + 1), v: v3(Math.cos(a) * s, Math.sin(a) * s, this.r.range(4, 22)), size: this.r.range(2, 4), grow: this.r.range(9, 18), life: this.r.range(0.5, 1.1), color: [c[0] * l[0], c[1] * l[1], c[2] * l[2]], alpha: this.r.range(0.12, 0.26), drag: 3.4, spin: this.r.range(-1, 1), rise: 0.12 }); } }
 
+  /** Fountains run as long as somebody is near enough to see it. */
+  private run(dt: number): void {
+    for (const q of this.runs) {
+      const { p, r, low } = q.s; if (this.off(p) > FAINT) continue; const light = (q.light ??= this.light(v3(p.x + r + 6, p.y, p.z + 4))); q.drops += dt * DROPS * this.much * this.share(p); for (; q.drops > 1; q.drops--) trickle(q.s, light, this.r, this.parts.add);
+      if ((q.ring -= dt) > 0) continue; q.ring = RING; const a = this.r.range(0, 6.283), x = p.x + Math.cos(a) * (r + 5), y = p.y + Math.sin(a) * (r + 5); if (this.game.world.contentsAt(v3(x, y, low - 1)) & C.WATER) this.ripples.add(x, y, 0.2);
+    }
+  }
   frame(dt: number): void {
-    this.t += dt; this.parts.step(dt); this.ripples.step(dt); for (let t = dt; t > 1e-6; t -= 1 / 60) this.cases.step(Math.min(t, 1 / 60)); this.lights.length = 0;
+    this.t += dt; this.run(dt); this.parts.step(dt); this.ripples.step(dt); for (let t = dt; t > 1e-6; t -= 1 / 60) this.cases.step(Math.min(t, 1 / 60)); this.lights.length = 0;
     // the graphics card takes few lights, so the nearest flashes count
     this.flashes = this.flashes.filter((f) => f.age <= f.life); if (this.flashes.length > MOST_LIGHTS) this.flashes.sort((a, b) => this.off(a.p) / a.far - this.off(b.p) / b.far).splice(MOST_LIGHTS); for (const f of this.flashes) { const k = (1 - f.age / (f.life * 1.2)) * f.power, [r, g, b] = f.tint; this.lights.push({ x: f.p.x, y: f.p.y, z: f.p.z, radius: f.far, r: r * k, g: g * k, b: b * k }); f.age += dt; } this.g.setLights(this.lights);
   }

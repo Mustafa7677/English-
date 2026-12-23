@@ -1,6 +1,7 @@
 /** Looks around in a town, from every place where somebody can stand, and tells where a wall is missing. */
 import { walkGrid } from '../Bots/navgen.ts';
 import { Rng } from '../Engine/random.ts';
+import { seat } from '../Maps/recess.ts';
 import type { MapData } from '../Maps/types.ts';
 import { C, MASK } from '../Physics/surfaces.ts';
 import { add, cross, dot, norm, scale, sub, v3, type V3 } from '../Physics/vec.ts';
@@ -34,8 +35,8 @@ export function holesIn(map: MapData, looks: number, seed = 7): { seen: number; 
     walls.sweep(e, add(e, scale(d, 6000)), 0, 0, 0, MASK.SIGHT, hit); const solid = hit.hit ? hit.fraction * 6000 : Infinity, owner = hit.brush?.owner ?? -1, tri = rays.trace(e.x, e.y, e.z, d.x, d.y, d.z, 9000), far = tri < 0 ? Infinity : rays.t, f = face(tri);
     if (tri < 0 && !hit.hit && d.z > -0.1 || pane < Math.min(far, solid)) return null; seen++; if (tri < 0 && d.z < -0.1) return { t: hit.hit ? solid : 3000, what: VOID }; if (tri >= 0 && rays.back && f >= 0) return { t: far, what: `the back of ${map.faces[f]!.mat} of ${thing(map.faces[f]!.object)}` };
     if (f >= 0 && far < solid - 30) return { t: far, what: `${map.faces[f]!.mat} of ${thing(map.faces[f]!.object)} that stops nothing` };
-    // towers are round, their solids are not
-    if (far < solid + 40 || thing(owner) === 'minaret') return null; const out = walls.exitPoint(add(e, scale(d, solid + 0.1)), d, 400, MASK.SIGHT); return out && out.dist < 40 ? null : { t: solid, what: `through ${thing(owner)}` };
+    // a door stands back in the wall that it closes; towers are round, their solids are not
+    const end = hit.hit ? dot(sub(seat(map.recesses, { p: add(e, scale(d, solid)), n: { ...hit.normal }, surface: 0 }, d).p, e), d) : solid; if (far < Math.max(solid, end) + 40 || thing(owner) === 'minaret') return null; const out = walls.exitPoint(add(e, scale(d, solid + 0.1)), d, 400, MASK.SIGHT); return out && out.dist < 40 ? null : { t: solid, what: `through ${thing(owner)}` };
   };
   for (let i = 0; i < looks; i++) {
     const c = grid[r.int(0, grid.length - 1)]!, a = r.range(0, Math.PI * 2), up = r.range(-0.95, 0.97), k = Math.sqrt(1 - up * up), e = v3(c.i * 16 + r.range(-7, 7), c.j * 16 + r.range(-7, 7), c.z + (c.crouch ? 46 : 64)), d = v3(Math.cos(a) * k, Math.sin(a) * k, up), w = look(e, d); if (!w) continue;

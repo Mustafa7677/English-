@@ -14,6 +14,8 @@ export interface PropDef {
   build: (k: MeshKit, lod: 0 | 1, variant: number) => void;
   solids?: (variant: number) => PropSolid[];
   lights?: (variant: number) => LightDef[];
+  /** A round pool, and the rims that water runs over: their radius, their height, and the height that it falls to. */
+  pool?: { r: number; z: number; depth: number; tint: RGB; falls: [r: number, z: number, low: number][] };
   /** Foliage sway amount. */
   sway?: number;
   /** Distance after which it is not drawn at all. */
@@ -437,7 +439,9 @@ export const PROPS: Record<string, PropDef> = {
         k.at(0, 0, 73, () => k.lathe([[0, 0], [3, 0], [2, 8], [4, 11], [2.6, 15], [0, 17]], 14, { crease: 60 }));
       });
     },
-    solids: () => [cyl(82, 0, 27), cyl(14, 27, 50), cyl(32, 48, 57), cyl(6, 57, 90)],
+    // a basin one can look into and throw something into
+    solids: () => [cyl(82, 0, 10), ...Array.from({ length: 12 }, (_, i): PropSolid => { const a = (i * Math.PI) / 6; return { ...box(12, 43.9, 10, 27, Math.cos(a) * 76, Math.sin(a) * 76), yaw: i * 30 }; }), cyl(14, 10, 50), cyl(32, 48, 57), cyl(6, 57, 90)],
+    pool: { r: 69.6, z: 22.5, depth: 12.5, tint: [0.1, 0.4, 0.44], falls: [[16.2, 77.4, 56], [33.2, 56.2, 22.5]] },
   },
 };
 

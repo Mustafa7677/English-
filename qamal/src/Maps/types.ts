@@ -1,6 +1,7 @@
 import type { MeshKit, RGB } from '../Models/meshKit.ts';
 import type { Brush } from '../Physics/brush.ts';
 import type { V3 } from '../Physics/vec.ts';
+import type { Arch } from './arch.ts';
 
 export const TEAM = { NONE: 0, ATT: 1, DEF: 2, SPEC: 3 } as const;
 export type TeamId = 0 | 1 | 2 | 3;
@@ -36,7 +37,9 @@ export interface PropPlacement {
 }
 
 export interface GlassPane { corners: [V3, V3, V3, V3]; n: V3; brush: number; tint: RGB; breakable: boolean }
-export interface WaterDef { x0: number; y0: number; x1: number; y1: number; z: number; depth: number; flow: [number, number]; tint: RGB }
+export interface WaterDef { x0: number; y0: number; x1: number; y1: number; z: number; depth: number; flow: [number, number]; tint: RGB; /** A round pool that touches the sides of this square. */ round?: boolean }
+/** Water that runs over the rim of a bowl. */
+export interface Spring { /** Middle of the bowl at the height of its rim. */ p: V3; /** Radius of the rim. */ r: number; /** Height of the water that it falls into. */ low: number }
 export interface DecalDef { kind: string; pos: V3; n: V3; up: V3; w: number; h: number; tint: RGB; alpha: number }
 export interface SoundEmitter { pos: V3; sound: string; radius: number; gain: number }
 export interface Spawn { team: TeamId; pos: V3; yaw: number }
@@ -71,6 +74,12 @@ export interface MapMeta {
   id: string; name: Text3; blurb: Text3; theme: string; env: EnvDef; modes: string[];
 }
 
+/** A hollow in the front of a wall that a door, a window or shutters close. The solid of the wall goes straight across it. */
+export interface Recess {
+  /** Its lower corner in the front of the wall, on the left for somebody who looks at it. */ o: V3; /** Along the wall. */ u: V3; /** Out of the wall. */ n: V3; w: number; h: number; arch: Arch | undefined; /** Height of the arch above its straight sides. */ rise: number;
+  /** Its bottom, HU behind the front of the wall. */ depth: number; /** Where what closes it is seen; negative if it hangs before the wall. */ stop: number; /** What that is made of. */ mat: string; /** What its sides are made of. */ side: string;
+}
+
 export interface MapData {
   meta: MapMeta;
   faces: Face[];
@@ -81,6 +90,7 @@ export interface MapData {
   lights: LightDef[];
   glass: GlassPane[];
   waters: WaterDef[];
+  springs: Spring[];
   decals: DecalDef[];
   emitters: SoundEmitter[];
   reverbs: ReverbZone[];
@@ -89,5 +99,6 @@ export interface MapData {
   buyZones: BuyZone[];
   callouts: Callout[];
   objects: MapObject[];
+  recesses: Recess[];
   bounds: Zone;
 }

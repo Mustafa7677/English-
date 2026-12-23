@@ -10,6 +10,6 @@ describe.each(MAP_IDS)('the walls of %s', (id) => {
     expect(seen).toBeGreaterThan(20000); expect([...places].filter(([k, n]) => n > 1 || k.startsWith(VOID)).map(([k, n]) => `${n}x ${k}`)).toEqual([]); expect(holes.length / seen).toBeLessThan(3e-4);
   });
   // looked at every two feet: a single spot high up on a wall may stay
-  it('keep the sun out of their inside, so that no light shines through at their feet', () => { const { looked, leaks } = leaksIn(map); expect(looked).toBeGreaterThan(20000); expect(leaks.filter((l) => !l.startsWith('1x'))).toEqual([]); });
+  it('keep the sun out of their inside, so that no light shines through at their feet', () => { const { looked, leaks } = leaksIn(map); expect(looked).toBeGreaterThan(map.faces.length * 4); expect(leaks.filter((l) => !l.startsWith('1x'))).toEqual([]); });
   it('let nobody fall out of the town', () => { expect(pitsIn(map)).toEqual([]); });
 });

@@ -1,7 +1,8 @@
 /** The town as a place where bullets and blades land: walls, panes, and whoever stands in the way. */
+import { seat } from '../Maps/recess.ts';
 import type { MapData } from '../Maps/types.ts';
 import { MASK } from '../Physics/surfaces.ts';
-import { dist, forwardVec, ma, norm, v3, type V3 } from '../Physics/vec.ts';
+import { dist, forwardVec, ma, norm, scale, v3, type V3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
 import { fly, type Flight, type HitGroup, type Shootable } from '../Weapons/ballistics.ts';
 import { carried, usable, type ArmsState } from '../Weapons/arms.ts';
@@ -28,7 +29,9 @@ export class Arena {
   smash(brush: number, p: V3, dir: V3): boolean { const i = this.pane.get(brush); return i !== undefined && this.break(i, p, dir); }
 
   /** Sends bullets on their way; panes in between break once `spend` is called with the result. */
-  volley(from: V3, dirs: readonly V3[], w: WeaponDef, bodies: readonly Shootable[]): Flight[] { return dirs.map((d) => fly(this.world, bodies, from, d, w)); }
+  volley(from: V3, dirs: readonly V3[], w: WeaponDef, bodies: readonly Shootable[]): Flight[] { return dirs.map((d) => this.seated(fly(this.world, bodies, from, d, w))); }
+  /** Holes in a door are where the door is, though the solid of the wall goes straight across it. */
+  private seated(f: Flight): Flight { const { recesses } = this.map; for (const i of f.impacts) if (i.kind === 'wall' || i.kind === 'exit') Object.assign(i, seat(recesses, i, i.kind === 'exit' ? scale(f.dir, -1) : f.dir)); return f; }
   /** Panes break and smoke is torn; everything that hit a body is handed over in order. */
   spend(flights: readonly Flight[], onBody: (id: number, damage: number, group: HitGroup, dir: V3, p: V3) => void): void { for (const f of flights) { this.air.pierce(f.from, f.end); for (const i of f.impacts) { if (i.kind === 'glass') this.smash(i.brush!.id, i.p, f.dir); else if (i.kind === 'body') onBody(i.body!, i.damage, i.group!, f.dir, i.p); } } }
 
@@ -45,7 +48,7 @@ export class Arena {
       for (const d of bodies) { const h = d.hit(eye, end); if (h && h.fraction < near) { near = h.fraction; best = { d, n: h.n }; } }
       const p = ma(eye, dir, reach * near);
       if (best) { const a = (best.d.yaw * Math.PI) / 180, back = Math.cos(a) * dir.x + Math.sin(a) * dir.y > 0.5; emit({ type: 'cut', p, n: best.n, surface: best.d.surface, body: true }); return { body: best.d, damage: stab ? (back ? m.stabBack : m.stab) : back ? m.slashBack : m.slash, dir, p }; }
-      if (t.hit && !wall) { wall = { type: 'cut', p, n: { ...t.normal }, surface: t.surface, body: false }; if (t.brush && !shown) this.smash(t.brush.id, p, dir); }
+      if (t.hit && !wall) { wall = { type: 'cut', ...seat(this.map.recesses, { p, n: { ...t.normal }, surface: t.surface }, dir), body: false }; if (t.brush && !shown) this.smash(t.brush.id, p, dir); }
     }
     if (wall) emit(wall); return null;
   }

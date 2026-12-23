@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Face, MapData } from '../Maps/types.ts';
 import { rgbe } from '../Maps/lightData.ts';
 import { faceFrame } from '../Maps/lightmap.ts';
+import { hollows } from '../Maps/recess.ts';
 import type { MeshKit } from '../Models/meshKit.ts';
 import { C } from '../Physics/surfaces.ts';
 import { cross, dot, norm, sub, v3, type V3 } from '../Physics/vec.ts';
@@ -43,22 +44,27 @@ const OVER = 0.02;
 /** An edge that ends within another wall stays this far short of it, HU. Drawn level with that wall's face it would shimmer through. */
 const UNDER = 0.75;
 /** How far the edge from corner `i` moves outwards; `o` points that way. It only draws back where the strip it gives up is out of sight. */
-function reach(f: Face, i: number, o: V3, walls: CollisionWorld): number {
+function reach(f: Face, i: number, o: V3, walls: Walls): number {
   const a = f.p[i]!, b = f.p[(i + 1) % f.p.length]!, n = f.n, back = Math.min(UNDER, Math.max(...f.p.map((q) => -dot(sub(q, a), o))) / 4), at = (p: V3, d: number): V3 => v3(p.x - o.x * d + n.x * 0.5, p.y - o.y * d + n.y * 0.5, p.z - o.z * d + n.z * 0.5);
   return [0.05, back + 0.05].every((d) => walls.covered(at(a, d), at(b, d), C.SOLID)) ? -back : OVER;
 }
 /** The corners of a face as they are drawn: every edge moved within the plane of the face. */
-function drawn(f: Face, walls: CollisionWorld): V3[] {
+function drawn(f: Face, walls: Walls): V3[] {
   const k = f.p.length, out = f.p.map((a, i) => norm(cross(sub(f.p[(i + 1) % k]!, a), f.n))), by = out.map((o, i) => reach(f, i, o, walls));
   return f.p.map((p, i) => {
     const h = (i + k - 1) % k, a = out[h]!, b = out[i]!, x = by[h]!, y = by[i]!, c = dot(a, b), straight = c > 0.98, q = straight ? 1 + c : 1 - c * c, s = straight ? Math.max(x, y) / q : (x - c * y) / q, t = straight ? s : (y - c * x) / q;
     const d = v3(a.x * s + b.x * t, a.y * s + b.y * t, a.z * s + b.z * t), m = Math.min(1, (4 * Math.max(Math.abs(x), Math.abs(y))) / Math.max(1e-9, Math.hypot(d.x, d.y, d.z))); return v3(p.x + d.x * m, p.y + d.y * m, p.z + d.z * m);
   });
 }
-/** Only the walls of a map. Props are left out: they are drawn slimmer than the boxes they stop bullets with. */
-export const wallsOf = (map: Pick<MapData, 'brushes' | 'objects'>): CollisionWorld => new CollisionWorld(map.brushes.filter((b) => b.contents & C.SOLID && !map.objects[b.owner]?.kind.startsWith('prop.')));
+/** What is solid as it is drawn. */
+export type Walls = Pick<CollisionWorld, 'contentsAt' | 'covered'>;
+/** Only the walls of a map, hollow where doors and windows stand back in them. Props are left out: they are drawn slimmer than the boxes they stop bullets with. */
+export function wallsOf(map: Pick<MapData, 'brushes' | 'objects' | 'recesses'>): Walls {
+  const w = new CollisionWorld(map.brushes.filter((b) => b.contents & C.SOLID && !map.objects[b.owner]?.kind.startsWith('prop.'))), open = hollows(map.recesses);
+  return { contentsAt: (p) => { const c = w.contentsAt(p); return c && open(p, p) ? 0 : c; }, covered: (a, b, mask) => w.covered(a, b, mask) && !open(a, b) };
+}
 /** `envOf` gives the reflection capture of a face, `walls` comes from `wallsOf`; lmH = 0 means there is no baked light. */
-export function faceGeometry(faces: Face[], layer: LayerOf, lmW: number, lmH: number, envOf: (f: Face) => number, walls: CollisionWorld): THREE.BufferGeometry {
+export function faceGeometry(faces: Face[], layer: LayerOf, lmW: number, lmH: number, envOf: (f: Face) => number, walls: Walls): THREE.BufferGeometry {
   let n = 0, t = 0;
   for (const f of faces) { n += f.p.length; t += f.p.length - 2; }
   const pos = new Float32Array(n * 3), nor = new Int8Array(n * 4), tan = new Int8Array(n * 4), uv = new Float32Array(n * 2), lm = new Float32Array(n * 2), edge = new Float32Array(n * 4), info = new Uint8Array(n * 4), tint = new Uint8Array(n * 4), con = new Float32Array(n), idx = new Uint32Array(t * 3);

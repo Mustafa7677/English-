@@ -2,6 +2,7 @@
 import { buildOtyrar, OTYRAR_META } from './otyrar.ts';
 import { buildSarai, SARAI_META } from './sarai.ts';
 import { buildTaraz, TARAZ_META } from './taraz.ts';
+import { buildTortbaq, TORTBAQ_META } from './tortbaq.ts';
 import type { MapData, MapMeta } from './types.ts';
 
 /** Where a camera stands and looks. */
@@ -14,6 +15,8 @@ export const MAPS: Record<string, MapEntry> = {
   otyrar: { meta: OTYRAR_META, build: buildOtyrar, view: { x: 700, y: 600, z: 172, yaw: 67, pitch: -6, fov: 50 } },
   // over site A to the tomb with its tent of brick
   taraz: { meta: TARAZ_META, build: buildTaraz, view: { x: 330, y: -560, z: 150, yaw: 250, pitch: -8, fov: 50 } },
+  // over the crates to the fountain and the gate of the palace
+  tortbaq: { meta: TORTBAQ_META, build: buildTortbaq, view: { x: -150, y: -640, z: 130, yaw: 80, pitch: -2, fov: 56 } },
 };
 export const MAP_IDS = Object.keys(MAPS);
 const cache = new Map<string, MapData>();

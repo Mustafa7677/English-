@@ -8,7 +8,8 @@ import { catenary, matMul, matTranslate, rounded, type Mat, type MeshKit, type P
 import { BOX_FACES, brushFromPoly } from '../Physics/brush.ts';
 import { C } from '../Physics/surfaces.ts';
 import { v3, type V3 } from '../Physics/vec.ts';
-import { archProfile, MapBuilder, OPENING_DECOR, skin, wallFrame, type Opening, type Skin, type SkinLike } from './builder.ts';
+import { archParts, archProfile } from './arch.ts';
+import { MapBuilder, OPENING_DECOR, skin, wallFrame, type Opening, type Skin, type SkinLike } from './builder.ts';
 import { stoneColumn, woodColumn } from './props.ts';
 
 // ---------------------------------------------------------------- openings
@@ -50,7 +51,7 @@ const unit = (x: number, y: number): [number, number] => { const l = Math.hypot(
 
 /** Fills an arched or square region with a flat panel at depth y. */
 function panel(k: MeshKit, q: Opening, g: { v0: number; v1: number; spring: number; rise: number }, y: number, inset = 0): void {
-  const seg = q.arch ? 10 : 1, x0 = q.at - q.w / 2 + inset, x1 = q.at + q.w / 2 - inset, w = x1 - x0;
+  const seg = q.arch ? archParts(q.w) : 1, x0 = q.at - q.w / 2 + inset, x1 = q.at + q.w / 2 - inset, w = x1 - x0;
   const top = (t: number): number => (q.arch ? g.spring + g.rise * archProfile(q.arch, -1 + 2 * t) : g.v1) - inset;
   for (let i = 0; i < seg; i++) {
     const a = i / seg, b = (i + 1) / seg;
@@ -153,6 +154,8 @@ OPENING_DECOR.fn = (_b, k, frame, q, g) => {
         break;
       case 'door': case 'gate': {
         const top = q.arch ? g.spring : g.v1 - 3, orn = q.fill === 'door';
+        // dark wood behind the leaves, or daylight would shine through between the planks
+        k.with({ mat: 'beam', tint: [0.16, 0.13, 0.1] }, () => panel(k, { ...q, arch: undefined }, { ...g, v1: q.arch ? g.spring : g.v1 }, y - 0.2));
         if (q.arch) { k.with({ mat: 'darkglass' }, () => panel(k, { ...q }, { ...g, v0: g.spring }, y - 0.4)); lattice(k, q, { ...g, v0: g.spring }, y - 2.4, 6, tint); k.with({ mat: 'beam', tint }, () => k.box(x0, y - 4, g.spring - 3, x1, y - 0.2, g.spring + 3, 0.5)); }
         k.with({ mat: 'beam', tint }, () => band(k, outline(q, g), 0, y - 4.4, y - 0.1, 0.5, -3.4));
         if (w > 44) { doorLeaf(k, x0 + 3.2, q.at - 0.2, g.v0 + 0.6, top - 2, y - 3, tint, 1, orn); doorLeaf(k, q.at + 0.2, x1 - 3.2, g.v0 + 0.6, top - 2, y - 3, tint, -1, orn); } else doorLeaf(k, x0 + 3.2, x1 - 3.2, g.v0 + 0.6, top - 2, y - 3, tint, 1, orn);
@@ -174,7 +177,11 @@ OPENING_DECOR.fn = (_b, k, frame, q, g) => {
       case 'blind':
         k.with({ mat: 'plaster', tint }, () => panel(k, q, g, y - 0.1));
         break;
+      case 'tiles':
+        k.with({ mat: 'ceramic', tint, uv: 1 }, () => panel(k, q, g, y - 0.1));
+        break;
       case 'cloth':
+        k.with({ mat: 'plaster', tint: [0.05, 0.044, 0.038] }, () => panel(k, q, g, y - 0.1));
         k.with({ mat: 'fabric', tint }, () => { const n = 9; for (let i = 0; i < n; i++) { const a = x0 + (w * i) / n, b = x0 + (w * (i + 1)) / n, ya = y - 2 - Math.sin(i * 1.7) * 1.4, yb = y - 2 - Math.sin((i + 1) * 1.7) * 1.4; k.poly([v3(a, ya, g.v0 + 1), v3(b, yb, g.v0 + 1), v3(b, y - 1, g.v1), v3(a, y - 1, g.v1)]); } });
         break;
       default: break;
@@ -215,6 +222,13 @@ OPENING_DECOR.fn = (_b, k, frame, q, g) => {
         break;
       }
       case 'metal': k.with({ mat: 'metalpaint', tint: ft }, () => band(k, outline(q, g), 3, -1.2, 1, 0.4)); break;
+      case 'carved': k.with({ mat: 'beam', tint: ft, uv: 0.8 }, () => {
+        // sawn boards around the windows of timber towns: a head like a low roof with a row of teeth, below the sill an apron of scallops
+        band(k, outline(q, g), 6.5, -2, 1, 0.5); const a = x0 - 10, c = x1 + 10, z = g.v1 + 5.5, m = q.at;
+        k.box(a - 2, -4.4, z, c + 2, 1, z + 3, 0.5); k.extrude([[a, z + 3], [c, z + 3], [c - 2, z + 7], [m + w * 0.2, z + 10], [m + 5, z + 17], [m - 5, z + 17], [m - w * 0.2, z + 10], [a + 2, z + 7]], -3, 1, { bevel: 0.5 }); k.at(m, -3, z + 9.6, () => k.rot('x', 90, () => k.cyl(2.8, 0, 1.4, 8, 0.3)));
+        const n = Math.max(4, Math.round((w + 16) / 6.5)); for (let i = 0; i < n; i++) { const x = a + 2 + ((c - a - 4) * (i + 0.5)) / n; k.box(x - 1.5, -3.6, z - 3, x + 1.5, 1, z, 0.3); }
+        if ((q.sill ?? 0) > 0) { k.box(a - 1, -4.6, g.v0 - 6, c + 1, 1, g.v0 - 2.6, 0.6); const e = Math.max(3, Math.round((w + 12) / 11)), s = (c - a - 6) / e; for (let i = 0; i < e; i++) { const x = a + 3 + s * i; k.extrude([[x, g.v0 - 6], [x, g.v0 - 9.4], [x + s * 0.28, g.v0 - 12.6], [x + s * 0.5, g.v0 - 13.8], [x + s * 0.72, g.v0 - 12.6], [x + s, g.v0 - 9.4], [x + s, g.v0 - 6]], -2, 1, { bevel: 0.3 }); } }
+      }); break;
       default: break;
     }
   });
@@ -337,6 +351,29 @@ function trimSide(b: MapBuilder, ax: number, ay: number, bx: number, by: number,
 }
 
 // ---------------------------------------------------------------- larger elements
+
+/**
+ * A pitched roof of sheet iron over a house whose walls end at z: two slopes that reach over the walls, boards at both ends,
+ * a ridge. Nobody gets up there, so its solid only stops shots and whatever is thrown.
+ */
+export function gable(b: MapBuilder, x0: number, y0: number, x1: number, y1: number, z: number, o: { /** Direction of the ridge. */ along?: 'x' | 'y'; rise?: number; /** How far it reaches over the walls. */ out?: number; sk: SkinLike; end: SkinLike; trim?: BuildStyle['trim']; chimneys?: number }): void {
+  const along = o.along ?? (x1 - x0 >= y1 - y0 ? 'x' : 'y'), half = (along === 'x' ? y1 - y0 : x1 - x0) / 2, L = along === 'x' ? x1 - x0 : y1 - y0, rise = o.rise ?? half * 0.55, out = o.out ?? 12, over = 9, low = z - (out * rise) / half, top = z + rise, trim = o.trim ?? { mat: 'beam', tint: [1.6, 1.55, 1.45] };
+  const eaves = along === 'x' ? [[x0, y0, x1, y0], [x1, y1, x0, y1]] as const : [[x1, y0, x1, y1], [x0, y1, x0, y0]] as const, ends = along === 'x' ? [[x0, y1, x0, y0], [x1, y0, x1, y1]] as const : [[x0, y0, x1, y0], [x1, y1, x0, y1]] as const;
+  b.object('roof', x0 - out, y0 - out, low, x1 + out, y1 + out, top, skin(o.sk).mat, () => {
+    const at = (l: readonly [number, number, number, number]) => { const f = wallFrame(...l); return { f, P: (q: number, d: number, h: number): V3 => v3(f[0]! * q + f[1]! * d + f[3]!, f[4]! * q + f[5]! * d + f[7]!, h), k: b.detail((l[0] + l[2]) / 2, (l[1] + l[3]) / 2) }; }, under: Skin = { mat: 'wood', tint: [0.86, 0.8, 0.72], lm: 64 };
+    const [s, n] = eaves.map((l) => at(l)) as [ReturnType<typeof at>, ReturnType<typeof at>], v = [s.P(0, 0, z), s.P(L, 0, z), s.P(L, half, top), s.P(0, half, top), n.P(L, 0, z), n.P(0, 0, z)]; b.addBrush(brushFromPoly(v, [[0, 1, 2, 3], [5, 4, 3, 2], [0, 3, 4], [1, 5, 2], [0, 4, 5, 1]], C.DETAIL, surf(skin(o.sk).mat)));
+    for (const { f, P, k } of [s, n]) {
+      const q = [P(-over, -out, low + 0.8), P(L + over, -out, low + 0.8), P(L + over, half, top + 0.8), P(-over, half, top + 0.8)]; b.poly(q, { lm: 40, ...skin(o.sk) }); b.poly([...q].reverse().map((p) => v3(p.x, p.y, p.z - 2)), under);
+      k.push(f, () => { k.with(trim, () => k.box(-over, -out - 1.4, low - 4.4, L + over, -out + 0.4, low + 1.6, 0.4)); k.with({ mat: skin(o.sk).mat, tint: skin(o.sk).tint ?? [1, 1, 1] }, () => { if (f === s.f) k.box(-over - 1, half - 5, top - 1.6, L + over + 1, half + 5, top + 2.6, 0.8); }); });
+    }
+    for (const l of ends) {
+      const { f, P, k } = at(l); b.poly([P(0, 0, z), P(half * 2, 0, z), P(half, 0, top)], { lm: 24, ...skin(o.end) });
+      // boards along the edge of the roof, a small window under it
+      k.push(f, () => { k.with(trim, () => { for (const m of [-1, 1]) { const x = (d: number): number => half + m * (half - d); k.extrude([[x(-out), low - 5], [x(-out), low + 1.6], [half, top + 1.6], [half, top - 5.4]], -over - 1.6, -over + 0.4, { bevel: 0.3 }); } k.box(half - 2, -1.6, z, half + 2, 0.6, top - 5, 0.4); k.box(0, -1.6, z - 3, half * 2, 0.6, z + 1, 0.4); }); if (rise > 56) { k.with({ mat: 'darkglass' }, () => k.at(half, -1.8, z + rise * 0.42, () => k.rot('x', 90, () => k.cyl(rise * 0.13, 0, 1, 14)))); k.with(trim, () => k.at(half, -1.6, z + rise * 0.42, () => k.rot('x', 90, () => k.tube(rise * 0.13 + 3, rise * 0.13 - 0.6, 0, 2.4, 14, 0.4)))); } });
+    }
+    for (let i = 0; i < (o.chimneys ?? 0); i++) { const q = L * (i ? 0.76 : 0.27), d = half * (i % 2 ? 1.28 : 0.72), p = s.P(q, d, 0), h = z + rise * (1 - Math.abs(d - half) / half), k = s.k; k.with({ mat: 'brick', tint: [1.7, 1.2, 0.95] }, () => k.box(p.x - 11, p.y - 11, h - 14, p.x + 11, p.y + 11, h + 46, 0.6)); k.with({ mat: 'sandstone', tint: [1.05, 1, 0.94] }, () => k.box(p.x - 13.5, p.y - 13.5, h + 40, p.x + 13.5, p.y + 13.5, h + 45, 0.8)); k.with({ mat: 'plaster', tint: [0.05, 0.045, 0.04] }, () => k.box(p.x - 7, p.y - 7, h + 45, p.x + 7, p.y + 7, h + 46.4, 0)); b.boxB(p.x - 11, p.y - 11, h - 14, p.x + 11, p.y + 11, h + 46, 'brick', C.DETAIL); }
+  });
+}
 
 /** Horizontal moulding along a wall line, interrupted at the given intervals. */
 export function moulding(b: MapBuilder, ax: number, ay: number, bx: number, by: number, z: number, h: number, out: number, mat: string, tint: RGB, gaps: [number, number][] = [], bev = 0.8): void {

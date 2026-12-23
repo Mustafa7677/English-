@@ -16,7 +16,7 @@ interface Rect { x0: number; y0: number; x1: number; y1: number }
 /** A piece of floor, level or rising from z0 to z1 towards `dir`. */
 interface Area extends Rect { z0: number; z1: number; dir: Dir | null; steps: boolean; sk: SkinLike; o: HallOpts; /** Height of the ceiling above the floor; none under the sky. */ h: number | null }
 export interface HallOpts {
-  wall?: SkinLike; floor?: SkinLike; ceil?: SkinLike; /** The ceiling is an arch across the way through; `rise` is its height above the walls. */ arch?: Opening['arch']; rise?: number; /** Ribs under the arch. */ ribs?: number; /** The way through; otherwise found out from the neighbours. */ along?: 'x' | 'y';
+  wall?: SkinLike; floor?: SkinLike; ceil?: SkinLike; /** The ceiling is an arch across the way through; `rise` is its height above the walls. */ arch?: Opening['arch']; rise?: number; /** Ribs under the arch. */ ribs?: number; /** The way through; otherwise found out from the neighbours. */ along?: 'x' | 'y'; /** Over stairs the ceiling stays level instead of following them: for stairs that are open to a room beside them. */ flat?: boolean;
   /** What surrounds its mouth in the front of the house. */ frame?: string; frameTint?: RGB; /** Thickness of the floor. */ thick?: number;
 }
 export interface SideOpts { /** No doors here. */ doors?: boolean; /** Neither doors nor windows. */ plain?: boolean; style?: BuildStyle; /** Further openings; `at` is their x or y in the town. */ ops?: Opening[]; /** Stretches without windows, by x or y. */ avoid?: [number, number][] }
@@ -83,7 +83,7 @@ export class Plan {
   private areaSide(r: Rect): [number, number] | null { const a = r as Partial<Area>; return a.h === undefined ? null : [a.z0!, a.h === null ? Infinity : a.z1! + a.h]; }
   private meets(a: Area, [z0, z1]: [number, number]): boolean { const top = a.h === null ? Infinity : a.z1 + a.h; return Math.min(top, z1) > Math.max(a.z0, z0) || a.h === null && z1 === Infinity; }
   /** The opening that a hall makes in the wall at one of its sides, floor and ceiling. */
-  private section(a: Area, side: Side): [number, number] { const l = lineOf(a, side), z = [level(a, l.ax, l.ay), level(a, l.bx, l.by)]; return [Math.min(...z), Math.max(...z) + a.h!]; }
+  private section(a: Area, side: Side): [number, number] { const l = lineOf(a, side), z = [level(a, l.ax, l.ay), level(a, l.bx, l.by)]; return [Math.min(...z), (a.o.flat ? a.z1 : Math.max(...z)) + a.h!]; }
   private along(a: Area): 'x' | 'y' { if (a.o.along) return a.o.along; const open = (s: Side): boolean => this.pieces(a, s).some((p) => p.area); return open('s') || open('n') ? 'y' : 'x'; }
   /** The part of a wall along `l` that is open because of a hall behind it, at a distance `from` the start of that wall, above the height `foot`. */
   private mouth(a: Area, side: Side, s0: number, s1: number, foot: number, frame: boolean): Opening {
@@ -126,8 +126,8 @@ export class Plan {
     b.object('hall', a.x0, a.y0, a.z0, a.x1, a.y1, a.z1 + h, skin(wall).mat, () => {
       if (a.steps) b.stairs(a.x0, a.y0, a.x1, a.y1, a.z0, a.z1, a.dir!, a.sk, { under: a.z0 - 16 }); else if (a.dir) b.ramp(a.x0, a.y0, a.x1, a.y1, a.z0, a.z1, a.dir, a.sk, { base: a.z0 - thick }); else b.floor(a.x0, a.y0, a.x1, a.y1, a.z0, a.sk, thick);
       if (o.arch) vault(b, a.x0, a.y0, a.x1, a.y1, a.z0 + h - rise, rise, way, ceil, { arch: o.arch, ribs: o.ribs, top: a.z0 + h + 12 });
-      else if (a.dir) this.pitch(a, ceil);
-      else for (const q of this.without(a)) b.box(q.x0, q.y0, a.z0 + h, q.x1, q.y1, a.z0 + h + 12, ceil, { n: null, s: null, e: null, w: null, top: null, bottom: ceil, kind: 'ceiling' });
+      else if (a.dir && !o.flat) this.pitch(a, ceil);
+      else for (const q of this.without(a)) b.box(q.x0, q.y0, a.z1 + h, q.x1, q.y1, a.z1 + h + 12, ceil, { n: null, s: null, e: null, w: null, top: null, bottom: ceil, kind: 'ceiling' });
       for (const s of SIDES) {
         const l = lineOf(a, s), across = s === 's' || s === 'n' ? 'y' : 'x', slanted = a.dir !== null && a.dir[1] !== across, [f0, c0] = slanted ? [a.z0, a.z1 + h] : this.section(a, s), top = o.arch && way !== across ? c0 - rise : c0, opp: Side = s === 's' ? 'n' : s === 'n' ? 's' : s === 'e' ? 'w' : 'e';
         // seen from within the wall runs the other way round

@@ -1,5 +1,6 @@
 /** What comes off a surface when something hits it. */
 import type { Rng } from '../Engine/random.ts';
+import type { Spring } from '../Maps/types.ts';
 import type { RGB } from '../Models/meshKit.ts';
 import { surfaceName, type SurfaceName } from '../Physics/surfaces.ts';
 import { cross, dot, norm, v3, type V3 } from '../Physics/vec.ts';
@@ -60,6 +61,13 @@ export function splash(p: V3, light: RGB, r: Rng, much: number, power: number, a
   for (let n = some(15), i = n; i > 0; i--) { const k = (i - r.next()) / n; add({ ...fling(0.08, 40 + 235 * k, 50 + 235 * k), size: r.range(1.6, 2.1) * (1 - 0.55 * k) * hard, grow: r.range(1, 4), color: times([0.86, 0.95, 0.97], light, r.range(0.95, 1.2)), alpha: r.range(0.5, 0.75), rise: 0.02, spin: r.range(-2, 2) }); } // a jet: broad below, thin at the top
   for (let i = some(22); i > 0; i--) add({ kind: KIND.CHIP, ...fling(0.55, 90, 260), size: r.range(0.13, 0.32), color: times([0.82, 0.95, 1], light, r.range(1, 1.5)), alpha: 0.9, rise: 0, spin: r.range(-9, 9) });
   for (let i = some(3); i > 0; i--) { const a = r.range(0, Math.PI * 2); add({ p: v3(p.x, p.y, p.z + 0.5), v: v3(Math.cos(a) * 14, Math.sin(a) * 14, 0), size: 1.6 * hard, grow: 10, drag: 2, life: r.range(0.35, 0.6), color: times([0.86, 0.94, 0.95], light), alpha: 0.28, rise: 0.05 }); }
+}
+
+/** Threads of water that run over a rim, one drop at a time; where it lands, a little of it jumps up again. */
+export function trickle(s: Spring, light: RGB, r: Rng, add: Add): void {
+  const a = ((r.int(0, 10) + r.range(-0.12, 0.12)) / 11) * Math.PI * 2, c = Math.cos(a), d = Math.sin(a), out = r.range(9, 15), t = Math.sqrt((2 * (s.p.z - s.low)) / GRAVITY);
+  add({ kind: KIND.STREAK, p: v3(s.p.x + c * s.r, s.p.y + d * s.r, s.p.z), v: v3(c * out, d * out, 0), size: r.range(0.22, 0.5), life: t * r.range(1.25, 1.5), color: times([0.8, 0.93, 0.97], light, r.range(0.75, 1.35)), alpha: r.range(0.4, 0.75), gravity: 1, trail: 0.055, rise: 0, floor: s.low });
+  if (r.next() < 0.3) add({ p: v3(s.p.x + c * (s.r + out * t), s.p.y + d * (s.r + out * t), s.low + 0.4), v: v3(c * 5, d * 5, 3), size: r.range(0.8, 1.5), grow: 5, life: r.range(0.25, 0.45), color: times([0.86, 0.95, 0.97], light), alpha: 0.22, drag: 2, rise: 0.1 });
 }
 
 /** A pane bursts: pieces from all over it, thrown along the shot, and fine dust. */

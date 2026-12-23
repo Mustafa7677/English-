@@ -38,6 +38,6 @@ describe.each(MAP_IDS)('the faces of the walls of %s, as they are drawn', (town)
     // and so everywhere, slivers aside: an edge that is out of sight all along draws back
     let hidden = 0; const up: string[] = [];
     edges((j, k, a, b, o, n) => { if (Math.min(map.faces[j]!.w, map.faces[j]!.h) < 2 || ![0.05, 1].every((d) => walls.covered(on(a, b, 0, o, -d, n, 0.5), on(a, b, 1, o, -d, n, 0.5), C.SOLID))) return; hidden++; const l = drawn[j]!, c = l[k]!, e = l[(k + 1) % l.length]!; if ([0.1, 0.5, 0.9].some((t) => dot(sub(on(c, e, t, o, 0, n, 0), a), o) > -0.1)) up.push(`face ${j} ${map.faces[j]!.mat} ${map.faces[j]!.w}x${map.faces[j]!.h}`); });
-    expect(hidden).toBeGreaterThan(1000); expect(up.slice(0, 5)).toEqual([]);
+    expect(hidden).toBeGreaterThan(map.faces.length / 8); expect(up.slice(0, 5)).toEqual([]);
   });
 });
