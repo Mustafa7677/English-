@@ -17,7 +17,7 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 4000,
     assetsInlineLimit: 0,
-    license: { fileName: 'licenses/libraries.md' },
+    license: { fileName: 'licenses/libraries.txt' }, // GitHub Pages turns .md into web pages
   },
   server: { port: 5173, host: true },
   test: {

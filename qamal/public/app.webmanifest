@@ -1,0 +1,18 @@
+{
+  "name": "ҚАМАЛ",
+  "short_name": "ҚАМАЛ",
+  "description": "Боттармен не досыңызбен ойнайтын үш өлшемді атыс ойыны",
+  "lang": "kk",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#15265c",
+  "theme_color": "#15265c",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icons/192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/round.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
