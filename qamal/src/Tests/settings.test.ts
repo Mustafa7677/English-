@@ -9,7 +9,8 @@ describe('settings', () => {
   it('survive being stored', () => { const s = { ...DEFAULTS, sensitivity: 3.2, language: 'ru' as const, primary: 'ayu' }; expect(repair(JSON.parse(JSON.stringify(s)))).toEqual(s); });
   it('are repaired when the stored ones are broken, old or from someone who edited them', () => {
     expect(repair(null)).toEqual(DEFAULTS); expect(repair('hello')).toEqual(DEFAULTS); expect(repair([])).toEqual(DEFAULTS);
-    expect(repair({ sensitivity: 'fast', master: NaN, effects: 7, brightness: -3, language: 'de', quality: 'best', primary: 'tulki', sidearm: 'laser', invertY: 1 })).toEqual({ ...DEFAULTS, effects: 1, brightness: 0.6 });
+    expect(repair({ sensitivity: 'fast', master: NaN, effects: 7, brightness: -3, language: 'de', quality: 'best', primary: 'tulki', sidearm: 'laser', invertY: 1, rate: 'yes' })).toEqual({ ...DEFAULTS, effects: 1, brightness: 0.6 });
+    expect(repair({ invertY: true, rate: true })).toEqual({ ...DEFAULTS, invertY: true, rate: true });
   });
   it('remember the match that was chosen last, within its limits', () => {
     expect(repair({ mode: 'teams', bots: 5, level: 3, name: '  Мадина\n ' })).toEqual({ ...DEFAULTS, mode: 'teams', bots: 5, level: 3, name: 'Мадина' }); expect(repair({ mode: 'war', bots: 99, level: -4, name: 7 })).toEqual({ ...DEFAULTS, bots: 9, level: 0 }); expect(repair({ bots: 2.6, level: 1.2 })).toEqual({ ...DEFAULTS, bots: 3, level: 1 }); expect([...repair({ name: 'ғ'.repeat(90) }).name].length).toBe(16);

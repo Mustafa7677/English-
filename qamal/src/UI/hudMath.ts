@@ -16,3 +16,9 @@ export const beltOf = (items: readonly Carried[], now: Carried): { key: string; 
 export const onRadar = (r: Pick<RadarImage, 'x0' | 'y0' | 'scale'>, x: number, y: number): [number, number] => [(x - r.x0) / r.scale, (r.y0 - y) / r.scale];
 /** Hits in percent, null before the first shot. */
 export const share = (hits: number, shots: number): number | null => (shots > 0 ? Math.round((hits / shots) * 100) : null);
+/** Pictures per second. */
+export class Rate {
+  private n = 0; private t = 0;
+  /** Call once per picture with its length in seconds; tells a number every half a second. */
+  push(dt: number): number | null { this.n++; this.t += dt; if (this.t < 0.5) return null; const r = Math.round(this.n / this.t); this.n = this.t = 0; return r; }
+}

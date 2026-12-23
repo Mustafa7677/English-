@@ -148,7 +148,7 @@ export class App {
   private lend(on: boolean): void { this.signed = on; if (this.client) this.client.helper = on ? new Helper(crypto.getRandomValues(new Uint32Array(1))[0]! & 0x7fffffff) : null; }
   /** Takes over new settings and keeps them. */
   private change(n: Partial<Settings>): void {
-    const s = Object.assign(this.settings, n), c = this.client; this.memory.save(s); this.controls.sensitivity = s.sensitivity; this.controls.invertY = s.invertY; if (c) { c.sound.levels = { master: s.master, effects: s.effects, ambience: s.ambience }; if (n.brightness !== undefined || !Object.keys(n).length) { c.g.setBrightness(s.brightness); if (this.mode === 'pause') c.draw(); } }
+    const s = Object.assign(this.settings, n), c = this.client; this.memory.save(s); this.controls.sensitivity = s.sensitivity; this.controls.invertY = s.invertY; if (this.hud) this.hud.counts = s.rate; if (c) { c.sound.levels = { master: s.master, effects: s.effects, ambience: s.ambience }; if (n.brightness !== undefined || !Object.keys(n).length) { c.g.setBrightness(s.brightness); if (this.mode === 'pause') c.draw(); } }
   }
   /** Between which limits the pace looks for the best picture. A phone begins below its best. */
   private grain(): void { const [least, most] = finest(this.quality, innerWidth, innerHeight, devicePixelRatio || 1); this.pace.range(least, most, this.touch ? least + (most - least) * 0.6 : most); }

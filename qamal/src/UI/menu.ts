@@ -85,6 +85,7 @@ export class Menu {
   // ---------------------------------------------------------------- pages with something to choose
   private title(name: string | HTMLElement, back: () => void = () => this.show(this.home)): HTMLElement { return el('div', 'title', typeof name === 'string' ? el('h2', '', name) : name, button('back', back, say('back'))); }
   private line(box: HTMLElement, key: TextKey, control: HTMLElement, wide = false): void { const l = el('span', '', say(key)); l.id = `set-${key}`; control.setAttribute('aria-labelledby', l.id); if (wide) control.classList.add('wide'); box.append(l, control); }
+  private tick(box: HTMLElement, key: TextKey, k: 'invertY' | 'rate'): void { const i = el('input'); i.type = 'checkbox'; i.checked = this.s[k]; i.addEventListener('change', () => this.d.change({ [k]: i.checked })); this.line(box, key, i); }
   private slide(box: HTMLElement, key: TextKey, k: keyof typeof RANGE, step: number, show: (v: number) => string, lo: number = RANGE[k][0]): void {
     const hi = RANGE[k][1], i = el('input'), o = el('output'), put = (): void => { i.style.setProperty('--share', `${((+i.value - lo) / (hi - lo)) * 100}%`); o.textContent = show(+i.value); }; i.type = 'range'; i.min = String(lo); i.max = String(hi); i.step = String(step); i.value = String(this.s[k]); put(); i.addEventListener('input', () => { put(); this.d.change({ [k]: +i.value }); }); i.addEventListener('change', () => { if (k !== 'sensitivity' && k !== 'brightness') this.d.signal('press'); });
     const l = el('span', '', say(key)); l.id = `set-${key}`; i.setAttribute('aria-labelledby', l.id); box.append(l, el('div', 'slide', i, o));
@@ -96,8 +97,8 @@ export class Menu {
     const s = this.s, one = el('div', 'settings'), two = el('div', 'settings');
     this.choice(one, 'language', Object.entries(LANGUAGES) as [Language, string][], () => s.language, (l) => { this.d.change({ language: l }); this.show('settings'); }, true);
     const apply = button('go wide', () => this.d.apply(), say('apply')), fresh = (): void => { apply.hidden = s.quality === this.loaded; }; if (!this.d.hall()) this.choice(one, 'quality', (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((q) => [q, say(q)] as const), () => s.quality, (q) => { this.d.change({ quality: q }); fresh(); }, true); fresh(); if (!this.d.hall()) one.append(apply);
-    this.slide(two, this.touch ? 'touchSense' : 'sensitivity', 'sensitivity', 0.1, (v) => number(v, 1)); const flip = el('input'); flip.type = 'checkbox'; flip.checked = s.invertY; flip.addEventListener('change', () => this.d.change({ invertY: flip.checked })); this.line(two, 'invert', flip);
-    for (const k of ['master', 'effects', 'ambience', 'brightness'] as const) this.slide(two, k, k, 0.05, (v) => percent(v * 100));
+    this.slide(two, this.touch ? 'touchSense' : 'sensitivity', 'sensitivity', 0.1, (v) => number(v, 1)); this.tick(two, 'invert', 'invertY');
+    for (const k of ['master', 'effects', 'ambience', 'brightness'] as const) this.slide(two, k, k, 0.05, (v) => percent(v * 100)); this.tick(two, 'showRate', 'rate');
     this.sheets([this.title(say('settings')), one], [two, el('div', 'rows', this.d.signed() ? this.row('signOut', () => { this.d.signOut(); this.show('settings'); }, say('signedIn'), 'sign') : this.row('signIn', () => this.show('sign'), '', 'sign'))]);
   }
   /** Login and password stand on top of their sheet: on a phone the keyboard covers everything below. */

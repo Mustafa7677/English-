@@ -4,7 +4,7 @@ import { kitOf } from '../Game/kit.ts';
 import type { Rules } from '../Game/match.ts';
 import { v3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
-import { beltOf, bricksOf, gapOf, onRadar, roundsOf, share } from '../UI/hudMath.ts';
+import { beltOf, bricksOf, gapOf, onRadar, Rate, roundsOf, share } from '../UI/hudMath.ts';
 import { aimedAt, endOf, onScreen, rowsOf, scoreOf, wonBy, woundAt, type Standing } from '../UI/matchMath.ts';
 import { nameFor, setLanguage } from '../UI/text.ts';
 import { newArms } from '../Weapons/arms.ts';
@@ -19,6 +19,11 @@ describe('numbers of the display', () => {
   it('lists what can be taken in hand: grenades in words, with their number, as long as one is left', () => {
     setLanguage('kk'); const a = newArms(kitOf('qasqyr', 'tulki').map((id) => weapon(id))), list = (): string[] => beltOf(a.items, a.items[a.active]!).map((l) => `${l.key} ${l.name}${l.many > 1 ? ` ×${l.many}` : ''}${l.now ? ' *' : ''}`);
     expect(list()).toEqual(['1 QASQYR-762 *', '2 TULKI', '3 QANJAR', '4 Дүмпу', '4 Жарқыл ×2', '4 Тұман']); a.items[3]!.mag = 0; a.items[4]!.mag = 1; a.active = 4; expect(list()).toEqual(['1 QASQYR-762', '2 TULKI', '3 QANJAR', '4 Жарқыл *', '4 Тұман']); setLanguage('en'); expect(nameFor(weapon('he'))).not.toBe('Дүмпу'); expect(nameFor(weapon('qasqyr'))).toBe('QASQYR-762'); setLanguage('kk');
+  });
+  it('counts pictures per second over half a second, so that the number can be read', () => {
+    const r = new Rate(), told: number[] = []; const run = (n: number, dt: number): void => { for (let i = 0; i < n; i++) { const v = r.push(dt); if (v !== null) told.push(v); } };
+    run(90, 1 / 60); expect(told.length).toBeGreaterThanOrEqual(2); expect(told.length).toBeLessThanOrEqual(3); for (const v of told) expect(v).toBe(60); told.length = 0; run(60, 1 / 30); for (const v of told.slice(1)) expect(v).toBe(30);
+    told.length = 0; for (let i = 0; i < 60; i++) run(1, i % 2 ? 1 / 60 : 1 / 30); expect(Math.abs(told.at(-1)! - 40)).toBeLessThanOrEqual(1);
   });
   it('counts accuracy without dividing by nothing', () => { expect(share(0, 0)).toBeNull(); expect(share(3, 4)).toBe(75); expect(share(1, 3)).toBe(33); });
 });

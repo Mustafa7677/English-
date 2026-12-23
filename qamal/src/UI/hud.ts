@@ -6,7 +6,7 @@ import type { RadarImage } from '../Maps/lightData.ts';
 import { Online } from '../Net/online.ts';
 import { inHand } from '../Weapons/arms.ts';
 import { el } from './dom.ts';
-import { beltOf, bricksOf, gapOf, roundsOf, share } from './hudMath.ts';
+import { beltOf, bricksOf, gapOf, Rate, roundsOf, share } from './hudMath.ts';
 import { MatchHud } from './matchHud.ts';
 import { Radar } from './radar.ts';
 import { nameFor, say } from './text.ts';
@@ -18,6 +18,7 @@ const LENS = '<svg viewBox="-100 -100 200 200" aria-hidden="true"><g stroke="#06
 
 export class Hud {
   readonly root = el('div', 'hud'); readonly match: MatchHud; private c: Client; private radar: Radar; private fingers: boolean;
+  /** Shows pictures per second. */ private speed = el('span', 'rate'); private rate = new Rate();
   private place = el('p'); private hp = el('b'); private standing = bits(10); private health: HTMLElement; private mag = el('b'); private name = el('span'); private rounds = el('span', 'rounds'); private ammo: HTMLElement; private score = el('dl', 'plate east score'); private belt = el('ol', 'plate east belt'); private endless = el('span', 'endless', '8');
   private aim = el('div', 'cross', ...bits(4), el('b')); private struck = el('div', 'struck', ...bits(4)); private dealt = el('span', 'dealt'); private hint = el('p', 'hint'); private tips = el('p', 'tips'); private news = el('p', 'news'); private lens = el('div', 'lens');
   private was = { hp: -1, mag: -1, w: '', belt: '', place: '', aim: '', hint: '', line: '' }; private t = 0; private beltUntil = 0; private newsUntil = 0; private tipUntil = -1; private lessons = LESSONS;
@@ -25,8 +26,10 @@ export class Hud {
   constructor(c: Client, radar: RadarImage, fingers: boolean) {
     this.c = c; this.fingers = fingers; this.root.classList.toggle('fingers', fingers); this.radar = new Radar(radar); this.lens.innerHTML = LENS; this.lens.hidden = this.news.hidden = this.hint.hidden = this.tips.hidden = true; for (const e of [this.aim, this.struck, this.dealt]) e.setAttribute('aria-hidden', 'true');
     this.health = el('div', 'plate west health', this.hp, el('span', 'course', ...this.standing)); this.ammo = el('div', 'plate east ammo', this.name, this.rounds, this.mag, this.endless);
-    this.root.append(this.lens, el('div', 'plate west map', this.radar.canvas, this.place), this.score, this.health, this.ammo, this.belt, this.aim, this.struck, this.dealt, this.hint, this.tips, this.news); this.match = new MatchHud(c, this.root); this.relabel();
+    this.root.append(this.lens, el('div', 'plate west map', this.radar.canvas, this.place, this.speed), this.score, this.health, this.ammo, this.belt, this.aim, this.struck, this.dealt, this.hint, this.tips, this.news); this.match = new MatchHud(c, this.root); this.relabel();
   }
+  /** Whether pictures per second are shown. */
+  set counts(yes: boolean) { this.speed.hidden = !yes; }
   /** The small map of another town. */
   chart(r: RadarImage): void { const n = new Radar(r); this.radar.canvas.replaceWith(n.canvas); this.radar = n; this.was.place = this.place.textContent = ''; }
   /** Writes all words anew, after another language was chosen. */
@@ -48,7 +51,7 @@ export class Hud {
 
   /** Call once per picture. */
   frame(dt: number): void {
-    this.t += dt; const m = this.c.match; if (m) this.match.frame(dt, m); const g = this.c.game, a = g.arms, now = inHand(a), w = now.w, was = this.was, first = this.c.first, hp = Math.ceil(g.hp);
+    this.t += dt; const fps = this.rate.push(dt); if (fps !== null && !this.speed.hidden) this.speed.textContent = `${fps} FPS`; const m = this.c.match; if (m) this.match.frame(dt, m); const g = this.c.game, a = g.arms, now = inHand(a), w = now.w, was = this.was, first = this.c.first, hp = Math.ceil(g.hp);
     if (hp !== was.hp) { was.hp = hp; this.hp.textContent = String(hp); const n = bricksOf(g.hp); this.standing.forEach((b, i) => b.classList.toggle('gone', i >= n)); this.health.classList.toggle('low', hp <= 30); this.health.setAttribute('aria-label', `${say('health')} ${hp}`); }
     if (w.id !== was.w) {
       was.w = w.id; was.mag = -1; this.name.textContent = nameFor(w); const n = w.mag, r = roundsOf(n); this.rounds.hidden = !n || !!w.grenade; this.mag.hidden = !n || (!!w.grenade && !m); this.endless.hidden = !n || (!!w.grenade && !!m); this.ammo.classList.toggle('nade', !!w.grenade); this.rounds.style.gridTemplateColumns = `repeat(${r.perRow}, minmax(0, calc(var(--u) * 1.4)))`; this.rounds.style.justifyContent = 'end'; this.rounds.classList.toggle('two', r.rows > 1); this.rounds.replaceChildren(...bits(n));
