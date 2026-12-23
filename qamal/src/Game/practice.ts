@@ -70,7 +70,7 @@ export class Practice implements Session {
   /** A grenade goes off: a blast wounds dummies and the player, a flash blinds. */
   private burst(w: WeaponDef, p: V3): void {
     const me = this.player; if (!w.damage) { if (w.grenade!.trigger === 'time' && this.dead <= 0) this.blind = Math.max(this.blind, dazzleOf(this.air, p, w, eyePos(me), this.cmd.yaw, this.cmd.pitch) * this.shade); return; }
-    this.arena.blast(p, w); for (const d of this.dummies) { const b = d.state === 'up' ? blastOn(this.world, p, w, d.pos, 72) : null; if (b) this.score(d.id, 'chest', b.damage, hurtDummy(d, b.damage, 'chest', b.dir), b.p); }
+    this.arena.blast(p, w.grenade!.radius); for (const d of this.dummies) { const b = d.state === 'up' ? blastOn(this.world, p, w, d.pos, 72) : null; if (b) this.score(d.id, 'chest', b.damage, hurtDummy(d, b.damage, 'chest', b.dir), b.p); }
     const b = this.dead <= 0 ? blastOn(this.world, p, w, me.pos, hullHeight(me)) : null; if (b) this.hurt(b.damage, p, w);
   }
   /** Sends one bullet of the weapon in hand from any point. */

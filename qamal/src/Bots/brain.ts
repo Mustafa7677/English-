@@ -15,6 +15,7 @@ import { eyePos } from '../Player/moveState.ts';
 import { inHand } from '../Weapons/arms.ts';
 import { recoilAt } from '../Weapons/defs.ts';
 import { Lobber } from './lobber.ts';
+import { Mission } from './mission.ts';
 import { LINK, type NavArea, type PathStep } from './navmesh.ts';
 import { quartersOf } from './quarters.ts';
 
@@ -28,6 +29,8 @@ const REACH: Partial<Record<string, number>> = { shotgun: 170, smg: 380, rifle: 
 const ROAM = 0.25, NAMED = 0.5;
 /** Seconds for which a clue is worth following. */
 const FRESH = 9;
+/** For so many seconds it does not try a place again in which it got stuck, and it goes so much farther around it, HU. */
+const AVOID = 40, DETOUR = 2500;
 /** With so many seconds left until a flash has worn off it sees again. */
 const DAZED = 0.5;
 
@@ -39,9 +42,9 @@ export class Brain {
   private f: Fighter; private m: Match; private rng: Rng; private hand = new Hand(); private skill: Skill; private t = 0; private turn = 0;
   /** Since when the enemy is in view, and which part of it. */ private since = 0; private part: 'head' | 'chest' = 'chest'; private want: 'head' | 'chest' = 'chest'; private gone = 0; private err: [number, number] = [0, 0]; private noise: [number, number] = [0, 0]; private was: { yaw: number; pitch: number } | null = null; private ride: [number, number] = [0, 0];
   private way: PathStep[] = []; private step = 0; private goal: V3 | null = null; private wait = 0; private gaze: number | null = null; private glance = 0; private glanceAt = 0;
-  private burst = 0; private hold = 0; private shots = 0; private strafe = 0; private strafeFor = 0; private low = false; private keys = 0; private jump = 0; private stuck = 0; private probe = { x: 0, y: 0, t: 0 }; private aside = { way: 0, t: 0 }; private pick: number; private lobber: Lobber;
+  private burst = 0; private hold = 0; private shots = 0; private strafe = 0; private strafeFor = 0; private low = false; private keys = 0; private jump = 0; private stuck = 0; private probe = { x: 0, y: 0, t: 0 }; private aside = { way: 0, t: 0 }; private pick: number; private lobber: Lobber; private mission: Mission;
 
-  constructor(f: Fighter, m: Match, seed: number) { this.f = f; this.m = m; this.rng = new Rng(seed); this.skill = LEVELS[clamp(m.rules.level, 0, LEVELS.length - 1)]!; this.pick = this.rng.int(0, 1000); this.lobber = new Lobber(f, m, new Rng(seed ^ 0x2f6e2b1)); }
+  constructor(f: Fighter, m: Match, seed: number) { this.f = f; this.m = m; this.rng = new Rng(seed); this.skill = LEVELS[clamp(m.rules.level, 0, LEVELS.length - 1)]!; this.pick = this.rng.int(0, 1000); this.lobber = new Lobber(f, m, new Rng(seed ^ 0x2f6e2b1)); this.mission = new Mission(f, m, new Rng(seed ^ 0x51c3a97)); }
   /** A new life begins. */
   wake(): void { this.pick = this.rng.int(0, 1000); this.foe = null; this.clue = null; this.way = []; this.goal = null; this.wait = this.hold = this.burst = this.jump = this.stuck = this.aside.t = 0; this.hand.rest(); this.keys = 0; this.gaze = null; this.skill = LEVELS[clamp(this.m.rules.level, 0, LEVELS.length - 1)]!; this.shots = this.f.arms.shots; this.lobber.rest(this.t); }
 
@@ -60,15 +63,15 @@ export class Brain {
     this.turn = (this.turn + 1) % all.length; const o = all[this.turn]!; if (o === this.foe || o.dead > 0 || !foes(this.f, o)) return; const near = this.inView(o); if (!Number.isFinite(near) || (this.foe && near > this.inView(this.foe))) return; const p = this.seen(o); if (p) this.meet(o, p);
   }
   private meet(o: Fighter, part: 'head' | 'chest'): void {
-    const s = this.skill, e = eyePos(this.f.player), a = towards(e, o.player.pos.x, o.player.pos.y, o.player.pos.z + 50), off = Math.abs(angleDelta(this.f.yaw, a.yaw)), known = this.clue?.who === o && this.t - this.clue.at < 1.6; this.foe = o; this.part = part; this.since = this.t - (known ? s.react * 0.55 : 0); this.gone = 0; this.was = null; this.ride = [0, 0];
-    const k = s.miss * (0.45 + Math.min(1, off / 60)) * (known ? 0.6 : 1), dir = this.rng.range(0, 6.283); this.err = [Math.cos(dir) * k * this.rng.range(0.6, 1.3), Math.sin(dir) * k * 0.6]; this.want = this.rng.chance(s.head) ? 'head' : 'chest'; this.burst = 0; this.hold = 0; this.low = this.rng.chance(0.12 + 0.1 * s.stop) && a.d > 420; this.strafeFor = 0;
+    const s = this.skill, e = eyePos(this.f.player), a = towards(e, o.player.pos.x, o.player.pos.y, o.player.pos.z + 50), off = Math.abs(angleDelta(this.f.yaw, a.yaw)), known = this.clue?.who === o && this.t - this.clue.at < 1.6, waits = this.watch > 1 && off < 40; this.foe = o; this.part = part; this.since = this.t - (waits ? s.react * 0.7 : known ? s.react * 0.55 : 0); this.gone = 0; this.was = null; this.ride = [0, 0];
+    this.mission.report(o); const k = s.miss * (0.45 + Math.min(1, off / 60)) * (waits ? 0.4 : known ? 0.6 : 1), dir = this.rng.range(0, 6.283); this.err = [Math.cos(dir) * k * this.rng.range(0.6, 1.3), Math.sin(dir) * k * 0.6]; this.want = this.rng.chance(s.head) ? 'head' : 'chest'; this.burst = 0; this.hold = 0; this.low = this.rng.chance(0.12 + 0.1 * s.stop) && a.d > 420; this.strafeFor = 0;
   }
   private lose(fell: boolean): void { if (fell) { this.clue = null; this.wait = this.rng.range(0, 0.6); this.goal = null; this.way = []; } this.foe = null; this.low = false; this.gone = 0; }
 
   // ---------------------------------------------------------------- one tick
   think(): Command {
     this.t += DT; const f = this.f, c: Command = { buttons: 0, pressed: 0, yaw: f.yaw, pitch: f.pitch, select: null }; if (f.dead > 0 || this.m.phase === 'end') return c; this.look(); if (this.clue && this.t - this.clue.at > FRESH) this.clue = null;
-    if (this.foe) this.fight(c, this.foe); else if (f.blind > DAZED) this.stagger(c); else { if (this.clue) this.lobber.consider(this.clue.p, this.skill, this.t); if (!this.lobber.step(c, this.skill, this.hand, this.t)) this.travel(c); } this.hands(c); c.pressed = c.buttons & ~this.keys; this.keys = c.buttons; return c;
+    if (this.foe && !this.mission.sticks()) this.fight(c, this.foe); else if (f.blind > DAZED) this.stagger(c); else { if (this.clue) this.lobber.consider(this.clue.p, this.skill, this.t); if (!this.lobber.step(c, this.skill, this.hand, this.t)) this.travel(c); } this.hands(c); c.pressed = c.buttons & ~this.keys; this.keys = c.buttons; return c;
   }
   private drift = 0; private course = 0; private keep = 0;
   /** Presses the keys for walking so that it goes in a direction of the world. There are only eight ways, so it changes between two of them. */
@@ -107,12 +110,14 @@ export class Brain {
   private travel(c: Command): void {
     const f = this.f, s = this.skill, p = f.player.pos, clue = this.clue, hot = clue && this.t - clue.at < 2.2; let calm = 0.55, yaw = c.yaw, pitch = 0;
     if (this.wait > 0) this.wait -= DT;
-    let to: number | null = null; if (clue && this.wait <= 0) { to = this.follow(clue.p, 0.5); if (Math.hypot(clue.p.x - p.x, clue.p.y - p.y) < 90) { this.clue = null; this.wait = this.rng.range(0.2, 1); this.goal = null; } }
+    const task = this.mission.order(), after = clue && (!task || Math.hypot(clue.p.x - p.x, clue.p.y - p.y) < task.chase);
+    let to: number | null = null; if (after && this.wait <= 0) { to = this.follow(clue.p, 0.5); if (Math.hypot(clue.p.x - p.x, clue.p.y - p.y) < 90) { this.clue = null; this.wait = this.rng.range(0.2, 1); this.goal = null; } }
+    else if (task) { if (Math.hypot(task.to.x - p.x, task.to.y - p.y) > task.near || Math.abs(task.to.z - p.z) > 60) { to = this.follow(task.to, 0.8); this.watch = 0; } else { this.watch += DT; this.gaze = task.gaze; if (task.work) { c.buttons |= B.USE; pitch = 38; } } }
     else if (this.wait <= 0) { if (!this.goal) this.choose(); if (this.goal) { const g = this.goal; to = this.follow(g, 4); if (Math.hypot(g.x - p.x, g.y - p.y) < 40) { this.goal = null; this.wait = this.rng.chance(0.45) ? this.rng.range(0.4, 2.4) * (1.3 - 0.4 * s.stop) : 0; } } }
     if (to !== null) this.go(c, to);
     // ---- eyes: at the clue, along the way, or around
     if (clue) { const a = towards(eyePos(f.player), clue.p.x, clue.p.y, clue.p.z + 55); if (hot || a.d < 700) { yaw = a.yaw; pitch = clamp(a.pitch, -35, 35); calm = hot ? 1 : 0.7; } else if (to !== null) yaw = this.ahead() ?? to; }
-    else { if ((this.glanceAt -= DT) <= 0) { this.glanceAt = this.rng.range(0.7, 2.6); this.glance = this.rng.chance(0.5) ? this.rng.range(-55, 55) : 0; } yaw = (to !== null ? this.ahead() ?? to : this.gaze ?? c.yaw) + this.glance * (to === null ? 1 : 0.7); }
+    else { if ((this.glanceAt -= DT) <= 0) { this.glanceAt = this.rng.range(0.7, 2.6); this.glance = this.rng.chance(0.5) ? this.rng.range(-55, 55) : 0; } yaw = (to !== null ? this.ahead() ?? to : this.gaze ?? c.yaw) + this.glance * (to !== null ? 0.7 : task && this.gaze !== null ? 0.35 : 1); }
     const [y, x] = this.hand.step(c.yaw, c.pitch, yaw, pitch, s.snap * calm, s.turn * Math.max(0.4, calm), DT, [0, 0], 1); c.yaw += y; c.pitch = clamp(c.pitch + x, -88, 88);
     // ---- a quiet moment for a new magazine
     const g = inHand(f.arms); if (f.arms.phase === 'ready' && g.w.mag && g.mag < g.w.mag * (hot ? 0.25 : 0.6) && (this.keys & B.RELOAD) === 0 && (!clue || this.t - clue.at > 1.1)) c.buttons |= B.RELOAD; if (g.w.slot !== 1 && !hot && f.arms.phase === 'ready' && f.arms.items.some((i) => i.w.slot === 1)) c.select = 1; if (f.arms.zoom > 0 && (this.keys & B.ALT) === 0) c.buttons |= B.ALT;
@@ -130,16 +135,16 @@ export class Brain {
   }
 
   // ---------------------------------------------------------------- walking
-  private target = v3(); private until = 0; private from = v3();
+  private target = v3(); private until = 0; private from = v3(); /** Parts of the town in which it has got stuck, and until when it keeps away from them. */ private shun = new Map<number, number>(); /** Seconds for which it has been watching from its post. */ private watch = 0;
   /** Direction to walk in to get to `to`; the way is looked up again at least every `every` seconds when the target moves. */
   private follow(to: V3, every: number): number | null {
     const n = this.m.nav, p = this.f.player.pos; if (!n) return null;
-    if (!this.way.length || (this.t > this.until && Math.hypot(to.x - this.target.x, to.y - this.target.y) > 60)) { const way = n.path(p, to, { taste: (a) => liking(this.pick, a) }); this.target = { ...to }; this.until = this.t + every; this.step = 0; this.from = { ...p }; this.way = way ?? []; if (!way) { this.goal = null; this.clue = null; return null; } }
+    if (!this.way.length || (this.t > this.until && Math.hypot(to.x - this.target.x, to.y - this.target.y) > 60)) { const way = n.path(p, to, { taste: (a) => liking(this.pick, a), danger: (id) => ((this.shun.get(id) ?? 0) > this.t ? DETOUR : 0) }); this.target = { ...to }; this.until = this.t + every; this.step = 0; this.from = { ...p }; this.way = way ?? []; if (!way) { this.goal = null; this.clue = null; return null; } }
     // a ledge counts as reached only from above; until then it keeps pushing towards it
     let s = this.way[this.step]!; while (this.step < this.way.length - 1 && Math.hypot(s.x - p.x, s.y - p.y) < (s.kind === LINK.JUMP ? 26 : 12) && (s.kind === LINK.JUMP ? p.z > s.z - 6 && this.f.player.onGround : Math.abs(s.z - p.z) < 70)) { this.from = s; s = this.way[++this.step]!; }
     if (s.kind === LINK.JUMP && Math.hypot(s.x - p.x, s.y - p.y) < 50 && p.z < s.z - 6) this.jump = Math.max(this.jump, 0.3);
     // ---- stuck?
-    const b = this.probe; if (this.t - b.t > 0.5) { const d = Math.hypot(p.x - b.x, p.y - b.y); this.stuck = this.t - b.t < 0.8 && d < 16 ? this.stuck + 1 : 0; this.probe = { x: p.x, y: p.y, t: this.t }; if (this.stuck === 1) { this.jump = 0.45; this.way = []; } else if (this.stuck > 1) { this.aside = { way: this.rng.pick([90, -90, 135, -135, 180]), t: this.rng.range(0.25, 0.6) }; this.way = this.stuck > 2 ? [] : this.way; if (this.stuck > 4) { this.goal = null; this.clue = null; this.stuck = 0; } } if (!this.way.length) return null; }
+    const b = this.probe; if (this.t - b.t > 0.5) { const d = Math.hypot(p.x - b.x, p.y - b.y); this.stuck = this.t - b.t < 0.8 && d < 16 ? this.stuck + 1 : 0; this.probe = { x: p.x, y: p.y, t: this.t }; if (this.stuck === 1) { this.jump = 0.45; this.way = []; } else if (this.stuck > 1) { this.shun.set(s.area, this.t + AVOID); this.aside = { way: this.rng.pick([90, -90, 135, -135, 180]), t: this.rng.range(0.25, 0.6) }; this.way = this.stuck > 2 ? [] : this.way; if (this.stuck > 4) { this.goal = null; this.clue = null; this.stuck = 0; } } if (!this.way.length) return null; }
     // towards a point on the line a little ahead, not straight to its end: next to a corner every inch counts
     const lx = s.x - this.from.x, ly = s.y - this.from.y, l = Math.hypot(lx, ly), v = len2D(this.f.player.vel), at = l > 1 ? clamp(((p.x - this.from.x) * lx + (p.y - this.from.y) * ly) / l + (v < 50 ? 7 : 34), 0, l) / l : 1, yaw = Math.atan2(this.from.y + ly * at - p.y, this.from.x + lx * at - p.x) / DEG; if (this.aside.t > 0) { this.aside.t -= DT; if (this.safe(yaw + this.aside.way)) return yaw + this.aside.way; } return yaw;
   }

@@ -49,7 +49,7 @@ export class Airborne {
   sees(a: V3, b: V3): boolean { return this.place.world.visible(a, b) && (!this.clouds.length || this.murk(a, b) <= LOB.blind); }
   /** The way of a bullet. */
   pierce(a: V3, b: V3): void { for (const c of this.clouds) c.pierce(a, b); }
-  blow(p: V3, w: WeaponDef): void { for (const c of this.clouds) c.blow(p, w.grenade!.radius); }
+  blow(p: V3, radius: number): void { for (const c of this.clouds) c.blow(p, radius); }
 }
 
 /** What a blast does to somebody at `feet` who is so tall; null if it does not reach them. */

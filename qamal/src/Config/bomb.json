@@ -1,0 +1,18 @@
+{
+  "meta": { "description": "The mode with the bomb: how long everything takes and how far it reaches. How hard the bomb hits is in weapons/resonator.json.", "gameVersion": "own" },
+  "params": {
+    "ready": { "value": 4, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "Before a round nobody can move or be hurt." },
+    "round": { "value": 100, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "Time to plant the bomb." },
+    "plant": { "value": 3.2, "unit": "s", "source": "own", "confidence": "DESIGN" },
+    "fuse": { "value": 40, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "From the moment in which it is planted until it goes off." },
+    "defuse": { "value": 6, "unit": "s", "source": "own", "confidence": "DESIGN" },
+    "shown": { "value": 5.5, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "How long the result of a round is shown." },
+    "reach": { "value": 64, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Whoever defuses is not farther away than this." },
+    "grab": { "value": 40, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "An attacker who comes so near takes the bomb that lies there." },
+    "keep": { "value": 1.2, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "It does not jump back into the hands that have just put it down." },
+    "toss": { "value": 76, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "So far ahead it is put down for others." },
+    "ahead": { "value": 20, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "So far ahead it is planted." },
+    "blast": { "value": 1300, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Farther away it hurts nobody, and walls do not help." },
+    "fresh": { "value": 10, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "Whoever comes into a room so soon after the start of a round still takes part in it." }
+  }
+}

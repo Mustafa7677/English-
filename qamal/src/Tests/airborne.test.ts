@@ -42,7 +42,7 @@ describe('sight across the town', () => {
   it('ends at walls and in smoke', () => {
     const y = new Yard(box(500, -500, 0, 540, 500, 300)), { air } = y.a, a = v3(-300, 0, 64), b = v3(400, 0, 64); expect(air.sees(a, b)).toBe(true); expect(air.sees(a, v3(700, 0, 64))).toBe(false); y.lob(SMOKE, 0, 60, 0).wait(5); expect(air.clouds).toHaveLength(1); expect(air.sees(a, b)).toBe(false); expect(air.murk(a, b)).toBeGreaterThan(LOB.blind); expect(air.sees(v3(-300, 300, 64), v3(400, 300, 64))).toBe(true);
   });
-  it('opens for a moment where a blast has blown the smoke away', () => { const y = new Yard().lob(SMOKE, 0, 60, 0).wait(5), a = v3(-300, 0, 64), b = v3(400, 0, 64), at = y.a.air.clouds[0]!.pos; y.a.air.blow({ ...at }, HE); y.wait(0.1); expect(y.a.air.sees(a, b)).toBe(true); y.wait(LOB.blastGap); expect(y.a.air.sees(a, b)).toBe(false); });
+  it('opens for a moment where a blast has blown the smoke away', () => { const y = new Yard().lob(SMOKE, 0, 60, 0).wait(5), a = v3(-300, 0, 64), b = v3(400, 0, 64), at = y.a.air.clouds[0]!.pos; y.a.air.blow({ ...at }, HE.grenade!.radius); y.wait(0.1); expect(y.a.air.sees(a, b)).toBe(true); y.wait(LOB.blastGap); expect(y.a.air.sees(a, b)).toBe(false); });
 });
 
 describe('a blast', () => {

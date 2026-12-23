@@ -36,8 +36,8 @@ export class Arena {
   spend(flights: readonly Flight[], onBody: (id: number, damage: number, group: HitGroup, dir: V3, p: V3) => void): void { for (const f of flights) { this.air.pierce(f.from, f.end); for (const i of f.impacts) { if (i.kind === 'glass') this.smash(i.brush!.id, i.p, f.dir); else if (i.kind === 'body') onBody(i.body!, i.damage, i.group!, f.dir, i.p); } } }
 
   /** What a blast does to the town: panes near by break, smoke is blown away. */
-  blast(p: V3, w: WeaponDef): void {
-    this.air.blow(p, w); const r = w.grenade!.radius * SHATTER, from = v3(p.x, p.y, p.z + 4); this.map.glass.forEach((g, i) => { const [a, , c] = g.corners, m = v3((a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2), d = dist(from, m); if (d < r && this.world.visible(from, m)) this.break(i, m, norm(v3(m.x - p.x, m.y - p.y, m.z - p.z))); });
+  blast(p: V3, radius: number): void {
+    this.air.blow(p, radius); const r = radius * SHATTER, from = v3(p.x, p.y, p.z + 4); this.map.glass.forEach((g, i) => { const [a, , c] = g.corners, m = v3((a.x + c.x) / 2, (a.y + c.y) / 2, (a.z + c.z) / 2), d = dist(from, m); if (d < r && this.world.visible(from, m)) this.break(i, m, norm(v3(m.x - p.x, m.y - p.y, m.z - p.z))); });
   }
 
   /** A blade reaches out. The first body in its way is returned; walls and panes answer by themselves, but a blade that is only `shown` breaks nothing. */

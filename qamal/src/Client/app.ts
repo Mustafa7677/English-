@@ -23,8 +23,8 @@ import { enter, holds } from './pass.ts';
 import { guessQuality, Memory, Way, type Settings } from './settings.ts';
 
 type State = 'laying' | 'menu' | 'play' | 'pause' | 'trouble';
-/** Falls that win a round. */
-const GOAL: Record<Mode, number> = { free: 20, teams: 40, together: 40 };
+/** Falls that win a round; with the bomb: rounds that win the match. */
+const GOAL: Record<Mode, number> = { free: 20, teams: 40, together: 40, bomb: 6 };
 /** Seconds that whoever comes into a room waits for a word before it counts as empty. */
 const HUSH = 4;
 /** Seconds that others may take to load the town into which a room goes. */

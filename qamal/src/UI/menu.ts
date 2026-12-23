@@ -19,7 +19,7 @@ const PARENT: Partial<Record<Page, Page>> = { rules: 'friend', sign: 'settings' 
 export interface Hall { code: string; /** This page has opened it. */ mine: boolean; state: 'going' | 'empty' | 'open' | 'failed'; /** What went wrong. */ why: TextKey | null; rules: Rules | null; people: { name: string; /** Plays already. */ here: boolean; me: boolean }[]; /** This page keeps the room, so it can begin a new round. */ keeper: boolean }
 /** What the pages can ask for. */
 export interface Deeds {
-  /** Goes on with what was played. */ play(): void; practise(): void; /** Begins a match with bots. */ fight(): void; again(): void; /** Back to the first page; the match is over. */ leave(): void; /** Falls that win a round. */ goal(m: Mode): number;
+  /** Goes on with what was played. */ play(): void; practise(): void; /** Begins a match with bots. */ fight(): void; again(): void; /** Back to the first page; the match is over. */ leave(): void; /** What wins: falls, or rounds with the bomb. */ goal(m: Mode): number;
   take(id: string): void; change(s: Partial<Settings>): void; /** Loads the town anew with another picture quality. */ apply(): void; reload(): void;
   full(): void; isFull(): boolean; canFull: boolean; signal(kind: 'press' | 'hover'): void; /** The wall has to cover everything; the page needs a second sheet, or the room of the name. */ cover(yes: boolean, two: boolean, bare?: boolean): void; /** What is played. */ now(): 'practice' | 'match';
   /** The town that is there. */ town(): string; /** Goes to another one, then shows the page `back`. */ travel(id: string, back: Page): void;
@@ -28,7 +28,7 @@ export interface Deeds {
 }
 const PRIMARIES = WEAPONS.filter((w) => w.slot === 1).map((w) => w.id), SIDEARMS = WEAPONS.filter((w) => w.slot === 2).map((w) => w.id);
 export const LEVEL_NAMES: readonly TextKey[] = ['easy', 'medium', 'hard', 'pro'];
-const RULE: Record<Mode, TextKey> = { free: 'freeRule', teams: 'teamRule', together: 'togetherRule' };
+const RULE: Record<Mode, TextKey> = { free: 'freeRule', teams: 'teamRule', together: 'togetherRule', bomb: 'bombRule' };
 
 export class Menu {
   readonly root = el('main', 'menu'); readonly rack = el('section', 'rack'); readonly gallery = new Gallery([...PRIMARIES, ...SIDEARMS]); page: Page | 'laying' | 'trouble' | null = null;
@@ -115,7 +115,7 @@ export class Menu {
   }
   /** How a match with bots is played, or the one in a room of one's own. */
   private match(room: boolean): void {
-    const s = this.s, m = room ? 'roomMode' : 'mode', box = el('div', 'settings'); this.choice(box, 'mode', (room ? MODES : MODES.slice(0, 2)).map((x) => [x, say(x)] as const), () => s[m], (x) => { this.d.change({ [m]: x, ...(x === 'together' && !s.roomBots ? { roomBots: 4 } : {}) }); this.show(this.page as Page); if (!this.touch) this.root.querySelector<HTMLElement>('.choice [aria-pressed=true]')?.focus(); }, true);
+    const s = this.s, m = room ? 'roomMode' : 'mode', box = el('div', 'settings'); this.choice(box, 'mode', MODES.filter((x) => room || x !== 'together').map((x) => [x, say(x)] as const), () => s[m], (x) => { this.d.change({ [m]: x, ...(x === 'together' && !s.roomBots ? { roomBots: 4 } : {}) }); this.show(this.page as Page); if (!this.touch) this.root.querySelector<HTMLElement>('.choice [aria-pressed=true]')?.focus(); }, true);
     this.slide(box, 'howMany', room ? 'roomBots' : 'bots', 1, String, room && s.roomMode === 'together' ? 1 : undefined); this.choice(box, 'strength', LEVEL_NAMES.map((n, i) => [i, say(n)] as const), () => s.level, (level) => this.d.change({ level }), true);
     this.sheets([this.title(say(room ? 'roomRules' : 'withBots'), room ? () => this.show('friend') : undefined), el('p', 'lead', say(RULE[s[m]], this.d.goal(s[m]))), button('go', () => (room ? this.d.meet(null, true) : this.d.fight()), say(room ? 'openRoom' : 'begin'))], [el('div', 'rows', this.road()), box]);
   }
