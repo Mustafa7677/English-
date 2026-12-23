@@ -15,6 +15,11 @@ const FOLD = 0.22;
 /** Samples along each side of a pixel. */
 const FINE = 2;
 
+/** Longest weapon with some air around it, in units, and the smallest scale of a drawing. */
+const LONGEST = 52, LEAST = 1;
+/** CSS pixels per unit at which the longest weapon fits into its half of the rack in a window of this size; `u` is a course of the wall. While an upright phone shows its keyboard, the window is wider than high and yet has no room beside the menu. */
+export const scaleIn = (width: number, height: number, u: number): number => Math.max(LEAST, Math.min(u * 0.8, (width > height ? width - 85 * u : width - 10 * u) / 2 / LONGEST));
+
 export function sideView(g: PartKit, k: number): Picture {
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; const kits = [...g.parts].filter(([n]) => !HIDDEN.has(n)).map(([, p]) => p.kit);
   for (const { pos } of kits) for (let i = 0; i < pos.length; i += 3) { x0 = Math.min(x0, pos[i]!); x1 = Math.max(x1, pos[i]!); z0 = Math.min(z0, pos[i + 2]!); z1 = Math.max(z1, pos[i + 2]!); }

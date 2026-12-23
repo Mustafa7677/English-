@@ -20,7 +20,7 @@ canvas { display: block; }
 .wall { pointer-events: none; }
 [hidden] { display: none !important; }
 p, h1, h2, h3, dl, dd, dt, ol, ul { margin: 0; padding: 0; }
-button, input { font: inherit; color: inherit; }
+button, input { font: inherit; color: inherit; } input { scroll-margin: calc(var(--u) * 2) 0; }
 button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; touch-action: manipulation; }
 :focus-visible { outline: max(2px, calc(var(--u) * .3)) solid var(--lapis); outline-offset: 3px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

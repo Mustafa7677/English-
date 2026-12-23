@@ -11,6 +11,7 @@ import { weapon, WEAPONS } from '../Weapons/defs.ts';
 import { columns } from './bricks.ts';
 import { button, el } from './dom.ts';
 import { Gallery } from './gallery.ts';
+import { scaleIn } from './sideView.ts';
 import { language, say, setLanguage, type TextKey } from './text.ts';
 
 export type Page = 'main' | 'pause' | 'settings' | 'sign' | 'rack' | 'maps' | 'bots' | 'friend' | 'rules' | 'room';
@@ -53,8 +54,8 @@ export class Menu {
     this.look = () => {}; if (page === 'main' || page === 'pause' || page === 'room') this.home = page; const back = this.page && this.page !== 'laying' && this.page !== 'trouble' && this.page !== this.home ? this.page : null; this.page = page; this.root.hidden = false; const whole = page === 'rack' || page === 'maps'; this.rack.hidden = !whole; this.rack.classList.toggle('towns', page === 'maps'); this.d.cover(whole, !whole, page === 'rack'); document.documentElement.lang = this.s.language; setLanguage(this.s.language);
     if (page === 'settings') this.settings(); else if (page === 'sign') this.sign(); else if (page === 'rack') this.weapons(); else if (page === 'maps') this.towns(); else if (page === 'bots' || page === 'rules') this.match(page === 'rules'); else if (page === 'friend') this.friend(); else if (page === 'room') this.room(); else this.first(); this.root.scrollTop = 0; const at = back && (page === this.home || this.up(back) === page) ? this.root.querySelector<HTMLElement>(`[data-to=${back}]`) : this.root.querySelector<HTMLElement>('[data-start]') ?? this.root.querySelector<HTMLElement>('.go') ?? this.root.querySelector<HTMLElement>('button'); if (back || !this.touch) at?.focus({ preventScroll: true });
   }
-  /** The screen has another shape. The longest weapon has to fit into its half of the rack; `u` is a course of the wall. */
-  fit(u: number): void { const w = innerWidth > innerHeight ? innerWidth - 85 * u : innerWidth - 10 * u; this.gallery.fit(Math.min(u * 0.8, w / 2 / 52)); this.spread(); }
+  /** The screen has another shape; `u` is a course of the wall. A field in which somebody types stays in sight when the keyboard takes its part of the screen. */
+  fit(u: number): void { this.gallery.fit(scaleIn(innerWidth, innerHeight, u)); this.spread(); const at = document.activeElement; if (at instanceof HTMLInputElement && at.matches('[type=text], [type=password], :not([type])')) at.scrollIntoView({ block: 'nearest' }); }
   hide(): void { this.page = null; this.root.hidden = this.rack.hidden = true; }
   /** How far loading is. */
   laying(key: TextKey, share: number): void {
