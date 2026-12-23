@@ -3,7 +3,7 @@ import { Rng } from '../Engine/random.ts';
 import { Cases, type CaseKind } from '../Effects/cases.ts';
 import { MARK, Marks } from '../Effects/marks.ts';
 import { KIND, Particles } from '../Effects/particles.ts';
-import { breakPane, explode, glare, hitDust, Loose, markOf, muzzleFire, splash, trickle } from '../Effects/recipes.ts';
+import { breakPane, erupt, explode, glare, hitDust, Loose, markOf, muzzleFire, splash, trickle } from '../Effects/recipes.ts';
 import { Ripples } from '../Effects/ripples.ts';
 import type { Session, Stage } from '../Game/session.ts';
 import type { Spring } from '../Maps/types.ts';
@@ -23,9 +23,9 @@ import type { FirstPerson } from './firstPerson.ts';
 /** Speed and length of a visible bullet trail, HU/s and HU. */
 const TRACER = { speed: 9000, length: 340 };
 interface Flash { p: V3; power: number; age: number; /** Seconds. */ life: number; /** HU. */ far: number; tint: RGB }
-const FIRE: RGB = [30, 19, 9], WHITE: RGB = [30, 29, 27];
+const FIRE: RGB = [30, 19, 9], WHITE: RGB = [30, 29, 27], EMBER: RGB = [30, 10, 2];
 /** Largest and smallest spot of soot under a blast, HU. */
-const SOOT = [52, 14] as const;
+const SOOT = [52, 14] as const, PIT = 130;
 /** Whose shot it is, if not the player's: where the muzzle is and how the body moves. */
 export interface Muzzle { p: V3; v: V3 }
 /** Beyond this distance a hit is a few pixels, HU. */
@@ -77,9 +77,13 @@ export class Effects {
     if (w.damage) { if (!pool) { explode(p, l, this.r, k, floor, this.parts.add); this.soot(up); } this.flashes.push({ p: v3(p.x, p.y, p.z + 24), power: 9, age: 0, life: 0.17, far: 950, tint: FIRE }); }
     else if (blinds) { glare(p, l, this.r, k, floor, this.parts.add); this.flashes.push({ p: v3(p.x, p.y, p.z + 24), power: 22, age: 0, life: 0.13, far: 1500, tint: WHITE }); } else if (!pool) this.puff(p, 0, 0.9);
   }
+  /** The bomb goes off. */
+  erupt(p: V3): void { const up = v3(p.x, p.y, p.z + 6), l = this.light(v3(p.x, p.y, p.z + 40)); erupt(p, l, this.r, Math.max(0.6, this.much), this.ground(up), this.parts.add); this.soot(up, PIT); this.flashes.push({ p: v3(p.x, p.y, p.z + 70), power: 30, age: 0, life: 0.55, far: 2800, tint: FIRE }); }
+  /** It lights up its surroundings with every beep. */
+  blink(p: V3): void { this.flashes.push({ p: v3(p.x, p.y, p.z + 12), power: 0.9, age: 0, life: 0.13, far: 190, tint: EMBER }); }
   /** Soot on the ground, only as large as the ground is even and free around it. */
-  private soot(p: V3): void {
-    const { world } = this.game, t = world.ray(p, v3(p.x, p.y, p.z - 60), MASK.SHOT); if (!t.hit || t.normal.z < 0.7 || t.contents & C.WATER) return; const n = { ...t.normal }, at = { ...t.end }, over = ma(at, n, 4); let size: number = SOOT[0];
+  private soot(p: V3, most: number = SOOT[0]): void {
+    const { world } = this.game, t = world.ray(p, v3(p.x, p.y, p.z - 60), MASK.SHOT); if (!t.hit || t.normal.z < 0.7 || t.contents & C.WATER) return; const n = { ...t.normal }, at = { ...t.end }, over = ma(at, n, 4); let size = most;
     const holds = (a: number): boolean => { const q = v3(over.x + Math.cos(a) * size * 0.85, over.y + Math.sin(a) * size * 0.85, over.z), h = world.visible(over, q) && world.ray(q, v3(q.x, q.y, q.z - 9), MASK.SHOT); return !!h && h.hit; }; while (size > SOOT[1] && ![0, 1, 2, 3, 4, 5, 6, 7].every((i) => holds((i * Math.PI) / 4))) size *= 0.72; this.marks.add(at, n, MARK.SOOT, size, this.r.range(0, 6.28));
   }
   /** Puts one of everything in front of the eyes. */

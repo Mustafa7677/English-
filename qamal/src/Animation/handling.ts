@@ -1,7 +1,8 @@
 /** Moves the first-person arms: every event of the weapon logic starts the motion that belongs to it. */
+import { BOMB } from '../Config/index.ts';
 import { fromBelow, type ArmsEvent, type ArmsState } from '../Weapons/arms.ts';
 import { isGun } from '../Weapons/defs.ts';
-import { boltCycleClip, drawClip, heldClip, inspectClip, pinClip, pumpClip, reloadClip, shellEnd, shellInsert, shellStart, slashClip, stabClip, throwClip, type Clip } from './clips.ts';
+import { boltCycleClip, defuseClip, drawClip, heldClip, inspectClip, pinClip, plantClip, pumpClip, reloadClip, shellEnd, shellInsert, shellStart, slashClip, stabClip, throwClip, type Clip } from './clips.ts';
 import { ViewModel } from './viewmodel.ts';
 
 /** They have a rag to light, not a pin to pull. */
@@ -28,6 +29,8 @@ export class Handling {
       default:
     }
   }
+  /** The bomb or the tools for it are in the hands, until a weapon is drawn. */
+  work(what: 'plant' | 'defuse'): void { const { vm } = this; vm.onDone = null; this.looking = false; if (what === 'plant') vm.setWeapon('resonator', plantClip(BOMB.plant)); else vm.setWeapon('kit', defuseClip(BOMB.defuse)); }
   private run(c: Clip, blend: number, then: ((blend?: number) => void) | null = this.rest): void { this.vm.play(c, blend); this.vm.onDone = then && ((): void => then()); }
   private readonly rest = (blend = 0.16): void => { this.vm.onDone = null; this.vm.idle(blend); };
   private readonly loaded = (blend = 0.16): void => { this.vm.locked = this.vm.empty = false; this.rest(blend); };

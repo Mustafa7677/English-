@@ -109,7 +109,7 @@ export class Match implements Session {
     this.siege?.tick();
   }
   protected step(f: Fighter, c: Command): void {
-    if (f.dead > 0) { f.dead -= DT; if (f.dead <= 0) { f.dead = 0; this.place(f); } return; }
+    if (f.dead > 0) { f.blind = Math.max(0, f.blind - DT); f.dead -= DT; if (f.dead <= 0) { f.dead = 0; this.place(f); } return; }
     const s = this.siege, had = f.works; f.works = !!s && s.works(f, (c.buttons & B.USE) !== 0); if (had && !f.works) f.arms.phase = 'none'; f.sheds = s && c.pressed & B.DROP ? SHED : Math.max(0, f.sheds - DT); if (f.works) c = { ...c, buttons: B.DUCK, pressed: 0, select: null };
     const p = f.player.pos, out = this.voice(f), bodies = []; for (const o of this.all) if (o.dead <= 0 && foes(f, o) && Math.abs(o.player.pos.x - p.x) < 120 && Math.abs(o.player.pos.y - p.y) < 120) bodies.push(roomOf(o));
     f.safe = Math.max(0, f.safe - DT); f.blind = Math.max(0, f.blind - DT); stepFighter(f, c, { world: this.world, bodies, rng: this.rng, frozen: this.phase === 'end' || s?.stage === 'ready', busy: f.works, emit: (e) => { out(e); if (e.type === 'falldamage') this.hurt(f, e.amount, null, 'leg', null, v3(0, 0, -1)); else if (e.type === 'fire' || e.type === 'strike') this.use(f, e); else if (e.type === 'toss') this.lob(f, e.w, e.power, c); else if (e.type === 'footstep' && e.loud) this.noise(f, 650); } });

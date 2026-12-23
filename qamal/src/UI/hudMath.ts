@@ -14,6 +14,8 @@ export function roundsOf(mag: number): { perRow: number; rows: number } { const 
 export const beltOf = (items: readonly Carried[], now: Carried): { key: string; name: string; many: number; now: boolean }[] => items.filter(usable).map((i) => ({ key: String(i.w.slot), name: nameFor(i.w), many: i.w.grenade ? i.mag : 1, now: i === now }));
 /** Pixel of the picture of the map for a place in the world. */
 export const onRadar = (r: Pick<RadarImage, 'x0' | 'y0' | 'scale'>, x: number, y: number): [number, number] => [(x - r.x0) / r.scale, (r.y0 - y) / r.scale];
+/** Keeps something on a square map: what lies beyond `half` stands at the rim, in the same direction. */
+export const atRim = (x: number, y: number, half: number): [number, number] => { const k = Math.max(1, Math.abs(x) / half, Math.abs(y) / half); return [x / k, y / k]; };
 /** Hits in percent, null before the first shot. */
 export const share = (hits: number, shots: number): number | null => (shots > 0 ? Math.round((hits / shots) * 100) : null);
 /** Pictures per second. */

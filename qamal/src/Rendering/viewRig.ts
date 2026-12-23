@@ -34,9 +34,11 @@ export class ViewRig {
   }
   setWeapon(id: string | null): void {
     if (this.weapon === (id ?? '')) return; if (this.gun) this.group.remove(this.gun.group); this.gun = null; this.weapon = id ?? ''; if (!id) return;
-    let g = this.guns.get(id); if (!g) { g = partGeometry(weaponModel(id, 0), this.layer); this.guns.set(id, g); }
-    this.gun = new PartMeshes(g, this.gunMat); this.group.add(this.gun.group);
+    this.gun = new PartMeshes(this.shape(id), this.gunMat); this.group.add(this.gun.group);
   }
+  private shape(id: string): PartGeometry { let g = this.guns.get(id); if (!g) { g = partGeometry(weaponModel(id, 0), this.layer); this.guns.set(id, g); } return g; }
+  /** Builds what will come into the hands all of a sudden. */
+  prepare(...ids: string[]): void { for (const id of ids) this.shape(id); }
   set weaponMaterial(m: THREE.RawShaderMaterial) { this.gunMat = m; if (this.gun) this.gun.material = m; }
   /** `cam` places the view in the world; all other transforms are in view space (forward, left, up). */
   draw(cam: Xf, hands: Record<'r' | 'l', HandState>, parts: (name: string, out: Xf) => boolean): void {

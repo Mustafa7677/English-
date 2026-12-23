@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Handling } from '../Animation/handling.ts';
-import { DT } from '../Config/index.ts';
+import { BOMB, DT } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import { B } from '../Input/buttons.ts';
 import { newArms, stepArms, type ArmsEvent } from '../Weapons/arms.ts';
@@ -27,6 +27,10 @@ describe('first-person handling', () => {
   it('shows an empty weapon as empty when it is drawn again', () => { const d = new Duo('tulki', 'qanjar'); d.s.items[0]!.mag = 0; d.tick(0, 3).wait(1.4); d.tick(0, 2); expect(d.h.vm.id).toBe('tulki'); expect(d.h.vm.locked).toBe(true); });
   it('works the bolt after a shot, and the pump', () => { const d = new Duo('naizagai', 'tulki'); d.tick(B.FIRE).wait(0.6); expect(d.log.some((e) => e.type === 'cycle')).toBe(true); expect(d.h.vm.clip.parts.bolt).toBeDefined(); d.wait(1.6); expect(d.resting).toBe(true); expect(d.heard).toContain('boltBack'); const p = new Duo('ayu', 'tulki'); p.tick(B.FIRE).wait(0.4); expect(p.h.vm.clip.parts.pump).toBeDefined(); });
   it('puts in shells one by one and can be interrupted', () => { const d = new Duo('ayu', 'tulki'); d.s.items[0]!.mag = 4; d.tick(B.RELOAD).wait(1.6); expect(d.heard.filter((x) => x === 'shellIn').length).toBeGreaterThanOrEqual(1); d.tick(B.FIRE); expect(d.log.some((e) => e.type === 'break')).toBe(true); d.wait(1.8); expect(d.resting).toBe(true); });
+  it('has the bomb in the hands while it is planted, the tools while it is defused, and the weapon again afterwards', () => {
+    const d = new Duo('qasqyr', 'tulki'); d.h.work('plant'); expect(d.h.vm.id).toBe('resonator'); expect(d.h.vm.clip.dur).toBe(BOMB.plant); d.wait(BOMB.plant * 0.8); expect(d.heard.filter((x) => x === 'key').length).toBeGreaterThan(4); expect(d.h.vm.id).toBe('resonator'); d.s.phase = 'none'; d.tick(); expect(d.h.vm.id).toBe('qasqyr'); d.wait(1.6); expect(d.resting).toBe(true);
+    d.heard.length = 0; d.h.work('defuse'); expect(d.h.vm.id).toBe('kit'); expect(d.h.vm.clip.dur).toBe(BOMB.defuse); d.wait(BOMB.defuse); expect(d.heard.filter((x) => x === 'tool').length).toBeGreaterThan(3); d.s.phase = 'none'; d.tick().wait(1.6); expect(d.h.vm.id).toBe('qasqyr'); expect(d.resting).toBe(true);
+  });
   it('swings the blade from both sides', () => { const d = new Duo('qanjar'); d.tick(B.FIRE); const a = d.h.vm.clip; expect(a.dur).toBeCloseTo(weapon('qanjar').melee!.slashInterval, 1); d.wait(0.6); d.tick(B.FIRE); expect(d.h.vm.clip.gun[1]!.v).not.toEqual(a.gun[1]!.v); d.wait(1.2); expect(d.resting).toBe(true); });
   it('stops an inspection when the trigger is pulled', () => { const d = new Duo('qasqyr', 'tulki'); d.tick(B.INSPECT).wait(0.5); expect(d.resting).toBe(false); d.tick(B.FIRE); expect(d.resting).toBe(true); });
   it('knows self-loading weapons', () => { expect(new Duo('qasqyr').h.vm.auto).toBe(true); expect(new Duo('naizagai').h.vm.auto).toBe(false); expect(new Duo('jebe').h.vm.auto).toBe(false); });

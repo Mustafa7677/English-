@@ -29,6 +29,8 @@ export class FirstPerson {
   reset(): void { this.eye.reset(this.p.player); this.dip = this.dipV = this.down = 0; this.from = null; this.quake.rest(); this.snap(); this.snap(); }
   private snap(): void { Object.assign(this.was, this.now); const a = this.p.arms; this.now.up = a.punch[0]; this.now.left = a.punch[1]; this.now.gait = this.p.player.gait; }
   onArms(e: ArmsEvent): void { this.hands.on(e, this.p.arms); if (e.type === 'draw') this.rig.setWeapon(e.w.id); if (e.type === 'fire') this.rollV += e.w.kick.roll * (Math.sin(this.p.arms.shots * 12.9898) > 0 ? 9 : -9); }
+  /** The bomb is planted or defused with these hands; the next weapon that is drawn ends it. */
+  work(what: 'plant' | 'defuse'): void { this.hands.work(what); this.rig.setWeapon(this.hands.vm.id); }
   onLand(speed: number): void { this.dipV -= Math.min(5.5, speed * CAM.landDip) * 16; }
   /** The player falls; the eyes turn to whoever did it. */
   fall(from: V3 | null): void { this.down = 1e-6; this.from = from; }
@@ -39,7 +41,7 @@ export class FirstPerson {
   frame(yaw: number, pitch: number, alpha: number, dt: number): CameraState {
     const p = this.p, s = p.player, c = this.cam, vm = this.hands.vm, e = this.eye.at(alpha), up = lerp(this.was.up, this.now.up, alpha), left = lerp(this.was.left, this.now.left, alpha);
     for (let t = dt; t > 1e-6; t -= 0.008) { const h = Math.min(t, 0.008); this.dipV += (-this.dip * 210 - this.dipV * 24) * h; this.dip += this.dipV * h; this.rollV += (-this.roll * 260 - this.rollV * 22) * h; this.roll += this.rollV * h; }
-    const fov = zoomFov(p.arms, CAM.fovVertical), zoomed = p.arms.zoom > 0; this.scope += ((zoomed ? 1 : 0) - this.scope) * damp(zoomed ? 22 : 16, dt); this.fov += (fov - this.fov) * damp(26, dt); if (Math.abs(fov - this.fov) < 0.05) this.fov = fov;
+    const fov = p.dead > 0 ? CAM.fovVertical : zoomFov(p.arms, CAM.fovVertical), zoomed = p.arms.zoom > 0 && p.dead <= 0; this.scope += ((zoomed ? 1 : 0) - this.scope) * damp(zoomed ? 22 : 16, dt); this.fov += (fov - this.fov) * damp(26, dt); if (Math.abs(fov - this.fov) < 0.05) this.fov = fov;
     c.x = e.x; c.y = e.y; c.z = e.z + this.dip; c.yaw = yaw + left; c.pitch = clamp(pitch - up, -CAM.pitchLimit, CAM.pitchLimit); c.fov = this.fov;
     const cy = Math.cos(yaw * DEG), sy = Math.sin(yaw * DEG), vf = s.vel.x * cy + s.vel.y * sy, vl = -s.vel.x * sy + s.vel.y * cy, run = clamp(len2D(s.vel) / 225, 0, 1); c.roll = this.roll * (1 - this.scope) - clamp(vl / 260, -1, 1) * 0.5;
     const gait = lerp(this.was.gait, this.now.gait, alpha); vm.update({ yaw, pitch, vf, vl, vz: s.vel.z, phase: gait - Math.floor(gait), stride: run, grounded: s.onGround || s.onLadder, crouch: s.duck, scope: this.scope, dt });

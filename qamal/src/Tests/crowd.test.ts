@@ -40,6 +40,13 @@ describe('everybody else on the screen', () => {
     c.on(f, { type: 'reload', w: weapon('qasqyr'), dur: 2, empty: false }); let seen = 0; for (let t = 0; t < 1.2; t += 1 / 30) { c.draw(CAM, 1, 1 / 30, 1.8); if (!only(p.drawn).part('mag', mag) || Math.hypot(mag.x - rest.x, mag.y - rest.y, mag.z - rest.z) > 1.5) seen++; } expect(seen).toBeGreaterThan(3);
     f.arms.active = 1; c.on(f, { type: 'draw', w: weapon('tulki'), dur: 0.5 }); c.draw(CAM, 1, 1 / 60, 1.8); expect(only(p.drawn).id).toBe('tulki');
   });
+  it('works at the bomb with the bomb or the tools in the hands, until it draws a weapon', () => {
+    const { c, p, people } = setup(), f = people[0]!, look = (): string => { c.tick(); c.draw(CAM, 1, 1 / 60, 1.8); return only(p.drawn).id; }; look(); c.labour(f, 'plant'); expect(look()).toBe('resonator'); c.labour(f, 'defuse'); expect(look()).toBe('kit'); c.on(f, { type: 'draw', w: weapon('qasqyr'), dur: 0.5 }); expect(look()).toBe('qasqyr');
+  });
+  it('carries the bomb on the back, behind the chest', () => {
+    const { c, people } = setup(), f = people[0]!; f.yaw = 0; const x = new Xf(); expect(c.back(f, x), 'not in the picture yet').toBe(false); c.tick(); c.draw(CAM, 1, 1 / 60, 1.8); expect(c.back(f, x)).toBe(true); expect(x.x).toBeLessThan(200 - 5); expect(x.x).toBeGreaterThan(200 - 18); expect(x.z).toBeGreaterThan(42); expect(x.z).toBeLessThan(64); const up = x.dir(0, 0, 1, [0, 0, 0]); expect(up[0]!, 'its upper side looks away from the back').toBeLessThan(-0.7);
+  });
+  it('knows where the eyes are between two ticks', () => { const { c, people } = setup(), f = people[0]!; c.tick(); f.player.pos.x = 204; c.tick(); expect(c.eyes(f, 0.5)!.x).toBeCloseTo(202, 3); expect(c.eyes(f, 1)!.z).toBeGreaterThan(60); f.dead = 3; expect(c.eyes(f, 1)).toBeNull(); });
   it('fires from the muzzle that is seen, and from the eyes of somebody who is not', () => {
     const { c, people } = setup(), f = people[0]!; c.tick(); c.draw(CAM, 1, 1 / 60, 1.8); f.yaw = 0; const m = c.muzzle(f); expect(m.z).toBeGreaterThan(50); expect(m.z).toBeLessThan(66); expect(Math.hypot(m.x - 200, m.y)).toBeGreaterThan(20); const g = newFighter({ id: 99, name: 'x', team: 0, look: 'att', kind: 'bot' }, ['tulki']); g.yaw = 0; const o = c.muzzle(g); expect(o.x).toBeGreaterThan(15); expect(o.z).toBeGreaterThan(58); expect(o.z).toBeLessThanOrEqual(64);
   });

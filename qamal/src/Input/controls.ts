@@ -11,7 +11,7 @@ import { B } from './buttons.ts';
 /** Keys are named by their place (KeyboardEvent.code), so they work with every keyboard layout. */
 export const BINDINGS: Readonly<Record<string, number>> = {
   KeyW: B.FWD, KeyS: B.BACK, KeyA: B.LEFT, KeyD: B.RIGHT, ArrowUp: B.FWD, ArrowDown: B.BACK, ArrowLeft: B.LEFT, ArrowRight: B.RIGHT,
-  Space: B.JUMP, ControlLeft: B.DUCK, KeyC: B.DUCK, ShiftLeft: B.WALK, Mouse0: B.FIRE, Mouse2: B.ALT, KeyR: B.RELOAD, KeyE: B.USE, KeyF: B.INSPECT,
+  Space: B.JUMP, ControlLeft: B.DUCK, KeyC: B.DUCK, ShiftLeft: B.WALK, Mouse0: B.FIRE, Mouse2: B.ALT, KeyR: B.RELOAD, KeyE: B.USE, KeyF: B.INSPECT, KeyG: B.DROP,
 };
 const SLOTS: Readonly<Record<string, number>> = { Digit1: 1, Digit2: 2, Digit3: 3, Numpad1: 1, Numpad2: 2, Numpad3: 3, Digit4: SLOT.UTILITY, Numpad4: SLOT.UTILITY, Digit6: codeOf(weapon('he')), Digit7: codeOf(weapon('flash')), Digit8: codeOf(weapon('smoke')) };
 /** Some systems report a jump of the pointer when the window takes it; no hand moves this far between two events. */
@@ -34,6 +34,8 @@ export class Controls {
   hold(bit: number, on: boolean): void { if (on) { if (!(this.buttons & bit)) this.tapped |= bit; this.touch |= bit; } else this.touch &= ~bit; }
   /** A stick on the screen: right and forward, -1..1. */
   stick(x: number, y: number): void { const l = Math.hypot(x, y), t = l > 0.25 ? l * 0.38 : 9; this.way = (y > t ? B.FWD : y < -t ? B.BACK : 0) | (x > t ? B.RIGHT : x < -t ? B.LEFT : 0); }
+  /** The stick is pushed. */
+  get going(): boolean { return this.way !== 0; }
   wheel(delta: number): void { if (!delta || !this.slots.length) return; const i = this.slots.indexOf(this.want ?? this.slot), n = this.slots.length; this.want = this.slots[(i + (delta > 0 ? 1 : -1) + n) % n]!; }
   /** The next gun or the blade; whoever holds a grenade goes back to what was in hand before. */
   next(): void { const now = this.want ?? this.slot, l = this.slots.filter((s) => s < KIND); this.want = now >= KIND ? this.lastSlot : l[(l.indexOf(now) + 1) % l.length] ?? null; }

@@ -25,5 +25,5 @@ export class PartMeshes {
   readonly meshes = new Map<string, THREE.Mesh>();
   constructor(parts: PartGeometry, mat: THREE.Material) { this.group.matrixAutoUpdate = false; for (const [name, p] of parts) { const m = rawMesh(p.geo, mat); this.meshes.set(name, m); this.group.add(m); } }
   set material(m: THREE.Material) { for (const x of this.meshes.values()) x.material = m; }
-  place(name: string, t: Xf, visible = true): void { const m = this.meshes.get(name); if (!m) return; m.visible = visible; if (visible) setXf(m, t); }
+  place(name: string, t: Xf, visible = true, scale = 1): void { const m = this.meshes.get(name); if (!m) return; m.visible = visible; if (visible) setXf(m, t, scale); }
 }

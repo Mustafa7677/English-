@@ -92,7 +92,7 @@ export class Online extends Match {
   /** Puts everybody whom other pages play where they were a moment ago. */
   private follow(now: number): void {
     const seen = new Set<number>(); for (const p of this.peers.values()) {
-      const m = p.here ? p.line.look(now, DT) : null; if (!m) continue; for (const b of m.b.people) { if (!this.may(p, m.b, b)) continue; const o = this.puppet(p, b, m.b); if (!o) continue; seen.add(b.id); const f = o.f; f.works = b.works && !b.down; f.sheds = b.sheds ? DT : 0; if (m.b.round === this.round) { Object.assign(f, { team: b.team, look: b.look, kills: b.kills, deaths: b.deaths, wish: b.wish ? 3 - b.team : 0 }); }
+      const m = p.here ? p.line.look(now, DT) : null; if (!m) continue; for (const b of m.b.people) { if (!this.may(p, m.b, b)) continue; const o = this.puppet(p, b, m.b); if (!o) continue; seen.add(b.id); const f = o.f, had = f.works; f.works = b.works && !b.down; if (had && !f.works) f.arms.phase = 'none'; f.sheds = b.sheds ? DT : 0; if (m.b.round === this.round) { Object.assign(f, { team: b.team, look: b.look, kills: b.kills, deaths: b.deaths, wish: b.wish ? 3 - b.team : 0 }); }
         if (o.step(m.a.people.find((x) => x.id === b.id) ?? b, b, m.k, m.ahead, { world: this.world, bodies: [], rng: this.rng, frozen: false, emit: (e) => this.does(f, e) })) this.emit({ type: 'revive', who: f }); }
     }
     // bots stay as they are until somebody keeps the room again

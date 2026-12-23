@@ -20,7 +20,7 @@ export type SiteId = Site['id'];
 export interface Bomb { /** Who carries it. */ by: Fighter | null; /** Where it is. */ p: V3; yaw: number; /** It has been planted, and where. */ set: boolean; site: SiteId | null }
 /** Somebody plants or defuses it: seconds so far, and seconds that it takes. */
 export interface Job { who: Fighter; what: 'plant' | 'defuse'; t: number; of: number }
-export type SiegeEvent = { type: 'siege'; stage: Stage }
+export type SiegeEvent = { type: 'siege'; stage: Stage; /** At the end of a round: has the side of the player won it? */ ours: boolean | null }
   | { type: 'bomb'; what: 'taken' | 'dropped' | 'planting' | 'planted' | 'defusing' | 'defused' | 'beep' | 'blown'; who: Fighter | null; p: V3; site: SiteId | null };
 
 /** All of it in plain values, for pages that do not decide. */
@@ -47,7 +47,7 @@ export class Siege {
   begin(): void {
     const home = this.m.map.spawns.find((s) => s.team === ATTACK); this.round++; this.winner = 0; this.cause = this.job = this.last = null; this.had = [0, 0]; this.keep = 0; Object.assign(this.bomb, { by: null, p: { ...(home?.pos ?? v3()) }, yaw: home?.yaw ?? 0, set: false, site: null }); this.firm = { ...this.bomb.p }; this.enter('ready', BOMB.ready); if (this.m.decides && this.m.all.every((f) => f.kind !== 'far')) this.hand();
   }
-  private enter(stage: Stage, left: number): void { this.stage = stage; this.left = left; this.m.emit({ type: 'siege', stage }); }
+  private enter(stage: Stage, left: number): void { this.stage = stage; this.left = left; this.m.emit({ type: 'siege', stage, ours: stage === 'over' ? this.winner === this.m.me.team : null }); }
   private say(what: Extract<SiegeEvent, { type: 'bomb' }>['what'], who: Fighter | null = null): void { this.m.emit({ type: 'bomb', what, who, p: { ...this.bomb.p }, site: this.bomb.site }); }
 
   // ---------------------------------------------------------------- who has the bomb

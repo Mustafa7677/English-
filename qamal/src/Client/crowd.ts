@@ -4,9 +4,10 @@
  */
 import { shiftOf } from '../Animation/carry.ts';
 import { idleClip } from '../Animation/clips.ts';
+import { BONE } from '../Animation/figure.ts';
 import { Handling } from '../Animation/handling.ts';
 import { Ragdoll } from '../Animation/ragdoll.ts';
-import { euler, Xf } from '../Animation/xf.ts';
+import { euler, qmul, Xf } from '../Animation/xf.ts';
 import { CAM, DT, LOB } from '../Config/index.ts';
 import type { Fighter } from '../Game/fighter.ts';
 import type { Stage } from '../Game/session.ts';
@@ -63,6 +64,8 @@ export class Crowd {
   }
   /** Somebody works a weapon. */
   on(f: Fighter, e: ArmsEvent): void { const g = this.guest(f); g.hands.on(e, f.arms); if (e.type === 'draw') g.hands.vm.offset = shiftOf(e.w.id); }
+  /** Somebody plants the bomb or defuses it. */
+  labour(f: Fighter, what: 'plant' | 'defuse'): void { const { hands } = this.guest(f); hands.work(what); hands.vm.offset = shiftOf(hands.vm.id); }
   /** Somebody falls: `dir` is where the last hit pushes. */
   fall(f: Fighter, w: WeaponDef | null, dir: V3, head: boolean): void {
     const g = this.guest(f), id = inHand(f.arms).w.id; g.doll ??= this.dolls.add(f.look); if (!g.doll) return; const doll = g.doll; this.pose(g, 1, 0); g.doll = null;
@@ -109,12 +112,18 @@ export class Crowd {
   seen(f: Fighter): boolean { return !!this.guests.get(f)?.clear && f.dead <= 0; }
   /** A point over the head, for a name. */
   top(f: Fighter): V3 | null { const g = this.guests.get(f); return g && f.dead <= 0 ? v3(g.at.x, g.at.y, g.at.z + g.eye + 13) : null; }
+  /** Where the eyes of somebody are at a share `alpha` of the way between the last two ticks; null for whoever has fallen. */
+  eyes(f: Fighter, alpha: number): V3 | null { const g = this.guests.get(f); if (!g || f.dead > 0) return null; this.middle(g, alpha); return v3(g.at.x, g.at.y, g.at.z + g.eye); }
+  /** Place of the bomb on the back of somebody; false when they are not in the picture. */
+  back(f: Fighter, out: Xf): boolean { const d = this.guests.get(f)?.doll; if (!d?.shown || f.dead > 0) return false; out.mul(d.root, d.figure.bones[BONE.chest]!); out.mul(out, PACK); return true; }
   /** Takes everybody away. */
   clear(): void { for (const g of this.guests.values()) if (g.doll) this.dolls.remove(g.doll); for (const b of this.fallen) this.dolls.remove(b.doll); this.guests.clear(); this.fallen = []; this.dolls.shade([]); }
   dispose(): void { this.clear(); this.dolls.dispose(); }
 }
 /** Points that say whether somebody is in sight: share of half the width, share of the height of the eyes. */
 const LOOKS = [[0, 1], [0, 0.72], [1, 0.8], [-1, 0.8], [0, 0.35], [0.7, 0.1], [-0.7, 0.1]] as const, T = [0, 0, 0];
+/** The bomb on somebody's back, against the bone of the chest: its upper side looks backwards, its keys down. */
+const PACK = new Xf(-6.4, 0, 3.2).rot(qmul(euler(0, -90, 0), euler(0, 0, 90)));
 /** Is a ball in the picture? */
 function view(c: CameraState, aspect: number): (x: number, y: number, z: number, r: number) => boolean {
   const f = forwardVec(c.pitch, c.yaw), u = forwardVec(c.pitch - 90, c.yaw), s = v3(Math.sin(c.yaw * DEG), -Math.cos(c.yaw * DEG), 0), t = Math.tan((c.fov / 2) * DEG);

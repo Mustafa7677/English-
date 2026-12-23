@@ -3,7 +3,7 @@ import { Rng } from '../Engine/random.ts';
 import { Cases } from '../Effects/cases.ts';
 import { Marks, MARK } from '../Effects/marks.ts';
 import { KIND, Particles } from '../Effects/particles.ts';
-import { breakPane, explode, glare, hitDust, Loose, markOf, splash } from '../Effects/recipes.ts';
+import { breakPane, erupt, explode, glare, hitDust, Loose, markOf, splash } from '../Effects/recipes.ts';
 import { hazeOf } from '../Effects/haze.ts';
 import { Cloud } from '../Game/smoke.ts';
 import { weapon } from '../Weapons/defs.ts';
@@ -43,10 +43,17 @@ describe('what a bullet throws up', () => {
 });
 
 describe('grenades that go off', () => {
-  const P = v3(5, 6, 12), what = (f: typeof explode | typeof glare, much = 1): { kind?: number; p?: V3; v?: V3; life?: number; color?: readonly number[]; alpha?: number }[] => { const l: ReturnType<typeof what> = []; f(P, LIGHT, new Rng(4), much, 10, (x) => l.push(x)); return l; };
+  const P = v3(5, 6, 12), what = (f: typeof explode | typeof glare | typeof erupt, much = 1): { kind?: number; p?: V3; v?: V3; life?: number; color?: readonly number[]; alpha?: number }[] => { const l: ReturnType<typeof what> = []; f(P, LIGHT, new Rng(4), much, 10, (x) => l.push(x)); return l; };
   it('throw fire, dust, splinters and sparks, nothing below the ground', () => { const l = what(explode), of = (k: number): number => l.filter((x) => (x.kind ?? KIND.PUFF) === k).length; expect(of(KIND.PUFF)).toBeGreaterThan(12); expect(of(KIND.CHIP)).toBeGreaterThan(8); expect(of(KIND.STREAK)).toBeGreaterThan(8); expect(l.some((x) => x.alpha === 0 && (x.color?.[0] ?? 0) > 5)).toBe(true); for (const x of l) { expect(x.p!.z).toBeGreaterThanOrEqual(10); expect((x.color ?? [1]).every((c) => Number.isFinite(c) && c >= 0)).toBe(true); expect(x.life).toBeGreaterThan(0); } });
   it('are less on weak machines', () => { expect(what(explode, 0.4).length).toBeLessThan(what(explode).length * 0.7); });
   it('glare white and leave little smoke when they only dazzle', () => { const l = what(glare), hot = l.filter((x) => x.alpha === 0), c = hot[0]!.color!; expect(hot.length).toBeGreaterThan(3); expect(Math.min(...c)).toBeGreaterThan(Math.max(...c) * 0.6); expect(l.filter((x) => (x.alpha ?? 1) > 0).length).toBeLessThan(what(explode).filter((x) => (x.alpha ?? 1) > 0).length / 2); });
+});
+
+describe('the bomb that goes off', () => {
+  const P = v3(5, 6, 12), what = (f: typeof explode, much = 1): { kind?: number; p: V3; v?: V3; life: number; size: number; grow?: number; color?: readonly number[]; alpha?: number }[] => { const l: unknown[] = []; f(P, LIGHT, new Rng(4), much, 10, (x) => l.push(x)); return l as never; }, reach = (f: typeof explode): number => Math.max(...what(f).filter((x) => (x.kind ?? KIND.PUFF) === KIND.PUFF).map((x) => x.size + (x.grow ?? 0) * x.life));
+  it('is far larger than a grenade and hangs in the air for longer, but leaves nothing below the ground', () => { expect(reach(erupt)).toBeGreaterThan(reach(explode) * 1.8); const long = (f: typeof explode): number => Math.max(...what(f).map((x) => x.life)); expect(long(erupt)).toBeGreaterThan(long(explode) * 1.4); for (const x of what(erupt)) { expect(x.p.z).toBeGreaterThanOrEqual(10); expect(x.life).toBeGreaterThan(0); expect(Number.isFinite(x.size)).toBe(true); } });
+  it('is a ball of fire: thick, red and yellow, and it rises for a while before it turns into smoke', () => { const fire = what(erupt).filter((x) => (x.kind ?? KIND.PUFF) === KIND.PUFF && x.alpha! > 0.5 && x.color![0]! > 2); expect(fire.length).toBeGreaterThan(9); for (const f of fire) { expect(f.color![0]!).toBeGreaterThan(f.color![2]! * 6); expect(f.life).toBeGreaterThan(0.4); expect(f.life).toBeLessThan(1.6); } expect(fire.filter((f) => f.v!.z > 100).length).toBeGreaterThan(5); });
+  it('sends dust far along the ground, and is less on weak machines', () => { const wave = what(erupt).filter((x) => (x.kind ?? KIND.PUFF) === KIND.PUFF && x.p.z < 30 && Math.hypot(x.v?.x ?? 0, x.v?.y ?? 0) > 700); expect(wave.length).toBeGreaterThan(8); expect(what(erupt).length).toBeLessThan(400); expect(what(erupt, 0.4).length).toBeLessThan(what(erupt).length * 0.7); });
 });
 
 describe('light in smoke', () => {
