@@ -17,14 +17,17 @@ const edge = (side: 'l' | 't' | 'r'): number => parseFloat(getComputedStyle(docu
 
 export class WallView {
   readonly canvas = el('canvas', 'wall'); /** Size of a cell in CSS pixels; the whole interface is measured in it. */ cell = 8; onResize: () => void = () => {};
-  private bricks: Brick[] = []; private cols = 1; private rows = 1; /** Whole cells that everything moves aside for the covered strips. */ private aside = 0; private down = 0; private raised = 0; /** 0 the wall covers everything, 1 only the left part stands. */ private open = 0; private run = 0; /** The screen has room for a second sheet. */ private broad = false; /** The page needs it. */ private two = false; private c = this.canvas.getContext('2d')!;
+  private bricks: Brick[] = []; private cols = 1; private rows = 1; /** Whole cells that everything moves aside for the covered strips. */ private aside = 0; private down = 0; private raised = 0; /** 0 the wall covers everything, 1 only the left part stands. */ private open = 0; private run = 0; /** The screen has room for a second sheet. */ private broad = false; /** The page needs it. */ private two = false; /** The page needs the room of the name as well. */ private bare = false; private c = this.canvas.getContext('2d')!;
   constructor() { this.fit(); addEventListener('resize', () => { this.fit(); this.onResize(); }); }
 
   private fit(): void {
     const w = innerWidth, h = innerHeight, d = Math.min(2, devicePixelRatio || 1), l = edge('l'), style = document.documentElement.style; this.cell = Math.max(4, Math.floor(Math.max(Math.min(w / 160, h / 90), Math.min(5, (w - l - edge('r')) / (KEEP + 6)))));
     this.broad = h < LOW && w > (KEEP + MORE + 12) * this.cell + l; document.documentElement.classList.toggle('broad', this.broad); this.aside = Math.ceil(l / this.cell); this.down = Math.ceil(edge('t') / this.cell); for (const [k, v] of [['--u', 1], ['--aside', this.aside], ['--down', this.down]] as const) style.setProperty(k, `${v * this.cell}px`);
-    this.canvas.width = Math.round(w * d); this.canvas.height = Math.round(h * d); this.cols = Math.ceil(w / this.cell) + 1; this.rows = Math.ceil(h / this.cell) + 1; this.bricks = wall(this.cols, this.rows, LEFT + this.aside, this.base); this.draw();
+    this.canvas.width = Math.round(w * d); this.canvas.height = Math.round(h * d); this.cols = Math.ceil(w / this.cell) + 1; this.rows = Math.ceil(h / this.cell) + 1; this.lay();
   }
+  /** On a low screen the name gives way to a page that has much to say under it. */
+  private get plain(): boolean { return this.bare && innerHeight < LOW; }
+  private lay(): void { document.documentElement.classList.toggle('bare', this.plain); this.bricks = wall(this.cols, this.rows, LEFT + this.aside, this.plain ? this.rows : this.base); this.draw(); }
   /** Course on which the name stands. */
   private get base(): number { return this.rows - 1 - TOP - this.down - WORD.length; }
 
@@ -33,8 +36,8 @@ export class WallView {
 
   /** How far loading is, 0..1: the courses of the name are laid one after another. */
   raise(share: number): void { this.raised = clamp(share, 0, 1); this.draw(); }
-  /** Pages with much to say take the second sheet where there is one. */
-  sheets(two: boolean): void { if (two === this.two) return; this.two = two; if (this.broad) this.draw(); }
+  /** Pages with much to say take the second sheet where there is one, or the room of the name. */
+  sheets(two: boolean, bare = false): void { const { plain } = this, other = two !== this.two; this.two = two; this.bare = bare; if (this.plain !== plain) this.lay(); else if (other && this.broad) this.draw(); }
   /** Middle of what can be seen of the town beside the wall, -1 at the left edge of the screen to 1 at the right one. */
   get opening(): number { return Math.min(0.9, ((this.keep + this.aside + rim(this.rows >> 1, this.rows)) * this.cell) / innerWidth); }
   private get keep(): number { return KEEP + (this.broad && this.two ? MORE : 0); }
@@ -56,7 +59,7 @@ export class WallView {
   }
   /** Smooth clay under the words; at its rim the bricks show. */
   private plaster(H: number, u: number): void {
-    const c = this.c, from = TOP + this.down + WORD.length + 2, side = this.aside; c.fillStyle = PLASTER; c.beginPath();
+    const c = this.c, from = this.plain ? 2 + this.down : TOP + this.down + WORD.length + 2, side = this.aside; c.fillStyle = PLASTER; c.beginPath();
     for (let r = from; r < H - 3; r++) { const y = H - 1 - r, a = 2 + ((r * 7) % 5 < 2 ? 1 : 0), b = KEEP - 3 + rim(y, H) - (y % 2) - ((r * 5) % 7 < 3 ? 1 : 0); c.rect((side + a) * u, r * u, (b - a) * u, u); }
     if (this.broad && this.two) for (let r = 2 + this.down; r < H - 3; r++) { const y = H - 1 - r, a = KEEP - (r < from ? 2 : 4) + ((r * 3) % 5 < 2 ? 1 : 0), b = KEEP + MORE - 3 + rim(y, H) - (y % 2) - ((r * 5) % 7 < 3 ? 1 : 0); c.rect((side + a) * u, r * u, (b - a) * u, u); }
     c.fill();

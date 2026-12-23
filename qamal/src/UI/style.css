@@ -43,7 +43,7 @@ button { background: none; border: 0; padding: 0; text-align: left; cursor: poin
 .go:active { translate: 0 max(1px, calc(var(--u) * .25)); box-shadow: inset 0 max(1px, calc(var(--u) * .2)) #a9ebe2, 0 1px 0 var(--firuza-dark); }
 .rows { display: flex; flex-direction: column; align-items: stretch; }
 .row { position: relative; display: flex; align-items: baseline; gap: calc(var(--u) * 2); min-height: max(40px, calc(var(--u) * 5)); padding: calc(var(--u) * .9) 0; font-size: var(--t2); font-weight: 700; transition: translate .12s ease-out; }
-.row small { font-size: var(--t); font-weight: 500; } .row.tall { flex-wrap: wrap; row-gap: 0; }
+.row small { font-size: var(--t); font-weight: 500; } .row:not(.tall) { white-space: nowrap; } .row:not(.tall) small { white-space: normal; } .row.tall { flex-wrap: wrap; row-gap: 0; }
 .row::before { content: ''; position: absolute; left: calc(var(--u) * -3); top: 1.05em; width: calc(var(--u) * 2); height: var(--u); background: var(--lapis); scale: 0 1; transform-origin: 0 50%; transition: scale .12s ease-out; }
 .row:hover, .row:focus-visible { translate: calc(var(--u) * 3) 0; }
 .row:hover::before, .row:focus-visible::before { scale: 1; }
@@ -176,7 +176,9 @@ input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-d
 @media (max-height: 420px) { .menu { gap: calc(var(--u) * 1.6); } .fingers .feed li:nth-last-child(n+3) { display: none; } }
 /* low and wide: the second sheet of words stands beside the name */
 .broad .menu { top: calc(var(--u) * 4 - 6px + var(--down)); bottom: calc(var(--u) * 4 + var(--edge-b)); width: auto; padding: 0; flex-direction: row; gap: calc(var(--u) * 6 - 12px); overflow: visible; }
-.broad .col { flex: none; width: calc(var(--u) * 57 + 12px); padding: 6px; gap: calc(var(--u) * 1.8); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--lapis) transparent; touch-action: pan-y; } .broad .col:first-child { margin-top: calc(var(--u) * 17); } .broad .settings { row-gap: calc(var(--u) * .7); }
+.broad .col { flex: none; width: calc(var(--u) * 57 + 12px); padding: 6px; gap: calc(var(--u) * 1.3); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--lapis) transparent; touch-action: pan-y; } .broad .col:first-child { margin-top: calc(var(--u) * 17); } .broad .settings { row-gap: calc(var(--u) * .7); } .broad .row { padding-block: calc(var(--u) * .5); } .broad .spare { display: none; }
+/* the name has given way to the words */
+.bare .menu { top: calc(var(--u) * 4 - 6px + var(--down)); } .bare .col:first-child { margin-top: 0; }
 /* the names of the pistols need two rows */
 @media (max-width: 800px) and (min-aspect-ratio: 1/1) { .rack { grid-template-rows: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, .8fr)); gap: calc(var(--u) * .8) calc(var(--u) * 2); } .gun.small { grid-column: span 2; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
