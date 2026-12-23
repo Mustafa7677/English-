@@ -43,6 +43,8 @@
     "leaf":       { "surface": "grass",    "tile": 1,   "albedo": [0.09, 0.15, 0.04], "pen": 1.0,  "relief": 0.0 },
     "darkglass":  { "surface": "glass",    "tile": 128, "albedo": [0.03, 0.035, 0.04], "pen": 0.9, "relief": 0.0 },
     "emissive":   { "surface": "glass",    "tile": 64,  "albedo": [0.80, 0.80, 0.80], "pen": 0.9,  "relief": 0.0 },
+    "siding":     { "surface": "wood",     "tile": 96,  "albedo": [0.52, 0.51, 0.49], "pen": 0.8,  "relief": 1.2 },
+    "logs":       { "surface": "wood",     "tile": 72,  "albedo": [0.20, 0.14, 0.09], "pen": 0.6,  "relief": 3.4 },
     "gunmetal":   { "surface": "metal",    "tile": 14,  "albedo": [0.15, 0.15, 0.16], "pen": 0.5,  "relief": 0.02 },
     "guncoat":    { "surface": "metal",    "tile": 8,   "albedo": [0.30, 0.30, 0.30], "pen": 0.5,  "relief": 0.012 },
     "bright":     { "surface": "metal",    "tile": 6,   "albedo": [0.60, 0.59, 0.57], "pen": 0.5,  "relief": 0.008 },

@@ -68,6 +68,8 @@ vec4 shade(Surf s,vec3 p,float dither){
 vec3 fogColor(vec3 d){ float m=pow(sat(dot(d,uSunDir)),8.); return uFogCol.rgb*(1.+uFogP.w*m*1.6); }
 float fogAmount(vec3 p){ vec3 d=p-uCam; float L=length(d); float hz=uFogP.y, a=uCam.z-uFogP.z, b=p.z-uFogP.z; float k=abs(d.z)>1.?(exp(-max(a,-200.)/hz)-exp(-max(b,-200.)/hz))*hz/d.z:exp(-max(a,-200.)/hz); return 1.-exp(-L*uFogP.x*clamp(k,0.,3.)); }
 vec3 applyFog(vec3 c,vec3 p){ return mix(c,fogColor(normalize(p-uCam)),fogAmount(p)); }
+// light that comes from everywhere, kept as its mean and a direction: brighter towards the light, yet never black away from it
+float around(vec4 c,vec3 n){ float l=length(c.yzw),r=min(l/(2.*max(c.x,1e-4)),1.),q=.5+.5*dot(c.yzw,n)/max(l,1e-5),p=1.+2.*r,a=(1.-r)/(1.+r); return c.x*(a+(1.-a)*(p+1.)*pow(max(q,1e-4),p)); }
 `;
 
 export const MATERIAL_GLSL = /* glsl */ `
@@ -97,6 +99,10 @@ void main(){
   vec2 world=vUv+off*tile; vec4 n1=texture(uNoise,world/410.), n2=texture(uNoise,world/97.+.37), n3=texture(uNoise,world/1370.+.11);
   Tex t=fetchTex(uv,l,dx,dy);
   vec3 tint=vTint; vec3 nt=t.n; float relief=0.;
+  #ifdef SIDING_LAYER
+  // where paint has come off the boards, the wood keeps its own colour
+  if(l==float(SIDING_LAYER)) tint=mix(tint,vec3(1.),smoothstep(.055,.095,t.c.r-t.c.b));
+  #endif
   // second layer where the first has fallen off
   float cut=0.;
   if(wear>0.&&l2!=l){
@@ -220,7 +226,7 @@ void main(){
   #ifdef VERTEX_LIGHT
   s.E=vE*clamp(1.+.45*(n.z-Ng.z),.4,1.6);
   #else
-  vec4 q=vec4(1.,n); s.E=max(vec3(dot(vR,q),dot(vG,q),dot(vB,q)),vec3(vR.x,vG.x,vB.x)*.12);
+  s.E=vec3(around(vR,n),around(vG,n),around(vB,n));
   #endif
   s.E+=uFlash.rgb;
   #ifdef VIEWMODEL

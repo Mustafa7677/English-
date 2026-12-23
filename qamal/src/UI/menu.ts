@@ -7,6 +7,7 @@ import { MAP_IDS, MAPS } from '../Maps/registry.ts';
 import { CODE, isCode } from '../Net/link.ts';
 import type { Guests } from '../Net/rooms.ts';
 import { weapon, WEAPONS } from '../Weapons/defs.ts';
+import { columns } from './bricks.ts';
 import { button, el } from './dom.ts';
 import { Gallery } from './gallery.ts';
 import { language, say, setLanguage, type TextKey } from './text.ts';
@@ -51,8 +52,8 @@ export class Menu {
     this.look = () => {}; if (page === 'main' || page === 'pause' || page === 'room') this.home = page; const back = this.page && this.page !== 'laying' && this.page !== 'trouble' && this.page !== this.home ? this.page : null; this.page = page; this.root.hidden = false; const whole = page === 'rack' || page === 'maps'; this.rack.hidden = !whole; this.rack.classList.toggle('towns', page === 'maps'); this.d.cover(whole, !whole); document.documentElement.lang = this.s.language; setLanguage(this.s.language);
     if (page === 'settings') this.settings(); else if (page === 'sign') this.sign(); else if (page === 'rack') this.weapons(); else if (page === 'maps') this.towns(); else if (page === 'bots' || page === 'rules') this.match(page === 'rules'); else if (page === 'friend') this.friend(); else if (page === 'room') this.room(); else this.first(); this.root.scrollTop = 0; const at = back && (page === this.home || this.up(back) === page) ? this.root.querySelector<HTMLElement>(`[data-to=${back}]`) : this.root.querySelector<HTMLElement>('[data-start]') ?? this.root.querySelector<HTMLElement>('.go') ?? this.root.querySelector<HTMLElement>('button'); if (back || !this.touch) at?.focus({ preventScroll: true });
   }
-  /** The longest weapon has to fit into its half of the rack. `u` is a course of the wall. */
-  fit(u: number): void { const w = innerWidth > innerHeight ? innerWidth - 85 * u : innerWidth - 10 * u; this.gallery.fit(Math.min(u * 0.8, w / 2 / 52)); }
+  /** The screen has another shape. The longest weapon has to fit into its half of the rack; `u` is a course of the wall. */
+  fit(u: number): void { const w = innerWidth > innerHeight ? innerWidth - 85 * u : innerWidth - 10 * u; this.gallery.fit(Math.min(u * 0.8, w / 2 / 52)); this.spread(); }
   hide(): void { this.page = null; this.root.hidden = this.rack.hidden = true; }
   /** How far loading is. */
   laying(key: TextKey, share: number): void {
@@ -141,9 +142,14 @@ export class Menu {
   /** The towns as openings in the wall; the words about the one that is looked at stand beside. */
   private towns(): void {
     const mark = (): void => { this.rack.querySelectorAll<HTMLElement>('.town').forEach((t) => t.setAttribute('aria-pressed', String(t.dataset.id === this.place))); this.about(); };
-    const n = MAP_IDS.length, cols = n > 4 ? 3 : 2; this.rack.style.setProperty('--cols', String(cols)); this.rack.setAttribute('aria-label', say('town')); this.rack.replaceChildren(...MAP_IDS.map((id, i) => {
-      const img = el('img'), hole = el('span', 'hole', img), b = button('town', () => { this.place = id; this.sorry = null; mark(); }, hole, el('span', 'name', say(MAPS[id]!.meta.name))); img.src = `${import.meta.env.BASE_URL}maps/${id}.webp`; img.alt = ''; img.draggable = false; hole.style.clipPath = breach(i); b.dataset.id = id; if (i === n - 1) b.style.gridColumn = `span ${cols - (i % cols)}`; return b; // the last one takes the room that is left
-    })); mark();
+    this.rack.setAttribute('aria-label', say('town')); this.rack.replaceChildren(...MAP_IDS.map((id, i) => {
+      const img = el('img'), hole = el('span', 'hole', img), b = button('town', () => { this.place = id; this.sorry = null; mark(); }, hole, el('span', 'name', say(MAPS[id]!.meta.name))); img.src = `${import.meta.env.BASE_URL}maps/${id}.webp`; img.alt = ''; img.draggable = false; hole.style.clipPath = breach(i); b.dataset.id = id; return b;
+    })); this.spread(); mark();
+  }
+  /** As many columns of openings as make them largest; the last one takes the room that is left. */
+  private spread(): void {
+    const all = [...this.rack.querySelectorAll<HTMLElement>('.town')], n = all.length; if (!n || this.rack.hidden) return; const { width, height } = this.rack.getBoundingClientRect(), gap = getComputedStyle(this.rack), c = columns(n, width, height, parseFloat(gap.columnGap), parseFloat(gap.rowGap), Math.max(...all.map((t) => t.querySelector<HTMLElement>('.name')!.offsetWidth)));
+    this.rack.style.setProperty('--cols', String(c)); all[n - 1]!.style.gridColumn = `span ${c - ((n - 1) % c)}`;
   }
   private about(): void {
     const { name, blurb } = MAPS[this.place]!.meta, here = this.place === this.d.town(), words = el('p', 'lead', this.sorry ? say(this.sorry) : say(blurb)); if (this.sorry) words.setAttribute('role', 'alert');

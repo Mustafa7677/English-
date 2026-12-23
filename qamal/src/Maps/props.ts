@@ -77,7 +77,7 @@ function frond(k: MeshKit, yaw: number, len: number, droop: number, lift: number
   });
 }
 /** Leaf atlas cells (4x4): used by foliage cards. */
-export const LEAF = { frond: [0, 0.75, 0.5, 1], poplar: [0.5, 0.75, 0.75, 1], bush: [0.75, 0.75, 1, 1], grass: [0, 0.5, 0.25, 0.75], ivy: [0.25, 0.5, 0.5, 0.75], flower: [0.5, 0.5, 0.75, 0.75], fern: [0.75, 0.5, 1, 0.75], reed: [0, 0.25, 0.25, 0.5], jungle: [0.25, 0.25, 0.5, 0.5], pine: [0.5, 0.25, 0.75, 0.5], blossom: [0.75, 0.25, 1, 0.5] } as const;
+export const LEAF = { frond: [0, 0.75, 0.5, 1], poplar: [0.5, 0.75, 0.75, 1], bush: [0.75, 0.75, 1, 1], grass: [0, 0.5, 0.25, 0.75], ivy: [0.25, 0.5, 0.5, 0.75], flower: [0.5, 0.5, 0.75, 0.75], fern: [0.75, 0.5, 1, 0.75], reed: [0, 0.25, 0.25, 0.5], jungle: [0.25, 0.25, 0.5, 0.5], pine: [0.5, 0.25, 0.75, 0.5], blossom: [0.75, 0.25, 1, 0.5], spruce: [0, 0, 0.25, 0.25], apple: [0.25, 0, 0.5, 0.25] } as const;
 
 function puff(k: MeshKit, cell: keyof typeof LEAF, x: number, y: number, z: number, r: number, n: number, rng: Rng, squash = 1): void {
   const [u0, v0, u1, v1] = LEAF[cell];
@@ -126,6 +126,25 @@ export const PROPS: Record<string, PropDef> = {
   crate: { mat: 'wood', size: [64, 64, 64], build: (k, l, v) => crate(k, 64, 64, l, v), solids: () => [box(64, 64, 0, 64)] },
   crate_small: { mat: 'wood', size: [32, 32, 32], build: (k, l, v) => crate(k, 32, 32, l, v), solids: () => [box(32, 32, 0, 32)] },
   crate_long: { mat: 'wood', size: [96, 40, 40], build: (k, l, v) => crate(k, 96, 40, l, v, 40), solids: () => [box(96, 40, 0, 40)] },
+  apples: {
+    mat: 'wood', size: [40, 28, 20],
+    build: (k, l, v) => {
+      const r = new Rng(v + 61);
+      k.with({ mat: 'wood', tint: wood(v) }, () => { for (const y of [-14, 12.6]) for (const z of [1, 8]) k.box(-20, y, z, 20, y + 1.4, z + 5.6, 0.3); for (const x of [-20, 18.6]) for (const z of [1, 8]) k.box(x, -12.6, z, x + 1.4, 12.6, z + 5.6, 0.3); k.box(-19, -13, 0, 19, 13, 1.4, 0.2); });
+      const red: RGB = v % 3 === 1 ? [1.0, 0.62, 0.14] : [1.12, 0.13, 0.08];
+      if (l) { k.with({ mat: 'plastic', tint: red }, () => k.box(-18, -12, 1.4, 18, 12, 15, 2)); return; }
+      k.with({ mat: 'plastic', tint: red }, () => { k.box(-18, -12, 1.4, 18, 12, 11.4, 0); for (let i = 0; i < 28; i++) k.ball(-15.6 + (i % 7) * 5.2 + r.range(-0.8, 0.8), -9.6 + Math.floor(i / 7) * 6.4 + r.range(-0.8, 0.8), 12.4 + r.range(0, 1.6), 3.1, 3.1, 2.9, 7, 5); });
+    },
+    solids: () => [box(40, 28, 0, 15)],
+  },
+  picket: {
+    mat: 'metalpaint', size: [96, 6, 48],
+    build: (k, l, v) => {
+      const t = ([[1.3, 1.28, 1.2], [0.42, 0.86, 0.8], [0.5, 0.74, 0.4], [0.5, 0.7, 1.0]] as RGB[])[v % 4]!, n = l ? 8 : 13;
+      k.with({ mat: 'metalpaint', tint: t }, () => { for (const z of [11, 32]) k.box(-48, 0.4, z, 48, 2.2, z + 4, 0.2); for (let i = 0; i < n; i++) { const x = -48 + ((i + 0.5) * 96) / n, w = l ? 4.4 : 2.7; k.extrude([[x - w, 2], [x + w, 2], [x + w, 42], [x, 47], [x - w, 42]], -1, 0.4); } for (const x of [-46, 46]) k.box(x - 2, -1.4, 0, x + 2, 2.6, 50, 0.4); });
+    },
+    solids: () => [box(96, 4, 0, 45)],
+  },
   barrel: {
     mat: 'wood', size: [30, 30, 40],
     build: (k, l, v) => {
@@ -308,11 +327,12 @@ export const PROPS: Record<string, PropDef> = {
   lamp_hang: {
     mat: 'steel', size: [18, 18, 80],
     build: (k, l, v) => {
-      const c = ([[1, 0.62, 0.28], [1, 0.72, 0.42], [0.55, 0.85, 1]] as RGB[])[v % 3]!;
+      const c: RGB = v > 7 ? [1, 0.86, 0.68] : ([[1, 0.62, 0.28], [1, 0.72, 0.42], [0.55, 0.85, 1]] as RGB[])[v % 3]!;
       k.with({ mat: 'metalpaint', tint: [0.2, 0.15, 0.08] }, () => { k.cyl(0.35, -48, 0, 5); k.at(0, 0, -48, () => k.lathe([[0, -21], [2, -20], [3, -18]], l ? 6 : 12)); k.at(0, 0, -48, () => k.lathe([[6.4, -3], [6.8, -2], [2, 1.6], [0, 2]], l ? 6 : 12)); });
       k.with({ mat: 'emissive', tint: c }, () => k.at(0, 0, -48, () => k.lathe([[3, -18], [7, -13], [7.8, -8.5], [6.4, -3]], l ? 6 : 12, { crease: 60 })));
     },
-    lights: (v) => [{ pos: v3(0, 0, -60), color: v % 3 === 2 ? [0.5, 0.8, 1] : [1, 0.62, 0.3], power: 30, radius: 480 }],
+    // from 8 on: a globe of milk glass with an electric bulb in it, not a flame
+    lights: (v) => [{ pos: v3(0, 0, -60), color: v % 3 === 2 ? [0.5, 0.8, 1] : v > 7 ? [1, 0.84, 0.62] : [1, 0.62, 0.3], power: v > 7 ? 24 : 30, radius: 480 }],
   },
   bulb: { mat: 'plastic', size: [6, 6, 30], build: (k) => { k.with({ mat: 'plastic', tint: [0.1, 0.1, 0.1] }, () => { k.cyl(0.25, -22, 0, 4); k.cyl(1.2, -24.5, -21.5, 8); }); k.with({ mat: 'emissive', tint: [1, 0.78, 0.5] }, () => k.ball(0, 0, -26.6, 1.9, 1.9, 2.3, 8, 6)); }, lights: () => [{ pos: v3(0, 0, -29), color: [1, 0.72, 0.42], power: 22, radius: 420 }] },
   tube_light: { mat: 'metalpaint', size: [50, 6, 4], build: (k) => { k.with({ mat: 'metalpaint', tint: [0.9, 0.92, 0.92] }, () => k.box(-25, -3, -2, 25, 3, 0, 0.5)); k.with({ mat: 'emissive', tint: [0.8, 0.93, 1] }, () => k.at(0, 0, -2.6, () => k.rot('y', 90, () => k.cyl(1, -23, 23, 8)))); }, lights: () => [{ pos: v3(0, 0, -8), color: [0.78, 0.92, 1], power: 40, radius: 560 }] },
@@ -385,6 +405,33 @@ export const PROPS: Record<string, PropDef> = {
       k.with({ mat: 'leaf', tint: v % 2 ? [0.95, 1.05, 0.75] : [1.15, 1.05, 0.7] }, () => { for (let i = 0; i < (l ? 5 : 11); i++) { const a = i * 2.4, q = i < 2 ? 0 : 44; puff(k, 'bush', Math.cos(a) * q, Math.sin(a) * q, h * 1.25 + r.range(-10, 36), r.range(34, 46), l ? 8 : 16, r, 0.8); } });
     },
     solids: () => [cyl(9, 0, 120, 0, 0, 'beam')],
+  },
+  apple_tree: {
+    mat: 'beam', size: [150, 150, 176], sway: 0.6,
+    build: (k, l, v) => {
+      const r = new Rng(v * 7 + 3), h = 62 + (v % 3) * 8;
+      k.with({ mat: 'beam', tint: [1.05, 1.0, 0.95] }, () => {
+        k.sweep([v3(0, 0, 0), v3(3, -2, h * 0.5), v3(-1, 2, h)], (t) => 7.5 * (1 - t * 0.3) + (t < 0.06 ? 3.4 : 0), l ? 6 : 10);
+        for (let i = 0; i < (l ? 3 : 6); i++) { const a = i * 1.05 + v, e = r.range(0.8, 1.15); k.sweep([v3(-1, 2, h - 6), v3(Math.cos(a) * 20 * e, Math.sin(a) * 20 * e, h + 20), v3(Math.cos(a) * 44 * e, Math.sin(a) * 44 * e, h + 44)], (t) => 4.4 * (1 - t * 0.7), l ? 5 : 7); }
+      });
+      k.with({ mat: 'leaf', tint: v % 2 ? [1.0, 1.08, 0.75] : [1.12, 1.08, 0.72] }, () => { for (let i = 0; i < (l ? 5 : 11); i++) { const a = i * 2.4 + v, q = i < 2 ? 0 : 42; puff(k, i % 3 ? 'apple' : 'bush', Math.cos(a) * q, Math.sin(a) * q, h + 46 + (i < 2 ? 26 : r.range(-14, 14)), r.range(29, 37), l ? 8 : 15, r, 0.74); } });
+      // some have fallen
+      if (!l) k.with({ mat: 'plastic', tint: [1.1, 0.12, 0.08] }, () => { for (let i = 0; i < 7; i++) { const a = r.range(0, 6.28), q = r.range(16, 62); k.ball(Math.cos(a) * q, Math.sin(a) * q, 1.7, 1.8, 1.8, 1.7, 6, 4); } });
+    },
+    solids: () => [cyl(7.5, 0, 70, 0, 0, 'beam')],
+  },
+  spruce: {
+    mat: 'beam', size: [136, 136, 380], sway: 0.35,
+    build: (k, l, v) => {
+      const r = new Rng(v * 11 + 5), h = 350 + (v % 3) * 40, low = 76, n = l ? 9 : 17;
+      k.with({ mat: 'beam', tint: [1.0, 0.92, 0.86] }, () => k.sweep([v3(0, 0, 0), v3(1, -1, h * 0.5), v3(0, 0, h * 0.97)], (t) => 9 * (1 - t * 0.9) + (t < 0.04 ? 3 : 0), l ? 5 : 9));
+      k.with({ mat: 'leaf', tint: v % 2 ? [0.86, 1.0, 0.96] : [0.95, 1.06, 0.9] }, () => {
+        const [u0, v0, u1, v1] = LEAF.spruce;
+        for (let i = 0; i < n; i++) { const t = i / (n - 1), z = low + (h - low - 8) * Math.pow(t, 0.9), L = 66 * (1 - t) + 9, m = Math.max(4, Math.round((l ? 5 : 9) * (1 - t * 0.5))); for (let j = 0; j < m; j++) k.rot('z', (j * 360) / m + i * 47 + r.range(-10, 10), () => { const e = L * r.range(0.86, 1.12), w = e * 0.42 + 5, d = e * r.range(0.34, 0.5), q = v3(0.55, 0, 0.83); k.card(v3(0, -w, z), v3(e, -w, z - d), v3(e, w, z - d), v3(0, w, z), u0, v0, u1, v1, q); }); }
+        for (const a of [0, 90]) k.rot('z', a, () => k.card(v3(0, -8, h - 26), v3(0, -3, h + 10), v3(0, 3, h + 10), v3(0, 8, h - 26), u0, v0, u1, v1, v3(1, 0, 0.4)));
+      });
+    },
+    solids: () => [cyl(8, 0, 320, 0, 0, 'beam')],
   },
   shrub: { mat: 'leaf', size: [44, 44, 34], sway: 0.6, cull: 2600, build: (k, l, v) => { const r = new Rng(v + 41); k.with({ mat: 'leaf', tint: [1.1, 1.0, 0.72] }, () => { puff(k, 'bush', 0, 0, 12, 18, l ? 8 : 20, r, 0.8); puff(k, 'bush', 10, 6, 9, 12, l ? 4 : 10, r, 0.8); }); } },
   grass: { mat: 'leaf', size: [26, 26, 16], sway: 1, cull: 1500, castShadow: false, build: (k, l, v) => { const r = new Rng(v + 9); k.with({ mat: 'leaf', tint: v % 2 ? [1.6, 1.3, 0.7] : [1.1, 1.1, 0.7] }, () => tuft(k, 'grass', 0, 0, 15, 24, l ? 2 : 5, r)); } },

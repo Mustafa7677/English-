@@ -10,7 +10,7 @@ const VS = 'in vec3 position; in vec2 uv; uniform mat4 viewMatrix,projectionMatr
 const FS = COMMON_GLSL + /* glsl */ `
 in vec3 vP; in vec2 vUv; uniform sampler2D uMap; uniform vec3 uN; uniform vec4 uShR,uShG,uShB; uniform float uProbe,uAlpha; layout(location=0) out vec4 o;
 void main(){ vec4 t=texture(uMap,vUv); vec2 q=vec2(dot(vP.xy,vec2(-uN.y,uN.x)),vP.z); vec4 a=texture(uNoise,q/61.),b=texture(uNoise,q/17.+.3); float worn=smoothstep(.34,.5,a.r*.6+b.g*.4+.15); t.a*=mix(.12,1.,worn)*uAlpha; if(t.a<.01) discard;
-  Surf s; s.alb=t.rgb*t.rgb*(.82+.3*b.r); s.n=uN; s.ng=uN; s.r=.78; s.m=0.; s.ao=1.; vec4 n=vec4(1.,uN); s.E=max(vec3(dot(uShR,n),dot(uShG,n),dot(uShB,n)),vec3(.02)); s.probe=uProbe; s.trans=0.; s.emit=vec3(0.); s.sun=1.; vec4 c=shade(s,vP,ign(gl_FragCoord.xy)); o=vec4(applyFog(c.rgb,vP),t.a); }`;
+  Surf s; s.alb=t.rgb*t.rgb*(.82+.3*b.r); s.n=uN; s.ng=uN; s.r=.78; s.m=0.; s.ao=1.; s.E=max(vec3(around(uShR,uN),around(uShG,uN),around(uShB,uN)),vec3(.02)); s.probe=uProbe; s.trans=0.; s.emit=vec3(0.); s.sun=1.; vec4 c=shade(s,vP,ign(gl_FragCoord.xy)); o=vec4(applyFog(c.rgb,vP),t.a); }`;
 const css = (c: readonly number[], k = 1): string => `rgb(${c.map((v) => Math.round(Math.min(1, v * k) * 255)).join(',')})`;
 
 function paint(d: DecalDef): HTMLCanvasElement {

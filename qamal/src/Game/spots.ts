@@ -132,4 +132,39 @@ export const SPOTS: Record<string, readonly DummySpot[]> = {
     { x: 650, y: 660, z: 0.03, yaw: -130 },
     { x: -650, y: 660, z: 0.03, yaw: -50 },
   ],
+  almaty: [
+    // the yard of the post station, in sight of the start
+    { x: -1470, y: -190, z: 0.03, yaw: 165 },
+    { x: -1610, y: -352, z: 0.03, yaw: 100, to: [-1440, -352], speed: 90 },
+    { x: -1560, y: 190, z: 0.03, yaw: -140 },
+    // the crossroads, the small court, the alley
+    { x: -1230, y: 190, z: 0.03, yaw: 190 },
+    { x: -930, y: 70, z: 0.03, yaw: 180 },
+    { x: -1000, y: -300, z: 0.03, yaw: 150 },
+    { x: -690, y: -484, z: 0.03, yaw: 180, to: [-430, -484], speed: 95 },
+    // the long street up to the trade gate
+    { x: -420, y: 50, z: 48.03, yaw: 180 },
+    { x: 170, y: 70, z: 48.03, yaw: 180 },
+    // the lane under the apple trees and the orchard
+    { x: -850, y: 640, z: 40.03, yaw: -90 },
+    { x: -780, y: 930, z: 40.03, yaw: -70 },
+    // the square of the fountain with the porch of the museum
+    { x: -130, y: 770, z: 96.03, yaw: -170 },
+    { x: 70, y: 1012, z: 96.03, yaw: -90, to: [390, 1012], speed: 140 },
+    { x: 546, y: 850, z: 96.03, yaw: 180 },
+    { x: 200, y: 1240, z: 128.03, yaw: -90 },
+    // the bazaar, the street behind the arch, the head of the long street
+    { x: 650, y: 536, z: 96.03, yaw: 180 },
+    { x: 890, y: 700, z: 96.03, yaw: -90 },
+    { x: 860, y: 40, z: 48.03, yaw: 180 },
+    // the yard of the defenders, site A with its pit and the library
+    { x: 1520, y: 330, z: 96.03, yaw: 180 },
+    { x: 1150, y: -420, z: 64.03, yaw: 130 },
+    { x: 760, y: -760, z: 64.03, yaw: 60, to: [1010, -760], speed: 130 },
+    { x: 760, y: -1000, z: 0.03, yaw: 80 },
+    { x: 1450, y: -350, z: 64.03, yaw: 180 },
+    // the flats: the window above the street and the balcony
+    { x: 270, y: -160, z: 176.03, yaw: 90 },
+    { x: 690, y: -500, z: 176.03, yaw: 0 },
+  ],
 };

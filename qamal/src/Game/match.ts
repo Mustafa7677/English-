@@ -41,7 +41,7 @@ export class Match implements Session {
   readonly arena: Arena; readonly map: MapData; readonly world: CollisionWorld; readonly dummies = []; readonly me: Fighter; people: Fighter[] = []; readonly nav: NavMesh | null; rules: Rules;
   time = 0; phase: 'play' | 'end' = 'play'; /** Seconds until the next round, while the result is shown. */ left = 0; /** Who won the round: a person, or the number of a side. */ winner: Fighter | number | null = null;
   spawnYaw = 90; shade = 1; emit: (e: GameEvent) => void = () => {}; /** Bots do nothing. */ asleep = false; /** Decides instead of the bots themselves. */ command: ((f: Fighter) => Command) | null = null;
-  readonly brains = new Map<Fighter, Brain>(); readonly rng: Rng;
+  readonly brains = new Map<Fighter, Brain>(); /** How often bots have set out to each quarter of the town. */ readonly outings: number[] = []; readonly rng: Rng;
 
   constructor(place: MapData | Arena, loadout: readonly string[], rules: Rules, seed = 1, nav: NavMesh | null = null, name = '') {
     this.arena = place instanceof Arena ? place : new Arena(place); this.map = this.arena.map; this.world = this.arena.world; this.nav = nav; this.rules = { ...rules }; this.rng = new Rng(seed); this.arena.mend(); this.arena.onGlass = (pane, p, dir) => this.emit({ type: 'glass', pane, p, dir });

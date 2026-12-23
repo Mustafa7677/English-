@@ -11,6 +11,7 @@ in vec2 vUv; uniform mat3 uFace; uniform vec3 uSunDir,uSkyTint,uFogC; layout(loc
 ${SKY_GLSL}
 float nf(vec2 p,int s){ float a=.5,v=0.; for(int i=0;i<6;i++){ v+=a*gn(p,ivec2(4096),s+i); p=p*2.03+17.3; a*=.5; } return v; }
 float rdg(float x,float f,int s){ return gn(vec2(x*f+100.,float(s)*3.7+9.),ivec2(4096),s); }
+float rib(vec2 p,int s){ float x=p.x*74., y=p.y*7.; float a=abs(nf(vec2(x+y*1.3,y*.5),s)), b=abs(nf(vec2(x-y*1.3,y*.5+5.),s+3)); return 1.-2.4*min(a,b)-.8*abs(nf(vec2(x*2.7,y*2.1),s+7)); }
 float ridgeH(float az,float f,int s){ return rdg(az,f,s)*.6+rdg(az,f*2.7,s+1)*.25+rdg(az,f*7.1,s+2)*.1+rdg(az,f*19.,s+3)*.04; }
 void main(){
   vec3 d=normalize(uFace*vec3(vUv*2.-1.,1.)); vec3 c=skyBase(d,uSunDir); float mu=dot(d,uSunDir);
@@ -27,14 +28,28 @@ void main(){
     else if(kind==1){ float r=ridgeH(az,11.+q*7.,sd+i*11); h=.13-.03*q+(1.-abs(r)*2.2)*(.085-.016*q); shade=.62+.35*nf(vec2(az*160.,d.z*70.),sd+40+i); if(i==0) col=mix(col,vec3(.95,.97,1.),smoothstep(.13,.19,d.z+.02*r)); }
     else if(kind==2){ h=.055-.009*q+ridgeH(az,16.+q*8.,sd+i*11)*.03+abs(gn(vec2(az*(420.+q*160.),q),ivec2(4096),sd+60+i))*(.013-.002*q); shade=.55+.5*gn(vec2(az*900.,d.z*300.),ivec2(4096),sd+70+i); }
     else if(kind==3){ float k=floor(az*(70.+q*40.)); vec3 r=h3(ivec2(int(k),i),sd+80); float fx=fract(az*(70.+q*40.)); h=.016+.03*r.x*step(.25,r.y)-.002*q; if(r.z>.86&&abs(fx-.5)<.09) h=.10+.05*r.x; if(r.z<.1){ float t=abs(fx-.5)*2.; h=.05+.03*t*t; } shade=.7+.2*step(.5,fract(d.z*240.)); }
+    else if(kind==5){
+      // a wall of snow in the south, spruce woods and foothills before it, open steppe in the north
+      float so=.5+.5*cos((az-.25)*TAU); so=smoothstep(.1,.95,so);
+      if(i==0){
+        float r=ridgeH(az,15.,sd), r2=ridgeH(az,41.,sd+5); h=.03+.165*so+(1.-abs(r)*2.6)*(.012+.085*so)+(.5-abs(r2))*.03*so;
+        // ribs that run down from the crest to both sides; the side turned to the sun is bright, the other blue
+        float side=-dot(uSunDir.xy,vec2(-d.y,d.x)), e=.0011, drop=h-d.z; vec2 p=vec2(az,drop); float k=rib(p,sd+50)-rib(p-vec2(e,0.),sd+50), lit=sat(.5+k*side*3.4), crag=nf(vec2(az*420.,d.z*120.+drop*60.),sd+57);
+        float snow=smoothstep(.07,.15,d.z+.05*rib(p,sd+50)+.03*crag)*(1.-.6*smoothstep(.12,.34,crag+.2*(.5-lit)));
+        col=mix(uSkyTint*vec3(.62,.7,.84),mix(vec3(.62,.74,.98),vec3(1.,.98,.95),lit),snow); shade=mix(.7,1.28,lit);
+      }
+      else if(i==1){ h=.022+.085*so+ridgeH(az,24.,sd+13)*(.012+.05*so); float w=nf(vec2(az*210.,d.z*80.),sd+61); col=mix(uSkyTint*vec3(.42,.62,.5),uSkyTint*vec3(.62,.72,.44),smoothstep(-.05,.3,nf(vec2(az*60.,d.z*30.),sd+63))); shade=.72+.5*w; }
+      else if(i==2){ h=.018+.036*so+ridgeH(az,31.,sd+26)*.026; col=vec3(.36,.43,.2); shade=.8+.45*nf(vec2(az*260.,d.z*150.),sd+71); }
+      else { h=.012+.012*so+abs(gn(vec2(az*520.,1.),ivec2(4096),sd+81))*.014+ridgeH(az,40.,sd+39)*.008; col=vec3(.2,.29,.12); shade=.7+.6*gn(vec2(az*1100.,d.z*420.),ivec2(4096),sd+83); }
+    }
     else { h=.03-.006*q+ridgeH(az,15.+q*8.,sd+i*11)*.012; float k=floor(az*(120.+q*60.)); vec3 r=h3(ivec2(int(k),i),sd+90); float fx=fract(az*(120.+q*60.))-.5; float th=.03+.022*r.x; if(r.y>.45){ if(abs(fx)<.03) h=max(h,h+th); float cr=length(vec2(fx*.9,(d.z-h*0.-.03-th-.0)*42.*.55)); if(cr<.42*(.7+.3*abs(sin(atan((d.z-.03-th)*30.,fx)*4.)))) h=max(h,d.z+.001); } shade=.75; }
-    if(i==0&&d.z<h||i>0&&d.z<h){ float haze=.88-.17*q; vec3 lit=col*uSkyP.x*shade*(.55+.35*max(0.,uSunDir.z)); c=mix(lit,uFogC,haze*exp(-max(0.,d.z)*3.)); }
+    if(i==0&&d.z<h||i>0&&d.z<h){ float haze=kind==5?.52-.1*q:.88-.17*q; vec3 lit=col*uSkyP.x*shade*(.55+.35*max(0.,uSunDir.z)); c=mix(lit,uFogC,haze*exp(-max(0.,d.z)*3.)); }
   }
   if(d.z<0.) c=mix(c,uFogC*.92,exp(d.z*9.));
   o=vec4(min(c,vec3(400.)),1.);
 }`;
 
-const KIND = { dunes: 0, mountains: 1, forest: 2, industrial: 3, river: 4 } as const;
+const KIND = { dunes: 0, mountains: 1, forest: 2, industrial: 3, river: 4, alps: 5 } as const;
 export class Sky {
   readonly cube: THREE.WebGLCubeRenderTarget;
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.RawShaderMaterial>;

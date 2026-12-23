@@ -1,4 +1,5 @@
 /** All maps known to the game. Building one is lazy because it costs a few hundred milliseconds. */
+import { ALMATY_META, buildAlmaty } from './almaty.ts';
 import { buildOtyrar, OTYRAR_META } from './otyrar.ts';
 import { buildSarai, SARAI_META } from './sarai.ts';
 import { buildTaraz, TARAZ_META } from './taraz.ts';
@@ -15,6 +16,8 @@ export const MAPS: Record<string, MapEntry> = {
   otyrar: { meta: OTYRAR_META, build: buildOtyrar, view: { x: 700, y: 600, z: 172, yaw: 67, pitch: -6, fov: 50 } },
   // over site A to the tomb with its tent of brick
   taraz: { meta: TARAZ_META, build: buildTaraz, view: { x: 330, y: -560, z: 150, yaw: 250, pitch: -8, fov: 50 } },
+  // past an apple tree over the fountain to the timber houses and the snow behind them
+  almaty: { meta: ALMATY_META, build: buildAlmaty, view: { x: 500, y: 1016, z: 240, yaw: -134, pitch: 3, fov: 62 } },
   // over the crates to the fountain and the gate of the palace
   tortbaq: { meta: TORTBAQ_META, build: buildTortbaq, view: { x: -150, y: -640, z: 130, yaw: 80, pitch: -2, fov: 56 } },
 };

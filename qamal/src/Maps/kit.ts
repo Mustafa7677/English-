@@ -128,19 +128,19 @@ function shutters(k: MeshKit, q: Opening, z0: number, z1: number, tint: RGB, ope
 }
 
 OPENING_DECOR.fn = (_b, k, frame, q, g) => {
-  const tint = q.tint ?? [1, 1, 1], ft = q.frameTint ?? [1, 1, 1], w = q.w, x0 = q.at - w / 2, x1 = q.at + w / 2, y = g.deep;
+  const tint = q.tint ?? [1, 1, 1], ft = q.frameTint ?? (q.frame === 'carved' ? [1.32, 1.3, 1.22] : [1, 1, 1]), w = q.w, x0 = q.at - w / 2, x1 = q.at + w / 2, y = g.deep;
+  const sash = (t: RGB) => k.with({ mat: 'beam', tint: t }, () => {
+    band(k, outline(q, g).map(([a, b]) => [a, b] as P2), 0, y - 3.4, y - 0.1, 0.4, -3);
+    k.box(x0, y - 3.4, g.v0, x1, y - 0.2, g.v0 + 3, 0.4);
+    k.box(q.at - 1.1, y - 2.6, g.v0 + 2, q.at + 1.1, y - 0.3, (q.arch ? g.v1 : g.v1) - 2, 0.3);
+    const rows = Math.max(1, Math.round((g.spring - g.v0) / 26));
+    for (let i = 1; i <= rows; i++) { const z = g.v0 + ((g.spring - g.v0) * i) / (q.arch ? rows : rows + 1); k.box(x0 + 2, y - 2.6, z - 0.9, x1 - 2, y - 0.3, z + 0.9, 0.3); }
+  });
   k.push(frame, () => {
     switch (q.fill) {
       case 'window': case 'glass': {
         if (q.fill === 'window') k.with({ mat: 'darkglass' }, () => panel(k, q, g, y - 0.2));
-        k.with({ mat: 'beam', tint }, () => {
-          band(k, outline(q, g).map(([a, b]) => [a, b] as P2), 0, y - 3.4, y - 0.1, 0.4, -3);
-          k.box(x0, y - 3.4, g.v0, x1, y - 0.2, g.v0 + 3, 0.4);
-          k.box(q.at - 1.1, y - 2.6, g.v0 + 2, q.at + 1.1, y - 0.3, (q.arch ? g.v1 : g.v1) - 2, 0.3);
-          const rows = Math.max(1, Math.round((g.spring - g.v0) / 26));
-          for (let i = 1; i <= rows; i++) { const z = g.v0 + ((g.spring - g.v0) * i) / (q.arch ? rows : rows + 1); k.box(x0 + 2, y - 2.6, z - 0.9, x1 - 2, y - 0.3, z + 0.9, 0.3); }
-        });
-        break;
+        sash(tint); break;
       }
       case 'lattice':
         k.with({ mat: 'darkglass' }, () => panel(k, q, g, y - 0.2));
@@ -149,7 +149,7 @@ OPENING_DECOR.fn = (_b, k, frame, q, g) => {
         break;
       case 'shutter':
         k.with({ mat: 'darkglass' }, () => panel(k, q, g, y - 0.2));
-        k.with({ mat: 'beam', tint }, () => band(k, outline(q, g), 0, y - 3, y - 0.1, 0.4, -2.4));
+        if (q.extra?.includes('sash')) sash([2.2, 2.3, 2.3]); else k.with({ mat: 'beam', tint }, () => band(k, outline(q, g), 0, y - 3, y - 0.1, 0.4, -2.4));
         shutters(k, q, g.v0 + 0.6, q.arch ? g.spring + g.rise * 0.2 : g.v1 - 0.6, tint, q.open ?? 0);
         break;
       case 'door': case 'gate': {
@@ -222,12 +222,12 @@ OPENING_DECOR.fn = (_b, k, frame, q, g) => {
         break;
       }
       case 'metal': k.with({ mat: 'metalpaint', tint: ft }, () => band(k, outline(q, g), 3, -1.2, 1, 0.4)); break;
-      case 'carved': k.with({ mat: 'beam', tint: ft, uv: 0.8 }, () => {
+      case 'carved': k.with({ mat: 'metalpaint', tint: ft, uv: 0.8 }, () => {
         // sawn boards around the windows of timber towns: a head like a low roof with a row of teeth, below the sill an apron of scallops
         band(k, outline(q, g), 6.5, -2, 1, 0.5); const a = x0 - 10, c = x1 + 10, z = g.v1 + 5.5, m = q.at;
         k.box(a - 2, -4.4, z, c + 2, 1, z + 3, 0.5); k.extrude([[a, z + 3], [c, z + 3], [c - 2, z + 7], [m + w * 0.2, z + 10], [m + 5, z + 17], [m - 5, z + 17], [m - w * 0.2, z + 10], [a + 2, z + 7]], -3, 1, { bevel: 0.5 }); k.at(m, -3, z + 9.6, () => k.rot('x', 90, () => k.cyl(2.8, 0, 1.4, 8, 0.3)));
-        const n = Math.max(4, Math.round((w + 16) / 6.5)); for (let i = 0; i < n; i++) { const x = a + 2 + ((c - a - 4) * (i + 0.5)) / n; k.box(x - 1.5, -3.6, z - 3, x + 1.5, 1, z, 0.3); }
-        if ((q.sill ?? 0) > 0) { k.box(a - 1, -4.6, g.v0 - 6, c + 1, 1, g.v0 - 2.6, 0.6); const e = Math.max(3, Math.round((w + 12) / 11)), s = (c - a - 6) / e; for (let i = 0; i < e; i++) { const x = a + 3 + s * i; k.extrude([[x, g.v0 - 6], [x, g.v0 - 9.4], [x + s * 0.28, g.v0 - 12.6], [x + s * 0.5, g.v0 - 13.8], [x + s * 0.72, g.v0 - 12.6], [x + s, g.v0 - 9.4], [x + s, g.v0 - 6]], -2, 1, { bevel: 0.3 }); } }
+        const n = Math.max(4, Math.round((w + 16) / 6.5)); for (let i = 0; i < n; i++) { const x = a + 2 + ((c - a - 4) * (i + 0.5)) / n; k.box(x - 1.5, -3.6, z - 3, x + 1.5, 1, z, 0); }
+        if ((q.sill ?? 0) > 0) { k.box(a - 1, -4.6, g.v0 - 6, c + 1, 1, g.v0 - 2.6, 0.6); const e = Math.max(3, Math.round((w + 12) / 11)), s = (c - a - 6) / e; k.box(a + 3, -2, g.v0 - 9.4, c - 3, 1, g.v0 - 6, 0); for (let i = 0; i < e; i++) { const x = a + 3 + s * i; k.poly([v3(x, -1.8, g.v0 - 9.4), v3(x + s * 0.28, -1.8, g.v0 - 12.6), v3(x + s * 0.5, -1.8, g.v0 - 13.8), v3(x + s * 0.72, -1.8, g.v0 - 12.6), v3(x + s, -1.8, g.v0 - 9.4)], v3(0, -1, 0)); } }
       }); break;
       default: break;
     }
@@ -238,10 +238,10 @@ OPENING_DECOR.fn = (_b, k, frame, q, g) => {
 
 export interface BuildStyle {
   wall: Skin; roof: SkinLike; trim: { mat: string; tint: RGB };
-  parapet: number; cornice: 'step' | 'dentil' | 'beams' | 'tile' | 'none' | 'metal' | 'merlon';
-  window: { w: number; h: number; sill: number; arch?: Opening['arch']; fills: string[]; frame?: string; tints: RGB[] };
-  door: { w: number; h: number; arch?: Opening['arch']; fill: string; frame?: string; tints: RGB[] };
-  floorH: number; spacing: number; quoins?: boolean; clutter?: 'desert' | 'village' | 'none';
+  parapet: number; cornice: 'step' | 'dentil' | 'beams' | 'tile' | 'none' | 'metal' | 'merlon' | 'lace';
+  window: { w: number; h: number; sill: number; arch?: Opening['arch']; fills: string[]; frame?: string; frameTint?: RGB; tints: RGB[] };
+  door: { w: number; h: number; arch?: Opening['arch']; fill: string; frame?: string; frameTint?: RGB; tints: RGB[] };
+  floorH: number; spacing: number; /** Windows of full size look at the street already from the ground floor, as in a dwelling that hides nothing. */ homely?: boolean; quoins?: boolean; /** What the corners of a wooden house show: boards, or the ends of its logs. */ corner?: 'boards' | 'logs'; clutter?: 'desert' | 'village' | 'none';
 }
 export type SideSpec = null | 'plain' | 'auto' | {
   ops?: Opening[]; auto?: boolean; ground?: number; avoid?: [number, number][]; doors?: boolean; skin?: Skin; low?: boolean;
@@ -273,7 +273,7 @@ export function facade(b: MapBuilder, ax: number, ay: number, bx: number, by: nu
   const ops = [...(s.ops ?? [])];
   if (spec === 'auto' || s.auto) ops.push(...autoFacade(b.rng, L, g, z1, st, s.avoid ?? [], ops, s.doors !== false, !!s.low, s.rise));
   b.wall(ax, ay, bx, by, g, top, { t, out: s.skin ?? st.wall, in: null, openings: ops, cornerA: true, cornerB: true, top: false, solid, kind: 'facade' });
-  trimSide(b, ax, ay, bx, by, z1, top, st);
+  trimSide(b, ax, ay, bx, by, z1, top, st, g);
   if (st.parapet > 0) {
     const f = wallFrame(ax, ay, bx, by), w = 9;
     const P = (q: number, d: number, z: number): V3 => v3(f[0]! * q + f[1]! * d + f[3]!, f[4]! * q + f[5]! * d + f[7]!, z);
@@ -290,7 +290,7 @@ function roofClutter(b: MapBuilder, x0: number, y0: number, x1: number, y1: numb
 }
 
 function autoFacade(r: Rng, L: number, g: number, z1: number, st: BuildStyle, avoid: [number, number][], have: Opening[], doors: boolean, low: boolean, rise?: (at: number) => number): Opening[] {
-  const out: Opening[] = [], floors = Math.max(1, Math.floor((z1 - g + 30) / st.floorH));
+  const out: Opening[] = [], floors = Math.max(1, Math.floor((z1 - g + 30) / st.floorH)), paint = st.window.frameTint ? { frameTint: st.window.frameTint } : {};
   const busy = (a: number, b: number, za: number, zb: number): boolean =>
     avoid.some(([p, q]) => b > p && a < q) || [...have, ...out].some((o) => { const m = 16; const oz = g + (o.sill ?? 0); return b > o.at - o.w / 2 - m && a < o.at + o.w / 2 + m && zb > oz - 14 && za < oz + o.h + 26; });
   /** The street in front of an opening, as far as it lies above the foot of the wall. */
@@ -305,25 +305,29 @@ function autoFacade(r: Rng, L: number, g: number, z1: number, st: BuildStyle, av
       if (f === 0) {
         if (doors && r.chance(0.3)) {
           const d = st.door, [p, q] = foot(at, d.w + 20), up = Math.max(p, q);
-          if (Math.abs(p - q) < 2 && g + up + d.h < z1 - 20 && !busy(at - d.w / 2, at + d.w / 2, g + up, g + up + d.h)) { out.push({ at, w: d.w, h: d.h, ...(up > 0.5 ? { sill: up } : {}), arch: d.arch, fill: d.fill, frame: d.frame, tint: r.pick(d.tints), depth: 9 }); continue; }
+          if (Math.abs(p - q) < 2 && g + up + d.h < z1 - 20 && !busy(at - d.w / 2, at + d.w / 2, g + up, g + up + d.h)) { out.push({ at, w: d.w, h: d.h, ...(up > 0.5 ? { sill: up } : {}), arch: d.arch, fill: d.fill, frame: d.frame, ...(d.frameTint ? { frameTint: d.frameTint } : {}), tint: r.pick(d.tints), depth: 9 }); continue; }
+        }
+        if (st.homely) {
+          const w = st.window.w, h = st.window.h, sill = Math.max(st.window.sill, Math.ceil(Math.max(...foot(at, w))) + 38), kind = r.pick(st.window.fills); if (r.chance(0.07) || g + sill + h > z1 - 16 || busy(at - w / 2, at + w / 2, g + sill, g + sill + h)) continue;
+          out.push({ at, w, h, sill, arch: st.window.arch, fill: kind, frame: st.window.frame, ...paint, tint, depth: 9, ...(kind === 'shutter' ? { open: r.range(105, 165), extra: ['sash'] } : {}) }); continue;
         }
         if (r.chance(0.4) || st.window.sill < 40) continue;
         const w = st.window.w * 0.86, h = st.window.h * 0.72, sill = st.floorH * 0.5;
         if (g + sill + h > z1 - 8 || busy(at - w / 2, at + w / 2, g + sill, g + sill + h) || sill < Math.max(...foot(at, w)) + 30) continue;
-        out.push({ at, w, h, sill, arch: st.window.arch, fill: 'grille', frame: st.window.frame, tint, depth: 7, extra: ['dark'] });
+        out.push({ at, w, h, sill, arch: st.window.arch, fill: 'grille', frame: st.window.frame, ...paint, tint, depth: 7, extra: ['dark'] });
         continue;
       }
       if (r.chance(0.12)) continue;
       const w = st.window.w, h = st.window.h, sill = f * st.floorH + st.window.sill;
       if (g + sill + h > z1 - 10 || busy(at - w / 2, at + w / 2, g + sill, g + sill + h) || sill < Math.max(...foot(at, w)) + 30) continue;
       const kind = r.chance(0.8) ? fill : r.pick(st.window.fills);
-      out.push({ at, w, h, sill, arch: st.window.arch, fill: kind, frame: st.window.frame, tint, depth: 9, open: r.chance(0.35) ? r.range(20, 150) : 0, ...(kind === 'grille' ? { extra: ['dark'] } : {}) });
+      out.push({ at, w, h, sill, arch: st.window.arch, fill: kind, frame: st.window.frame, ...paint, tint, depth: 9, open: r.chance(0.35) ? r.range(20, 150) : 0, ...(kind === 'grille' ? { extra: ['dark'] } : {}) });
     }
   }
   return out;
 }
 
-function trimSide(b: MapBuilder, ax: number, ay: number, bx: number, by: number, z1: number, top: number, st: BuildStyle): void {
+function trimSide(b: MapBuilder, ax: number, ay: number, bx: number, by: number, z1: number, top: number, st: BuildStyle, foot: number): void {
   const L = Math.hypot(bx - ax, by - ay), k = b.detail((ax + bx) / 2, (ay + by) / 2);
   k.push(wallFrame(ax, ay, bx, by), () => k.with({ mat: st.trim.mat, tint: st.trim.tint, uv: 0.8 }, () => {
     const o = 0.02;
@@ -333,6 +337,8 @@ function trimSide(b: MapBuilder, ax: number, ay: number, bx: number, by: number,
     // battlements of a city wall
     if (st.cornice === 'merlon') { k.box(-2.4, -2.4, z1 - 6, L + 2.4, 1, z1 - 1, 0.8); const n = Math.max(1, Math.floor((L + 16) / 44)), step = (L + 16) / n; for (let i = 0; i < n; i++) k.box(i * step, -1.6, top + 3.2, (i + 1) * step - 16, 10.4, top + 25, 1.4); }
     if (st.cornice === 'metal') { k.with({ mat: 'metalpaint', tint: st.trim.tint }, () => k.box(-2, -2.6, z1 - 5, L + 2, 1, z1 + 2, 0.5)); }
+    // a sawn board under the eaves, with a fringe of drops
+    if (st.cornice === 'lace') { k.box(-1, -2.2, z1 - 16, L + 1, 1, z1 - 5, 0.4); const n = Math.max(2, Math.round(L / 11)), w = L / n; for (let i = 0; i < n; i++) { const x = i * w; k.poly([v3(x, -1.7, z1 - 16), v3(x + w * 0.14, -1.7, z1 - 20), v3(x + w * 0.5, -1.7, z1 - 25), v3(x + w * 0.86, -1.7, z1 - 20), v3(x + w, -1.7, z1 - 16)], v3(0, -1, 0)); } }
     void o;
   }));
   if (st.cornice === 'beams') {
@@ -341,6 +347,9 @@ function trimSide(b: MapBuilder, ax: number, ay: number, bx: number, by: number,
       for (let i = 0; i < n; i++) { const x = ((i + 0.5) * L) / n + Math.sin(i * 7.3) * 2; k.at(x, 0, z1 - 12, () => k.rot('x', 90 + Math.sin(i * 3.1) * 2, () => k.cyl(3.1 + Math.sin(i * 5) * 0.4, -2, 13 + Math.sin(i * 11) * 2.4, 8, 0.5))); }
     }));
   }
+  if (st.corner === 'boards') k.push(wallFrame(ax, ay, bx, by), () => k.with({ mat: st.trim.mat, tint: st.trim.tint, uv: 0.8 }, () => { for (const x of [-1.2, L - 7]) k.box(x, -1.5, foot, x + 8.2, 0.6, z1 - 5, 0.4); }));
+  // courses of logs, twelve HU each: those of the other wall end here, by turns
+  if (st.corner === 'logs') k.push(wallFrame(ax, ay, bx, by), () => k.with({ mat: 'beam', tint: [1.35, 1.24, 1.1] }, () => { const turn = Math.abs(bx - ax) > Math.abs(by - ay) ? 0 : 1; for (let i = Math.ceil((foot + 34) / 12); i * 12 + 8 < z1; i++) if ((i & 1) === turn) for (const x of [6.5, L - 6.5]) k.at(x, 0, i * 12 + 6, () => k.rot('x', 90, () => k.cyl(5.7, -1, 7.5, 9, 0.5))); }));
   if (st.quoins) {
     k.push(wallFrame(ax, ay, bx, by), () => k.with({ mat: 'sandstone', tint: st.trim.tint, uv: 0.8 }, () => {
       const zs = z1 - Math.floor((z1 - 60) / 16) * 16;
@@ -363,7 +372,7 @@ export function gable(b: MapBuilder, x0: number, y0: number, x1: number, y1: num
     const at = (l: readonly [number, number, number, number]) => { const f = wallFrame(...l); return { f, P: (q: number, d: number, h: number): V3 => v3(f[0]! * q + f[1]! * d + f[3]!, f[4]! * q + f[5]! * d + f[7]!, h), k: b.detail((l[0] + l[2]) / 2, (l[1] + l[3]) / 2) }; }, under: Skin = { mat: 'wood', tint: [0.86, 0.8, 0.72], lm: 64 };
     const [s, n] = eaves.map((l) => at(l)) as [ReturnType<typeof at>, ReturnType<typeof at>], v = [s.P(0, 0, z), s.P(L, 0, z), s.P(L, half, top), s.P(0, half, top), n.P(L, 0, z), n.P(0, 0, z)]; b.addBrush(brushFromPoly(v, [[0, 1, 2, 3], [5, 4, 3, 2], [0, 3, 4], [1, 5, 2], [0, 4, 5, 1]], C.DETAIL, surf(skin(o.sk).mat)));
     for (const { f, P, k } of [s, n]) {
-      const q = [P(-over, -out, low + 0.8), P(L + over, -out, low + 0.8), P(L + over, half, top + 0.8), P(-over, half, top + 0.8)]; b.poly(q, { lm: 40, ...skin(o.sk) }); b.poly([...q].reverse().map((p) => v3(p.x, p.y, p.z - 2)), under);
+      const q = [P(-over, -out, low + 0.8), P(L + over, -out, low + 0.8), P(L + over, half, top + 0.8), P(-over, half, top + 0.8)], u = q.map((p) => v3(p.x, p.y, p.z - 2)); b.poly(q, { lm: 40, ...skin(o.sk) }); b.poly([...u].reverse(), under); b.addBrush(brushFromPoly([...u, ...q], [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], C.DETAIL, surf(skin(o.sk).mat)));
       k.push(f, () => { k.with(trim, () => k.box(-over, -out - 1.4, low - 4.4, L + over, -out + 0.4, low + 1.6, 0.4)); k.with({ mat: skin(o.sk).mat, tint: skin(o.sk).tint ?? [1, 1, 1] }, () => { if (f === s.f) k.box(-over - 1, half - 5, top - 1.6, L + over + 1, half + 5, top + 2.6, 0.8); }); });
     }
     for (const l of ends) {

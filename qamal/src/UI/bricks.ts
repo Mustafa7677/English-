@@ -35,3 +35,8 @@ export function wall(cols: number, rows: number, left: number, base: number): Br
 
 /** How many cells the standing part of the wall reaches past its width in this course: teeth for the next bricks, and a wider foot. */
 export const rim = (y: number, rows: number): number => 2 * Math.floor(((rows - 1 - y) / rows) * 5) + (y % 2);
+
+/** In how many columns `n` openings stand in a free piece of wall so that they are largest, and none is narrower than the name under it. */
+export function columns(n: number, w: number, h: number, gapX: number, gapY: number, name: number): number {
+  let best = 1, size = 0; for (let c = 1; c <= n; c++) { const rows = Math.ceil(n / c), a = (w - gapX * (c - 1)) / c, b = (h - gapY * (rows - 1)) / rows, s = Math.min(a, b * 1.25); if (c > 1 && a < name) break; if (s > size) { size = s; best = c; } } return best;
+}

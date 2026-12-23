@@ -66,7 +66,7 @@ export interface EnvDef {
   cloud: number; cloudColor: RGB;
   fogColor: RGB; fogDensity: number; fogHeight: number; dust: number;
   exposure: number; saturation: number; warmth: number; contrast: number;
-  skyline: 'dunes' | 'mountains' | 'forest' | 'industrial' | 'river'; skylineTint: RGB;
+  skyline: 'dunes' | 'mountains' | 'forest' | 'industrial' | 'river' | 'alps'; skylineTint: RGB;
   ambience: string; birds: number; wind: number;
 }
 
