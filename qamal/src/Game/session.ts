@@ -13,12 +13,21 @@ import type { Dummy, DummyEvent } from './dummies.ts';
 import type { Fighter } from './fighter.ts';
 import type { LootEvent } from './loot.ts';
 import type { SiegeEvent, SiteId } from './siege.ts';
+import type { BeaconKind } from './signals.ts';
 
 /** How somebody was brought down: through a wall, through smoke, by somebody who could not see, or with a long rifle without its scope. Bits, so that all of it fits together. */
 export const HOW = { WALL: 1, SMOKE: 2, BLIND: 4, BARE: 8 } as const;
 
-/** What people of one side call out to each other: how they mean to attack, that they go in now or turn to the other site, whom they have seen, or that they keep their guns for the next round. */
-export type Call = 'spread' | 'rush' | 'storm' | 'split' | 'feint' | 'go' | 'turn' | 'seen' | 'bomb' | 'save';
+/**
+ * What people of one side call out to each other. Bots: how they mean to attack, that they go in now or turn to the other site,
+ * how many they have seen, or that they keep their guns for the next round. People: where to go, that others come along, stay
+ * or help, where an enemy or the bomb is, what is done with the money. And what is answered to that. Pages send the places in
+ * this list to each other, so new ones only come at its end.
+ */
+export const CALLS = ['spread', 'rush', 'storm', 'split', 'feint', 'go', 'turn', 'seen', 'bomb', 'save', 'to', 'follow', 'stay', 'help', 'foe', 'here', 'eco', 'buy', 'force', 'gun', 'take', 'thanks', 'welcome', 'yes', 'busy', 'poor'] as const;
+export type Call = (typeof CALLS)[number];
+/** Something that has been said; `n`: how many it is about, `p`: the place that is meant. */
+export interface Word { who: Fighter; what: Call; site: SiteId | null; n: number; p: V3 }
 
 /** What the player asks for in one tick. */
 export interface Command { buttons: number; /** Went down since the last tick. */ pressed: number; yaw: number; pitch: number; /** Weapon slot. */ select: number | null; /** Where a bullet goes, wherever view and weapon point; asked only when one is fired. */ sure?: (() => Aim) | null; /** How a grenade leaves the hand, asked only when one does; null for the usual way. */ lob?: ((w: WeaponDef, power: number) => Launch | null) | null }
@@ -34,7 +43,8 @@ export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent | AirEvent
   /** Somebody else does something. */ | { type: 'person'; who: Fighter; e: GameEvent }
   /** Somebody falls; `dir` is where the last hit pushes. */ | { type: 'kill'; who: Fighter; by: Fighter | null; w: WeaponDef | null; head: boolean; dir: V3; /** Who else has helped. */ aid: Fighter | null; /** Bits of HOW. */ how: number }
   | { type: 'revive'; who: Fighter } | { type: 'round'; phase: 'play' | 'end' }
-  /** Somebody calls something out to their own side. */ | { type: 'radio'; who: Fighter; what: Call; site: SiteId | null }
+  /** Somebody calls something out to their own side. */ | ({ type: 'radio' } & Word)
+  /** Somebody points at something for their own side. */ | { type: 'beacon'; who: Fighter; kind: BeaconKind; p: V3 }
   /** Somebody who is played here has bought something at the stall, or has given it back. */ | { type: 'bought'; who: Fighter; id: string; back: boolean }
   /** A friend comes into the match or leaves it. */ | { type: 'visit'; who: Fighter; here: boolean };
 

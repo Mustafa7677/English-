@@ -36,7 +36,7 @@ export class Mission {
 
   /** What to do now; null when it may do as it likes. */
   order(): Order | null {
-    const s = this.m.siege; if (!s || s.stage === 'warm' || !this.m.nav || !this.f.team) return null; const t = this.m.time; if (this.last && t >= this.asked && t - this.asked < 0.15) return this.last; this.asked = t; if (s.stage === 'over') return (this.last = this.pick(0)); const plan = planOf(this.m), key = `${s.match} ${s.round}`;
+    const s = this.m.siege, asked = s?.stage === 'ready' || s?.stage === 'over' ? null : this.m.orders.order(this.f); if (asked) { this.duty = 'asked'; const p = !s || asked.hold ? null : this.pick(260); this.duty = 'asked'; this.post = null; return (this.last = p ?? asked); } if (!s || s.stage === 'warm' || !this.m.nav || !this.f.team) return null; const t = this.m.time; if (this.last && t >= this.asked && t - this.asked < 0.15) return this.last; this.asked = t; if (s.stage === 'over') return (this.last = this.pick(0)); const plan = planOf(this.m), key = `${s.match} ${s.round}`;
     if (key !== this.round) { this.round = key; this.duty = ''; this.post = this.prize = null; this.seek = 0; this.left = []; this.bold = this.rng.chance(0.22 * plan.skill.wits); } return (this.last = this.f.team === ATTACK ? this.attack(s, plan) : this.defend(s, plan));
   }
   /** Is it worth to stop working for an enemy in view? */

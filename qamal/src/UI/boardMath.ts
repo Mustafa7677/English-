@@ -3,11 +3,13 @@ import { foes, type Fighter } from '../Game/fighter.ts';
 import { partOf } from '../Game/format.ts';
 import type { Match } from '../Game/match.ts';
 import { BOMB } from '../Config/index.ts';
-import { HOW, type Call, type GameEvent } from '../Game/session.ts';
+import { placeAt } from '../Game/places.ts';
+import { HOW, type Call, type GameEvent, type Word } from '../Game/session.ts';
 import { ATTACK, DEFEND, type Past } from '../Game/siege.ts';
 import { inHand } from '../Weapons/arms.ts';
+import type { MapData } from '../Maps/types.ts';
 import type { SignName } from './signs.ts';
-import type { TextKey } from './text.ts';
+import { say, type TextKey } from './text.ts';
 
 export interface Entry { id: number; name: string; me: boolean; bot: boolean; up: boolean; /** Null for the other side, which keeps it for itself. */ money: number | null; kills: number; assists: number; deaths: number; /** Share of the falls that a hit on the head has brought about, percent; null before the first fall. */ heads: number | null; /** Health taken from enemies in one round. */ dealt: number; stars: number; /** Milliseconds to their page and back; null for bots and for the player. */ ping: number | null; bomb: boolean; tools: boolean }
 export interface Table { team: number; wins: number; list: Entry[] }
@@ -53,6 +55,11 @@ export const sumOf = (l: readonly Toll[]): { given: number; taken: number } | nu
 /** What stands beside the name of whoever one watches; their health and their rounds are where the own ones were. */
 export const whomOf = (f: Fighter): { id: number; name: string; team: number; money: number; w: string } => ({ id: f.id, name: f.name, team: f.team, money: f.money, w: inHand(f.arms).w.id });
 
-const CALLS: Readonly<Record<Call, TextKey>> = { spread: 'callSpread', rush: 'callRush', storm: 'callStorm', split: 'callSplit', feint: 'callFeint', go: 'callGo', turn: 'callTurn', seen: 'callSeen', bomb: 'callBomb', save: 'callSave' };
+const CALLS: Readonly<Record<Call, TextKey>> = { spread: 'callSpread', rush: 'callRush', storm: 'callStorm', split: 'callSplit', feint: 'callFeint', go: 'callGo', turn: 'callTurn', seen: 'callSeen', bomb: 'callBomb', save: 'callSave', to: 'callTo', follow: 'callFollow', stay: 'callStay', help: 'callHelp', foe: 'callFoe', here: 'callHere', eco: 'callEco', buy: 'callBuy', force: 'callForce', gun: 'callGun', take: 'callTake', thanks: 'callThanks', welcome: 'callWelcome', yes: 'callYes', busy: 'callBusy', poor: 'callPoor' };
+const COUNTS: readonly (TextKey | null)[] = [null, 'count1', 'count2', 'count3', 'count4', 'count5'];
+/** With these one wants to know where that is. */
+const PLACED: readonly Call[] = ['foe', 'here', 'help', 'stay'];
 /** What people call out to their own side; {0} is the letter of a site. */
 export const radioOf = (c: Call): TextKey => CALLS[c];
+/** All that somebody has said: how many of the others there are, and where when that place has a name. */
+export function lineOf(w: Word, map: MapData): string { const n = w.what === 'seen' ? COUNTS[w.n] : null, line = n ? say('callCount', w.site ?? '', say(n)) : say(CALLS[w.what], w.site ?? ''), at = PLACED.includes(w.what) ? placeAt(map, w.p) : null; return at ? say('callWhere', line, say(at)) : line; }

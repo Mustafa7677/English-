@@ -9,6 +9,7 @@ import { angleDelta, DEG, v3, type V3 } from '../Physics/vec.ts';
 import type { CollisionWorld } from '../Physics/world.ts';
 import { Brain, LEVELS } from '../Bots/brain.ts';
 import type { NavMesh } from '../Bots/navmesh.ts';
+import { Orders } from '../Bots/orders.ts';
 import { planOf } from '../Bots/plan.ts';
 import { B } from '../Input/buttons.ts';
 import { widest } from '../Bots/quarters.ts';
@@ -28,9 +29,10 @@ import { kitFor, kitOf } from './kit.ts';
 import { legacy, Loot, restOf, type Thing } from './loot.ts';
 import { voiceOf } from './lure.ts';
 import { BOT_NAMES } from './names.ts';
-import { HOW, type Command, type GameEvent, type Mark, type Session } from './session.ts';
+import { HOW, type Call, type Command, type GameEvent, type Mark, type Session, type Word } from './session.ts';
 import { basket, buy, pocketsOf, refuse, sell, startKit } from './shop.ts';
-import { lookOf, Siege, turn } from './siege.ts';
+import { lookOf, Siege, turn, type SiteId } from './siege.ts';
+import { Signals, type Beacon, type BeaconKind } from './signals.ts';
 
 /**
  * Everybody for themselves, two sides, all people together against the bots, or two sides with a bomb. In a race every fall
@@ -61,7 +63,7 @@ export class Match implements Session {
   time = 0; phase: 'play' | 'end' = 'play'; /** Seconds until the next round, while the result is shown. */ left = 0; /** Who won the round: a person, or the number of a side. */ winner: Fighter | number | null = null;
   spawnYaw = 90; shade = 1; emit: (e: GameEvent) => void = () => {}; /** Bots do nothing. */ asleep = false; /** Decides instead of the bots themselves. */ command: ((f: Fighter) => Command) | null = null; /** The rounds with the bomb, if that is what is played. */ siege: Siege | null = null; /** What lies about on the ground meanwhile. */ readonly loot = new Loot();
   /** Who still has what they had: they have survived the last round. */ private keeps = new Set<Fighter>();
-  readonly brains = new Map<Fighter, Brain>(); /** How often bots have set out to each quarter of the town. */ readonly outings: number[] = []; readonly rng: Rng;
+  readonly brains = new Map<Fighter, Brain>(); /** How often bots have set out to each quarter of the town. */ readonly outings: number[] = []; readonly rng: Rng; /** What people of a side point at. */ readonly signals = new Signals(this); /** What they ask of its bots. */ readonly orders = new Orders(this);
 
   /** `side`: where the player wants to stand, if there are two sides to choose from. */
   constructor(place: MapData | Arena, loadout: readonly string[], rules: Rules, seed = 1, nav: NavMesh | null = null, name = '', side = 1) {
@@ -90,6 +92,19 @@ export class Match implements Session {
   belongings(f: Fighter): readonly Carried[] { return f.arms.items; }
   /** The people who take part, wherever they are played: no bots, and nobody who only looks at the pages. */
   get takers(): Fighter[] { return this.all.filter((f) => !this.bot(f) && (f !== this.me || this.present)); }
+  /** Can somebody be heard by others of their side? */
+  speaks(f: Fighter): boolean { return f.team > 0 && f.dead <= 0 && this.phase === 'play'; }
+  /** Somebody says something to their side: people read it, and bots act on it. False when they may not speak now. */
+  call(f: Fighter, what: Call, site: SiteId | null = null): boolean {
+    if (!this.speaks(f) || !this.signals.speak(f)) return false; if (what === 'to' && this.orders.again(f.team, site)) what = 'go'; const b = what === 'foe' || what === 'here' ? this.point(f, what === 'foe' ? 'foe' : 'bomb') : null; this.spoken({ who: f, what, site, n: 0, p: { ...(b?.p ?? f.player.pos) } }); return true;
+  }
+  /** Somebody points at what they look at, or says what there is. An enemy to whom they point is known to the bots as well. */
+  point(f: Fighter, want: BeaconKind | null = null): Beacon | null { const b = this.speaks(f) ? this.signals.point(f, want) : null; if (!b) return null; this.emit({ type: 'beacon', who: f, kind: b.kind, p: { ...b.p } }); if (!want && b.kind === 'foe') this.orders.hear({ who: f, what: 'foe', site: null, n: 0, p: b.p }); return b; }
+  get beacons(): readonly Beacon[] { return this.signals.list; }
+  /** What a person has said, here or on another page. */
+  protected spoken(w: Word): void { this.utter(w); this.orders.hear(w); }
+  /** Everybody on this page reads it who is meant. */
+  utter(w: Word): void { this.emit({ type: 'radio', ...w }); }
   /** Everybody warms up before the match: weapons cost nothing, whoever falls comes back, and nothing counts. */
   get warm(): boolean { return this.siege?.stage === 'warm'; }
   /** How long that lasts, seconds, and whether it waits for somebody. */
@@ -165,7 +180,7 @@ export class Match implements Session {
   restart(): void { this.siege?.reset(); this.renew(true); }
   /** Everybody stands at home again, and everything is whole. */
   renew(clean = false): void {
-    this.arena.mend(); this.loot.clear(); this.phase = 'play'; this.winner = null; this.left = 0; if (clean) this.anew(); if (this.siege) { this.siege.stage = 'ready'; /* nobody warms up any more */ for (const f of this.all) { if (f.wish && f.wish !== f.team) this.swap(f); f.wish = 0; } if (this.decides) { this.fill(); this.siege.balance(); } }
+    this.arena.mend(); this.loot.clear(); this.signals.clear(); this.phase = 'play'; this.winner = null; this.left = 0; if (clean) this.anew(); if (this.siege) { this.siege.stage = 'ready'; /* nobody warms up any more */ for (const f of this.all) { if (f.wish && f.wish !== f.team) this.swap(f); f.wish = 0; } if (this.decides) { this.fill(); this.siege.balance(); } }
     for (const f of this.all) if (f.kind !== 'far') { if (clean) { f.kills = f.heads = f.deaths = f.assists = f.stars = f.dealt = 0; f.bought = []; f.before = []; } f.dead = 1; } this.emit({ type: 'restart' }); for (const f of this.all) if (f.kind !== 'far') { this.place(f, true); if (f === this.me && !this.present) f.dead = Infinity; this.emit(f === this.me ? { type: 'spawn' } : { type: 'revive', who: f }); } this.siege?.begin(); this.emit({ type: 'round', phase: 'play' });
   }
 
@@ -174,7 +189,7 @@ export class Match implements Session {
 
   tick(c: Command): void {
     this.time += DT; if (this.phase === 'end' && (this.left -= DT) <= 0) this.over();
-    this.air.tick(this.onAir); this.scorch(); for (const f of this.all) { if (f.kind === 'far') continue; const want = f === this.me ? c : this.asleep ? { ...REST, yaw: f.yaw, pitch: f.pitch } : this.command ? this.command(f) : this.brains.get(f)?.think() ?? { ...REST, yaw: f.yaw, pitch: f.pitch }; this.step(f, want); }
+    this.signals.tick(); this.orders.tick(); this.air.tick(this.onAir); this.scorch(); for (const f of this.all) { if (f.kind === 'far') continue; const want = f === this.me ? c : this.asleep ? { ...REST, yaw: f.yaw, pitch: f.pitch } : this.command ? this.command(f) : this.brains.get(f)?.think() ?? { ...REST, yaw: f.yaw, pitch: f.pitch }; this.step(f, want); }
     this.loot.tick(); this.siege?.tick();
   }
   protected step(f: Fighter, c: Command): void {

@@ -75,6 +75,8 @@ export class Brain {
   private knows(l: { n: number; p: V3 }, o: Fighter): boolean { if (this.wise.has(l.n)) return true; const e = eyePos(this.f.player), q = v3(l.p.x, l.p.y, l.p.z + 4), t = towards(e, q.x, q.y, q.z); if (t.d > PLAIN || Math.abs(angleDelta(this.f.yaw, t.yaw)) > this.skill.view / 2 || !this.m.air.sees(e, q)) return false; this.wise.add(l.n); const c = this.clue; if (c && !c.sure && c.who === o && Math.hypot(c.p.x - q.x, c.p.y - q.y) < 200) this.clue = null; return true; }
   /** Somebody of the own side has fallen near it: that is where the enemy is. */
   grieve(o: Fighter, by: Fighter): void { const a = this.f.player.pos, b = o.player.pos, p = by.player.pos; if (this.foe || this.f.dead > 0 || Math.hypot(a.x - b.x, a.y - b.y) > BESIDE || !this.rng.chance(0.3 + 0.7 * this.skill.wits)) return; const blur = 40 + Math.hypot(p.x - b.x, p.y - b.y) * 0.05; this.clue = { p: v3(p.x + this.rng.range(-blur, blur), p.y + this.rng.range(-blur, blur), p.z), at: this.t, who: by, sure: true }; this.wait = 0; }
+  /** Somebody of the own side says where an enemy is. */
+  warn(o: Fighter, p: V3): void { const c = this.clue; if (this.foe || this.f.dead > 0 || (c?.sure && this.t - c.at < 1.5)) return; this.clue = { p: { ...p }, at: this.t, who: o, sure: false }; this.wait = 0; }
   /** Is it on the way to something that lies there? */
   wants(id: number): boolean { return this.mission.wants(id); }
   feel(by: Fighter): void { if (this.foe === by) return; const p = by.player.pos; this.clue = { p: v3(p.x + this.rng.range(-40, 40), p.y + this.rng.range(-40, 40), p.z), at: this.t, who: by, sure: true }; this.wait = 0; this.way = []; this.mission.report(by); }
