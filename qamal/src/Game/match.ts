@@ -24,6 +24,7 @@ import { Arena, equip, issue } from './arena.ts';
 import { absorb } from './armor.ts';
 import { foes, newFighter, roomOf, stanceOf, stepFighter, type Fighter } from './fighter.ts';
 import { singe } from './flames.ts';
+import { reachOf } from './hearing.ts';
 import { kitFor, kitOf } from './kit.ts';
 import { legacy, Loot, restOf, type Thing } from './loot.ts';
 import { BOT_NAMES } from './names.ts';
@@ -113,7 +114,7 @@ export class Match implements Session {
     const list = all.filter((s) => near.every((o) => Math.hypot(o.player.pos.x - s.pos.x, o.player.pos.y - s.pos.y) > 56)).map((s) => { let d = 1500; for (const o of foe) d = Math.min(d, Math.hypot(o.player.pos.x - s.pos.x, o.player.pos.y - s.pos.y) + Math.abs(o.player.pos.z - s.pos.z)); return { s, k: (d < 600 ? d * 4 - 2000 : d) + this.rng.range(0, 700) - (was && Math.hypot(was.x - s.pos.x, was.y - s.pos.y) < 700 ? 900 : 0) }; }).sort((a, b) => b.k - a.k);
     // a place in sight of an enemy is only taken when everything else is far worse
     let at = list[0]?.s ?? all[0]!, best = -Infinity; if (!home) for (const { s, k } of list) { if (k <= best) break; const e = v3(s.pos.x, s.pos.y, s.pos.z + CAM.standEye), score = foe.some((o) => this.world.visible(e, eyePos(o.player))) ? k - 1800 : k; if (score > best) { best = score; at = s; } }
-    f.player = newMoveState(v3(at.pos.x, at.pos.y, at.pos.z + 0.05)); f.yaw = at.yaw; f.pitch = 0; f.hp = 100; f.dead = f.blind = f.sheds = f.dazed = 0; f.works = false; f.safe = SAFE; f.life++; f.harmed.clear(); this.outfit(f); this.brains.get(f)?.wake(); if (f === this.me) { this.spawnYaw = at.yaw; if (!first) this.emit({ type: 'spawn' }); } else if (!first) this.emit({ type: 'revive', who: f });
+    f.player = newMoveState(v3(at.pos.x, at.pos.y, at.pos.z + 0.05)); f.yaw = at.yaw; f.pitch = 0; f.hp = 100; f.dead = f.blind = f.sheds = f.dazed = 0; f.works = false; f.slow = 1; f.safe = SAFE; f.life++; f.harmed.clear(); this.outfit(f); this.brains.get(f)?.wake(); if (f === this.me) { this.spawnYaw = at.yaw; if (!first) this.emit({ type: 'spawn' }); } else if (!first) this.emit({ type: 'revive', who: f });
   }
   /** What somebody has at the beginning of a life. With the bomb that is what they have saved from the last round, with new rounds in it, or a pistol. */
   private outfit(f: Fighter): void {
@@ -166,7 +167,7 @@ export class Match implements Session {
     const kit = kitFor(this.rules.mode, f.kills); if (kit && kit[0] !== f.arms.items[0]!.w.id) issue(f.arms, kit); // whoever has got further has the next weapon at once
     const s = this.siege, had = f.works; f.works = !!s && s.works(f, (c.buttons & B.USE) !== 0); if (had && !f.works) f.arms.phase = 'none'; const loose = !!(s && c.pressed & B.DROP), back = loose && s!.bomb.by === f && s!.stage !== 'ready'; f.sheds = back ? SHED : Math.max(0, f.sheds - DT); if (s && this.phase === 'play') { if (loose && !back && !f.works) this.shed(f); if (c.pressed & B.USE && !s.may(f)) { const t = this.near(f); if (t) this.take(f, t); } const t = this.loot.under(f); if (t) this.take(f, t); } if (f.works) c = { ...c, buttons: B.DUCK, pressed: 0, select: null };
     const p = f.player.pos, out = this.voice(f), bodies = []; for (const o of this.all) if (o.dead <= 0 && foes(f, o) && Math.abs(o.player.pos.x - p.x) < 120 && Math.abs(o.player.pos.y - p.y) < 120) bodies.push(roomOf(o));
-    f.safe = Math.max(0, f.safe - DT); f.blind = Math.max(0, f.blind - DT); stepFighter(f, c, { world: this.world, bodies, rng: this.rng, frozen: this.phase === 'end' || !!s?.still, busy: f.works, scarce: !!s, emit: (e) => { out(e); if (e.type === 'falldamage') this.hurt(f, e.amount, null, 'leg', null, v3(0, 0, -1)); else if (e.type === 'fire' || e.type === 'strike') this.use(f, e); else if (e.type === 'toss') this.lob(f, e.w, e.power, c); else if (e.type === 'footstep' && e.loud) this.noise(f, 650); } });
+    f.safe = Math.max(0, f.safe - DT); f.blind = Math.max(0, f.blind - DT); stepFighter(f, c, { world: this.world, bodies, rng: this.rng, frozen: this.phase === 'end' || !!s?.still, busy: f.works, scarce: !!s, emit: (e) => { out(e); if (e.type === 'falldamage') this.hurt(f, e.amount, null, 'leg', null, v3(0, 0, -1)); else if (e.type === 'fire' || e.type === 'strike') this.use(f, e); else if (e.type === 'toss') this.lob(f, e.w, e.power, c); const far = reachOf(e); if (far) this.noise(f, far); } });
     if (f.player.pos.z < this.map.bounds.z0) this.hurt(f, 1000, null, 'leg', null, v3(0, 0, -1)); if (!s && f.dead <= 0 && f.hp < 100 && this.time - f.hurtAt > HEAL_AFTER) f.hp = Math.min(100, f.hp + HEAL * DT);
   }
   /** Where the events of somebody go. */
@@ -178,7 +179,7 @@ export class Match implements Session {
   protected share(by: Fighter, o: Fighter, w: WeaponDef): number { return foes(by, o) ? 1 : this.siege && this.rules.friendly && by !== o ? (w.grenade ? SHOOT.mateBlast : w.melee ? SHOOT.mateBlade : SHOOT.mateBullet) : 0; }
   /** A weapon goes off or a blade reaches out. */
   private use(f: Fighter, e: Extract<ArmsEvent, { type: 'fire' | 'strike' }>): void {
-    f.safe = 0; const others = this.all.filter((o) => o !== f && o.dead <= 0); this.noise(f, e.type === 'fire' ? 2600 : 200);
+    f.safe = 0; const others = this.all.filter((o) => o !== f && o.dead <= 0);
     if (e.type === 'fire') { const flights = this.arena.volley(eyePos(f.player), e.dirs, e.w, others); this.voice(f)({ type: 'shot', w: e.w, flights, tracer: e.tracer || (f !== this.me && f.arms.shots % 2 === 0) }); this.land(f, flights, e.w); return; }
     const b = this.arena.slash(eyePos(f.player), f.yaw, f.pitch, e.w, e.stab, others, this.voice(f)), k = b ? this.share(f, b.body, e.w) : 0; if (b && k) this.strike(f, b.body, b.damage * k, 'chest', e.w, b.dir, b.p);
   }
@@ -208,7 +209,7 @@ export class Match implements Session {
 
   /** Takes health, or what vest and helmet let through of it. True when that was the last. `from`: where it came from, if that is not where `by` stands. */
   hurt(o: Fighter, damage: number, by: Fighter | null, group: HitGroup, w: WeaponDef | null, dir: V3, from?: V3, how = 0): boolean {
-    if (o.dead > 0 || (o.safe > 0 && by) || this.phase !== 'play' || this.siege?.still) return false; const a = absorb(o, damage, group, w), lost = Math.min(o.hp, a.health); o.hp -= lost; o.armor -= a.armor; o.hurtAt = this.time; if (by && foes(by, o)) { o.harmed.set(by.id, (o.harmed.get(by.id) ?? 0) + lost); if (by.kind !== 'far') by.dealt += lost; this.brains.get(o)?.feel(by); } if (o === this.me) this.emit({ type: 'hurt', amount: a.health, ...(by ? { from: { ...(from ?? by.player.pos) } } : {}) });
+    if (o.dead > 0 || (o.safe > 0 && by) || this.phase !== 'play' || this.siege?.still) return false; const a = absorb(o, damage, group, w), lost = Math.min(o.hp, a.health); o.hp -= lost; o.armor -= a.armor; o.hurtAt = this.time; if (w && !w.grenade && !w.melee) o.slow = SHOOT.slowTo; if (by && foes(by, o)) { o.harmed.set(by.id, (o.harmed.get(by.id) ?? 0) + lost); if (by.kind !== 'far') by.dealt += lost; this.brains.get(o)?.feel(by); } if (o === this.me) this.emit({ type: 'hurt', amount: a.health, ...(by ? { from: { ...(from ?? by.player.pos) } } : {}) });
     if (o.hp > 0) return false; this.fell(o, by, w, group === 'head', dir, how); return true;
   }
   protected fell(o: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean, dir: V3, how = 0): void {

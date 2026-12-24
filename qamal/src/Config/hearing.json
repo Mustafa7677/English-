@@ -1,0 +1,16 @@
+{
+  "meta": { "description": "How far everybody is heard who does something, the same for bots and for the ears of the player.", "gameVersion": "own" },
+  "params": {
+    "run": { "value": 1000, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Steps of somebody who runs, a jump, the rungs of a ladder. Whoever walks slowly or ducks makes no sound." },
+    "wade": { "value": 300, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Slow steps through water." },
+    "land": { "value": 1100, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Feet that come down after a jump." },
+    "fall": { "value": 1300, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Feet that come down so hard that it hurts." },
+    "load": { "value": 550, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Hands that load a weapon." },
+    "shot": { "value": 2600, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "A shot, for bots. The player hears it wherever they are." },
+    "blade": { "value": 200, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "A blade that cuts through the air." },
+    "body": { "value": 1500, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Somebody or something that falls to the ground." },
+    "clink": { "value": 1300, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "A grenade that jumps over stone." },
+    "work": { "value": 950, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Hands that plant or defuse the bomb." },
+    "beep": { "value": 2600, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "The bomb." }
+  }
+}

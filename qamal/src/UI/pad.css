@@ -14,7 +14,7 @@
 /* nothing lies on the table while it is open; a finger that is down already still counts */
 .hud:has(> .board:not([hidden])) ~ .pad :is(.stick, button:not(.b-pause, .b-table, .b-ready)) { visibility: hidden; }
 /* in the break between two halves: below the pause, in the place that the table leaves free */
-.pad .b-ready { top: calc(var(--u) * 3.2 + 13vmin * var(--k, 1) + var(--edge-t)); right: calc(1.5vmin + var(--edge-r)); bottom: auto; width: 16vmin; height: auto; min-height: 30vmin; padding: 1vmin .4vmin; align-content: center; gap: 1.4vmin; border-radius: calc(var(--u) * 1); background: var(--go); box-shadow: none; color: #06210f; font-size: calc(var(--h3) * 1.05); font-weight: 700; line-height: 1.1; text-align: center; } .pad .b-ready svg { width: 8vmin; height: 8vmin; } .pad .b-ready.on { background: rgba(20, 62, 40, .86); color: #ddffe9; opacity: .8; }
+.pad .b-ready { top: calc(var(--u) * 3.2 + 13vmin * var(--k, 1) + var(--edge-t)); right: calc(1.5vmin + var(--edge-r)); bottom: auto; width: 20vmin; height: auto; min-height: 30vmin; padding: 1vmin .4vmin; align-content: center; gap: 1.4vmin; border-radius: calc(var(--u) * 1); background: var(--go); box-shadow: none; color: #06210f; font-size: calc(var(--h3) * 1.05); font-weight: 700; line-height: 1.1; text-align: center; } .pad .b-ready svg { width: 8vmin; height: 8vmin; } .pad .b-ready.on { background: rgba(20, 62, 40, .86); color: #ddffe9; opacity: .8; }
 .pad .moved { left: var(--at-x); top: var(--at-y); right: auto; bottom: auto; translate: -50% -50%; }
 
 /* one strip between the two thumbs: health and armor, what one carries, rounds */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, guessQuality, Memory, repair, Way } from '../Client/settings.ts';
+import { DEFAULTS, guessQuality, Memory, repair, rulesOf, Way } from '../Client/settings.ts';
 import { finest, Pace } from '../Client/pace.ts';
 import { MAP_IDS } from '../Maps/registry.ts';
 import { say, setLanguage, TEXT } from '../UI/text.ts';
@@ -29,6 +29,17 @@ describe('settings', () => {
     expect(guessQuality({ gpu: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0)', touch: false, cores: 12 })).toBe('high'); expect(guessQuality({ gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', touch: false, cores: 8 })).toBe('high');
     expect(guessQuality({ gpu: 'ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)', touch: false, cores: 8 })).toBe('medium'); expect(guessQuality({ gpu: '', touch: false, cores: 8 })).toBe('medium'); expect(guessQuality({ gpu: 'Adreno (TM) 650', touch: true, cores: 8 })).toBe('low'); expect(guessQuality({ gpu: 'Google SwiftShader', touch: false, cores: 4 })).toBe('low');
   });
+});
+
+describe('the rules of a match', () => {
+  it('are those that were chosen, for a match alone and for a room', () => {
+    const s = { ...DEFAULTS, mode: 'teams' as const, bots: 3, level: 2, roomMode: 'together' as const, roomBots: 5 }; expect(rulesOf(s, false)).toEqual({ mode: 'teams', bots: 3, level: 2, goal: 40 }); expect(rulesOf(s, true)).toEqual({ mode: 'together', bots: 5, level: 2, goal: 40 }); expect(rulesOf({ ...s, mode: 'practice' }, false), 'nobody wins there').toBe(null);
+  });
+  it('are five against five to 13 with the bomb, or to 6 when the match should be short', () => {
+    expect(rulesOf({ ...DEFAULTS, bots: 2, roomBots: 0 }, false)).toEqual({ mode: 'bomb', bots: 9, level: DEFAULTS.level, goal: 13, friendly: true }); expect(rulesOf({ ...DEFAULTS, roomBots: 0 }, true)).toEqual({ mode: 'bomb', bots: 9, level: DEFAULTS.level, goal: 13, friendly: true }); expect(rulesOf({ ...DEFAULTS, length: 'short' }, false)!.goal).toBe(6); expect(rulesOf({ ...DEFAULTS, length: 'short', mode: 'free' }, false)!.goal, 'only with the bomb').toBe(20);
+  });
+  it('spare the own side when that was switched off', () => { expect(rulesOf({ ...DEFAULTS, friendly: false }, false)).not.toHaveProperty('friendly'); expect(rulesOf({ ...DEFAULTS, mode: 'teams' }, false)).not.toHaveProperty('friendly'); });
+  it('are kept between visits', () => { expect(repair({ length: 'short', friendly: false })).toEqual({ ...DEFAULTS, length: 'short', friendly: false }); expect(repair({ length: 'endless', friendly: 'no' })).toEqual(DEFAULTS); });
 });
 
 describe('the way back into a room', () => {

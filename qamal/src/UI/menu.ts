@@ -1,5 +1,5 @@
 /** The pages of the game: the first one, what is played and where, friends, weapons, settings, pause, and what is said when something goes wrong. */
-import { LANGUAGES, RANGE, type Language, type Play, type Settings } from '../Client/settings.ts';
+import { goalOf, LANGUAGES, RANGE, type Language, type Play, type Settings } from '../Client/settings.ts';
 import { HU_MM } from '../Config/index.ts';
 import { kitFor } from '../Game/kit.ts';
 import type { Mode, Rules } from '../Game/match.ts';
@@ -25,7 +25,7 @@ const TABS: readonly (readonly [Page, TextKey])[] = [['bots', 'modes'], ['friend
 export interface Hall { code: string; /** This page has opened it. */ mine: boolean; state: 'going' | 'empty' | 'open' | 'failed'; /** What went wrong. */ why: TextKey | null; rules: Rules | null; people: { name: string; /** Plays already. */ here: boolean; me: boolean }[]; /** This page keeps the room, so it can begin a new round. */ keeper: boolean }
 /** What the pages can ask for. */
 export interface Deeds {
-  /** Goes on with what was played. */ play(): void; /** Begins what was chosen, in the town that was chosen. */ fight(): void; again(): void; /** Back to the first page; the match is over. */ leave(): void; /** What wins: falls, or rounds with the bomb. */ goal(m: Mode): number;
+  /** Goes on with what was played. */ play(): void; /** Begins what was chosen, in the town that was chosen. */ fight(): void; again(): void; /** Back to the first page; the match is over. */ leave(): void;
   take(id: string): void; /** The rules of what is played choose the weapons, so the rack is of no use. */ issued(): boolean; change(s: Partial<Settings>): void; /** In rounds with the bomb: whether the player goes over to the other side, and a way to change that. */ side(): { other: boolean; turn(): void } | null; /** Loads the town anew with another picture quality. */ apply(): void; reload(): void;
   /** Goes to full screen or back; false if that is refused here. */ full(): Promise<boolean>; isFull(): boolean; /** There is a screen to fill: the game does not run as an app of its own that has all of it. */ canFull(): boolean; signal(kind: 'press' | 'hover'): void; /** Lets the player move the buttons for fingers, or ends that. */ arrange(on: boolean): void; /** What is played. */ now(): 'practice' | 'match';
   /** The town that is there. */ town(): string; /** Takes everybody in the room to another one, then shows the page `back`. */ travel(id: string, back: Page): void;
@@ -120,7 +120,7 @@ export class Menu {
 
   // ---------------------------------------------------------------- controls
   private line(box: HTMLElement, key: TextKey, control: HTMLElement): void { const l = el('span', '', say(key)); l.id = `set-${key}`; control.setAttribute('aria-labelledby', l.id); box.append(el('div', 'line', l, control)); }
-  private tick(box: HTMLElement, key: TextKey, k: 'invertY' | 'rate'): void { const i = el('input'); i.type = 'checkbox'; i.checked = this.s[k]; i.addEventListener('change', () => this.d.change({ [k]: i.checked })); this.line(box, key, i); }
+  private tick(box: HTMLElement, key: TextKey, k: 'invertY' | 'rate' | 'friendly'): void { const i = el('input'); i.type = 'checkbox'; i.checked = this.s[k]; i.addEventListener('change', () => this.d.change({ [k]: i.checked })); this.line(box, key, i); }
   private slide(box: HTMLElement, key: TextKey, k: keyof typeof RANGE, step: number, show: (v: number) => string): void {
     const [lo, hi] = RANGE[k], i = el('input'), o = el('output'), put = (): void => { i.style.setProperty('--share', `${((+i.value - lo) / (hi - lo)) * 100}%`); o.textContent = show(+i.value); }; i.type = 'range'; i.min = String(lo); i.max = String(hi); i.step = String(step); i.value = String(this.s[k]); put(); i.addEventListener('input', () => { put(); this.d.change({ [k]: +i.value }); }); i.addEventListener('change', () => { if (k !== 'sensitivity' && k !== 'brightness') this.d.signal('press'); });
     const l = el('span', '', say(key)); l.id = `set-${key}`; i.setAttribute('aria-labelledby', l.id); box.append(el('div', 'line', l, el('div', 'slide', i, o)));
@@ -159,9 +159,9 @@ export class Menu {
   /** What one plays with bots, or in a room of one's own. */
   private match(room: boolean): Node[] {
     const s = this.s, k = room ? 'roomMode' : 'mode', kinds = group('kinds', 'mode'), rule = el('p', 'lead'), set = el('div', 'settings'), go = button('go', () => (room ? this.d.meet(null, true) : this.d.fight()), say(room ? 'openRoom' : 'begin'));
-    const see = (): void => {
-      const m = s[k]; mark(kinds, 'mode', m); rule.textContent = say(RULE[m], m === 'practice' ? '' : this.d.goal(m)); set.replaceChildren(); if (m === 'practice') return;
-      this.choice(set, 'strength', LEVEL_NAMES.map((n, i) => [i, say(n)] as const), () => s.level, (level) => this.d.change({ level })); if (m !== 'bomb') this.count(set, 'howMany', room ? 'roomBots' : 'bots', m === 'together' || !room ? 1 : 0);
+    const tell = (): void => { const m = s[k]; rule.textContent = say(RULE[m], m === 'practice' ? '' : goalOf(m, s)); }, see = (): void => {
+      const m = s[k]; mark(kinds, 'mode', m); tell(); set.replaceChildren(); if (m === 'practice') return;
+      this.choice(set, 'strength', LEVEL_NAMES.map((n, i) => [i, say(n)] as const), () => s.level, (level) => this.d.change({ level })); if (m === 'bomb') { this.choice(set, 'matchLength', [['full', say('fullMatch')], ['short', say('shortMatch')]] as const, () => s.length, (length) => { this.d.change({ length }); tell(); }); this.tick(set, 'friendlyFire', 'friendly'); } else this.count(set, 'howMany', room ? 'roomBots' : 'bots', m === 'together' || !room ? 1 : 0);
     };
     kinds.append(...PLAYS.filter(([m]) => m !== (room ? 'practice' : 'together')).map(([m, icon]) => { const b = button('kind', () => { this.d.change({ [k]: m, ...(m === 'together' && !s.roomBots ? { roomBots: 4 } : {}) }); see(); }, sign(icon), el('span', '', say(m))); b.dataset.mode = m; if (m === s[k]) b.dataset.start = ''; return b; }));
     see(); return [kinds, el('div', 'choose', this.towns(() => s.map, (map) => this.d.change({ map })), rule, el('div', 'last', set, go))];

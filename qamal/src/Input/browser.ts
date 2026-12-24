@@ -26,16 +26,18 @@ export class BrowserInput {
     for (const t of ['pointerdown', 'pointermove', 'pointerup']) win.addEventListener(t, (e) => { this.finger = (e as PointerEvent).pointerType !== 'mouse'; if (this.finger) this.at = null; }, { capture: true, passive: true });
     on<MouseEvent>(win, 'mousedown', (e) => { if (!this.playing || this.finger || this.loose) return; e.preventDefault(); controls.down(`Mouse${e.button}`); if (!this.locked && !this.asking) void this.grab(false); }); on<MouseEvent>(win, 'mouseup', (e) => { if (this.playing && !this.loose) e.preventDefault(); controls.up(`Mouse${e.button}`); });
     on<MouseEvent>(win, 'mousemove', (e) => { if (!this.playing || this.finger || this.loose) return; this.at = { x: e.clientX, y: e.clientY }; if (this.jump) this.jump = false; else controls.look(e.movementX, e.movementY); }); on<WheelEvent>(win, 'wheel', (e) => this.wheel(e)); on<Event>(win, 'contextmenu', (e) => { if (this.playing) e.preventDefault(); });
-    on<Event>(doc, 'pointerlockchange', () => { if (this.locked) { this.jump = true; if (!this.playing) doc.exitPointerLock(); } else { this.jump = false; if (!this.letting) this.leave(); else { this.letting = false; if (this.playing && !this.loose) void this.grab(false); } } });
+    on<Event>(doc, 'pointerlockchange', () => { if (this.locked) { this.jump = true; if (this.playing && this.loose) this.letting = true; /* it was asked for before that page came */ if (!this.playing || this.loose) doc.exitPointerLock(); } else { this.jump = false; if (!this.letting) this.leave(); else { this.letting = false; if (this.playing && !this.loose) void this.grab(false); } } });
   }
   get locked(): boolean { return this.doc.pointerLockElement === this.stage; }
 
   /** Call from a click. The game runs from now on; tells later whether the pointer could be locked. */
   async start(): Promise<boolean> {
-    this.playing = this.asking = true; this.at = null; this.roll = 0; if (await this.grab(true) || (this.playing && (await this.grab(false)))) { this.asking = false; return true; }
+    this.playing = this.asking = true; this.at = null; this.roll = 0; if (await this.grab(true) || (this.wants && (await this.grab(false)))) { this.asking = false; return true; }
     // right after Escape browsers refuse for about a second
-    await new Promise((r) => setTimeout(r, this.wait)); const got = this.playing && (await this.grab(false)); this.asking = false; return got;
+    await new Promise((r) => setTimeout(r, this.wait)); const got = this.wants && (await this.grab(false)); this.asking = false; return got;
   }
+  /** The mouse is for the game, and for no page over it. */
+  private get wants(): boolean { return this.playing && !this.loose; }
   private grab(raw: boolean): Promise<boolean> {
     if (this.locked) return Promise.resolve(true);
     return new Promise((done) => {

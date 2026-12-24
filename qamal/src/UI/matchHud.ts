@@ -1,5 +1,6 @@
 /** What the display adds while a match is played: the score, who brought down whom, the table, where wounds come from, names. */
 import type { Client } from '../Client/client.ts';
+import { MONEY } from '../Config/index.ts';
 import type { Fighter } from '../Game/fighter.ts';
 import type { Match } from '../Game/match.ts';
 import type { GameEvent } from '../Game/session.ts';
@@ -38,6 +39,7 @@ export class MatchHud {
       case 'kill': this.line(fallOf(e, m.me)); if (e.who === m.me) { this.lost = m.me.kills < this.kills; this.by = { f: e.by, w: e.w }; this.from = this.t + (endOf(this.by, m.me) === 'bombedYou' ? SHOW : 0); } else if (e.by === m.me && !m.siege) this.tell(say('downed', nameOf(e.who))); break;
       case 'hurt': if (e.from) this.wound(woundAt(this.c.controls.yaw, m.player.pos, e.from), e.amount); break;
       case 'spawn': this.by = null; break;
+      case 'hit': { const o = e.mate && m.all.find((f) => f.id === e.id); if (o) this.tell(e.killed ? say('mateDown', nameOf(o), cash(MONEY.mateFell)) : say('mateHit', nameOf(o)), e.killed ? 3 : 1.7); break; }
       case 'bomb': { const f = e.who, mine = f === m.me; if (!f) break; if (e.what === 'taken' && mine && m.siege?.stage === 'hunt') this.tell(say('haveBomb')); else if (e.what === 'dropped' && !mine && m.me.team === ATTACK) this.tell(say('bombLies')); break; }
       case 'visit': this.feed.add(this.t, '', el('b', `${this.side(e.who)} long`, say(e.here ? 'cameIn' : 'wentOut', nameOf(e.who)))); break;
       case 'restart': this.feed.clear(); this.loud.clear(); break;

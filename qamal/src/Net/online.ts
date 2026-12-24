@@ -9,6 +9,7 @@ import { DT } from '../Config/index.ts';
 import type { Arena } from '../Game/arena.ts';
 import { absorb } from '../Game/armor.ts';
 import { foes, newFighter, type Fighter } from '../Game/fighter.ts';
+import { reachOf } from '../Game/hearing.ts';
 import { kitOf } from '../Game/kit.ts';
 import { AGAIN, alone, Match, type Rules } from '../Game/match.ts';
 import { BOT_NAMES } from '../Game/names.ts';
@@ -113,8 +114,8 @@ export class Online extends Match {
   private out(o: Puppet): void { this.folk.delete(o.f.id); this.drop(o.f); if (o.bot) return; if (o.f.kills) this.past.set(o.f.id, { team: o.f.team, kills: o.f.kills }); this.emit({ type: 'visit', who: o.f, here: false }); }
   /** What somebody does who is played elsewhere: it can be seen and heard, but it hurts nobody here. */
   private does(f: Fighter, e: GameEvent): void {
-    this.voice(f)(e); if (e.type === 'footstep' && e.loud) this.noise(f, 650); else if (e.type === 'fire') { this.noise(f, 2600); this.voice(f)({ type: 'shot', w: e.w, flights: this.arena.volley(eyePos(f.player), e.dirs, e.w, this.all.filter((o) => o !== f && o.dead <= 0)), tracer: e.tracer || f.arms.shots % 2 === 0 }); }
-    else if (e.type === 'strike') { this.noise(f, 200); this.arena.slash(eyePos(f.player), f.yaw, f.pitch, e.w, e.stab, this.all.filter((o) => o !== f && o.dead <= 0), this.voice(f), true); }
+    this.voice(f)(e); const far = reachOf(e); if (far) this.noise(f, far); if (e.type === 'fire') this.voice(f)({ type: 'shot', w: e.w, flights: this.arena.volley(eyePos(f.player), e.dirs, e.w, this.all.filter((o) => o !== f && o.dead <= 0)), tracer: e.tracer || f.arms.shots % 2 === 0 });
+    else if (e.type === 'strike') this.arena.slash(eyePos(f.player), f.yaw, f.pitch, e.w, e.stab, this.all.filter((o) => o !== f && o.dead <= 0), this.voice(f), true);
   }
 
   /** Counts what the others have to be shown again. */

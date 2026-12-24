@@ -4,8 +4,8 @@ import { B } from '../Input/buttons.ts';
 import { Controls } from '../Input/controls.ts';
 import { GameRenderer, QUALITY, type QualityName } from '../Rendering/renderer.ts';
 import { Helper } from '../Game/helper.ts';
-import { kitOf, LADDER } from '../Game/kit.ts';
-import { Match, type Mode, type Rules } from '../Game/match.ts';
+import { kitOf } from '../Game/kit.ts';
+import { Match, type Rules } from '../Game/match.ts';
 import { isCode, RoomTrouble, type Link } from '../Net/link.ts';
 import { Online } from '../Net/online.ts';
 import { hosted, invitation, meet, ownAddress } from '../Net/rooms.ts';
@@ -23,15 +23,11 @@ import { Client } from './client.ts';
 import { finest, Pace } from './pace.ts';
 import { Parade, shotOf } from './parade.ts';
 import { enter, holds } from './pass.ts';
-import { guessQuality, Memory, Way, type Play, type Settings } from './settings.ts';
+import { guessQuality, Memory, rulesOf, Way, type Play, type Settings } from './settings.ts';
 
 type State = 'laying' | 'menu' | 'play' | 'pause' | 'trouble';
 /** The game runs as an app from the home screen and has all of the screen anyway. */
 const own = (): boolean => !document.fullscreenElement && (matchMedia('(display-mode: fullscreen)').matches || (navigator as { standalone?: boolean }).standalone === true);
-/** Falls that win a round; with the bomb: rounds that win the match; in a race all weapons. */
-const GOAL: Record<Mode, number> = { free: 20, teams: 40, together: 40, bomb: 13, race: LADDER.length, snipers: 15 };
-/** Five against five, whoever is missing is a bot. */
-const FULL = 9;
 /** Seconds that whoever comes into a room waits for a word before it counts as empty. */
 const HUSH = 4;
 /** Seconds that others may take to load the town into which a room goes. */
@@ -49,7 +45,7 @@ export class App {
   constructor(root: HTMLElement, wish: QualityName | null) {
     this.settings = this.memory.load(); this.wish = wish; this.view.id = 'view'; this.stage.append(this.view); const s = this.settings;
     const deeds = {
-      play: () => void this.play(), fight: () => void this.fight(), leave: () => this.home(), goal: (m: Mode) => GOAL[m], now: () => (this.client?.match ? 'match' as const : 'practice' as const), again: () => { this.client?.game.restart(); void this.play(); }, take: (id: string) => this.take(id), issued: () => !!this.client?.match?.issued, change: (c: Partial<Settings>) => this.change(c), side: () => { const m = this.client?.match; return m?.siege ? { other: m.me.wish > 0 && m.me.wish !== m.me.team, turn: () => { m.me.wish = m.me.wish > 0 && m.me.wish !== m.me.team ? m.me.team : 3 - m.me.team; } } : null; }, apply: () => void this.load(), reload: () => location.reload(), full: () => this.wide(), isFull: () => !!document.fullscreenElement, canFull: () => (this.touch || document.fullscreenEnabled) && !own(), town: () => this.town, travel: (id: string, back: Page) => void this.choose(id, back), meet: (code: string | null, mine: boolean) => void (code === null && mine ? this.open() : this.meet(code, mine)), part: () => { this.part(); this.menu.show('friend'); }, hall: () => this.look(), share: ownAddress() ? () => this.share() : null, invite: invitation, signed: () => this.signed, signIn: (n: string, w: string) => this.signIn(n, w), signOut: () => { this.change({ ticket: '' }); this.lend(false); }, signal: (k: 'press' | 'hover') => this.client?.sound.signal(k), arrange: (on: boolean) => this.arrange(on),
+      play: () => void this.play(), fight: () => void this.fight(), leave: () => this.home(), now: () => (this.client?.match ? 'match' as const : 'practice' as const), again: () => { this.client?.game.restart(); void this.play(); }, take: (id: string) => this.take(id), issued: () => !!this.client?.match?.issued, change: (c: Partial<Settings>) => this.change(c), side: () => { const m = this.client?.match; return m?.siege ? { other: m.me.wish > 0 && m.me.wish !== m.me.team, turn: () => { m.me.wish = m.me.wish > 0 && m.me.wish !== m.me.team ? m.me.team : 3 - m.me.team; } } : null; }, apply: () => void this.load(), reload: () => location.reload(), full: () => this.wide(), isFull: () => !!document.fullscreenElement, canFull: () => (this.touch || document.fullscreenEnabled) && !own(), town: () => this.town, travel: (id: string, back: Page) => void this.choose(id, back), meet: (code: string | null, mine: boolean) => void (code === null && mine ? this.open() : this.meet(code, mine)), part: () => { this.part(); this.menu.show('friend'); }, hall: () => this.look(), share: ownAddress() ? () => this.share() : null, invite: invitation, signed: () => this.signed, signIn: (n: string, w: string) => this.signIn(n, w), signOut: () => { this.change({ ticket: '' }); this.lend(false); }, signal: (k: 'press' | 'hover') => this.client?.sound.signal(k), arrange: (on: boolean) => this.arrange(on),
     };
     this.menu = new Menu(s, deeds, this.touch); this.input = new BrowserInput(window, document, this.stage, this.controls); if (s.ticket) void holds(s.ticket).then((yes) => { if (!yes) this.change({ ticket: '' }); this.lend(yes); }, () => {}); this.input.onStop = () => this.pause(); this.input.onKey = (k) => { const { hud } = this; if (hud?.stall.open) return hud.stall.key(k); if (k === 'Enter' || k === 'NumpadEnter') return this.agree(); if (k !== 'KeyB') return false; if (this.client?.match?.siege) this.stall(true); else this.rack(); return true; }; this.input.onTable = (on) => { if (this.hud) this.hud.match.table = on; }; root.append(this.stage, this.menu.root, this.loading.root); this.change({});
     addEventListener('resize', () => this.fit()); addEventListener('pointerdown', () => this.client?.sound.start(), true); addEventListener('keydown', () => this.client?.sound.start(), true); document.addEventListener('visibilitychange', () => this.client?.sound.sleep(document.hidden)); addEventListener('pagehide', (e) => { if (!e.persisted) this.hall?.match?.leave(); }); addEventListener('hashchange', () => this.follow()); addEventListener('beforeunload', (e) => { if (this.mode === 'play' && !this.touch) e.preventDefault(); });
@@ -125,8 +121,8 @@ export class App {
   private async fight(): Promise<void> {
     const s = this.settings; if (!this.client || this.mode !== 'menu') return;
     // a browser grants the whole screen only shortly after a tap, and a town may take longer to come
-    if (this.touch && s.map !== this.town && !document.fullscreenElement && !own()) void this.full().catch(() => {}); if (!(await this.settle(s.mode))) return; const c = this.client;
-    if (s.mode !== 'practice') { c.begin(new Match(c.arena, kitOf(s.primary, s.sidearm), { mode: s.mode, bots: s.mode === 'bomb' ? FULL : s.bots, level: s.level, goal: GOAL[s.mode] }, (Date.now() & 0xffffff) + 1, c.nav, s.name)); this.still = true; } else if (c.game !== c.practice) this.back(c); void this.play();
+    if (this.touch && s.map !== this.town && !document.fullscreenElement && !own()) void this.full().catch(() => {}); if (!(await this.settle(s.mode))) return; const c = this.client, rules = rulesOf(s, false);
+    if (rules) { c.begin(new Match(c.arena, kitOf(s.primary, s.sidearm), rules, (Date.now() & 0xffffff) + 1, c.nav, s.name)); this.still = true; } else if (c.game !== c.practice) this.back(c); void this.play();
   }
   // ---------------------------------------------------------------- a room with friends
   /** The address may name the room of a friend. */
@@ -139,7 +135,7 @@ export class App {
   private async meet(code: string | null, mine: boolean, again = false): Promise<void> {
     const c = this.client, s = this.settings; if (!c) return; this.part(); const h: Place = (this.hall = { code: code ?? '', mine, match: null, why: null, since: 0, again }); this.menu.show('room');
     try {
-      const r = await meet(code, mine); if (this.hall !== h || this.client !== c) { r.link.leave(); return; } h.code = r.code; h.since = performance.now(); this.mark(r.code, mine || again); this.join(h, r.link, mine ? { mode: s.roomMode, bots: s.roomMode === 'bomb' ? FULL : s.roomBots, level: s.level, goal: GOAL[s.roomMode] } : null);
+      const r = await meet(code, mine); if (this.hall !== h || this.client !== c) { r.link.leave(); return; } h.code = r.code; h.since = performance.now(); this.mark(r.code, mine || again); this.join(h, r.link, mine ? rulesOf(s, true) : null);
     } catch (e) { console.warn(e); if (this.hall !== h) return; const key = e instanceof RoomTrouble ? e.key : 'roomTrouble'; if (again && key === 'nobody') void this.meet(code, true); else h.why = key; }
   }
   /** Stands in the room, ready to come in. */
