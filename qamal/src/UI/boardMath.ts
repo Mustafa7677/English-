@@ -1,0 +1,35 @@
+/** The table of a match with the bomb, lines about falls, whom one watches: worked out apart from the page so that it can be tested. */
+import type { Fighter } from '../Game/fighter.ts';
+import type { Match } from '../Game/match.ts';
+import { HOW, type Call, type GameEvent } from '../Game/session.ts';
+import { ATTACK, DEFEND, type Past } from '../Game/siege.ts';
+import { inHand } from '../Weapons/arms.ts';
+import type { SignName } from './signs.ts';
+import type { TextKey } from './text.ts';
+
+export interface Entry { id: number; name: string; me: boolean; bot: boolean; up: boolean; /** Null for the other side, which keeps it for itself. */ money: number | null; kills: number; assists: number; deaths: number; /** Health taken from enemies in one round. */ dealt: number; stars: number; bomb: boolean; tools: boolean }
+export interface Table { team: number; wins: number; list: Entry[] }
+/** Defenders above, attackers below. `half`: rounds until the sides change. */
+export interface Board { tables: [Table, Table]; past: Past[]; half: number }
+export function boardOf(m: Match): Board | null {
+  const s = m.siege; if (!s) return null; const rounds = Math.max(1, s.stage === 'ready' ? s.round - 1 : s.round), all = m.table;
+  const table = (team: number): Table => { const own = team === m.me.team; return { team, wins: s.wins[team - 1]!, list: all.filter((f) => f.team === team).map((f) => ({ id: f.id, name: f.name, me: f === m.me, bot: f.kind === 'bot', up: f.dead <= 0, money: own ? f.money : null, kills: f.kills, assists: f.assists, deaths: f.deaths, dealt: Math.round(f.dealt / rounds), stars: f.stars, bomb: own && s.bomb.by === f, tools: own && f.tools })) }; };
+  return { tables: [table(DEFEND), table(ATTACK)], past: s.past.map((x) => ({ ...x })), half: Math.max(1, m.rules.goal - 1) };
+}
+
+/** Somebody in a line about a fall. */
+export interface Named { name: string; team: number; me: boolean }
+/** `before`: signs before the one who did it, `signs`: after the weapon. Without a weapon it was the height. */
+export interface FallLine { by: Named | null; aid: Named | null; w: string | null; before: SignName[]; signs: SignName[]; who: Named; /** The player has done it, or has fallen. */ tone: 'did' | 'fell' | '' }
+export function fallOf(e: Extract<GameEvent, { type: 'kill' }>, me: Fighter): FallLine {
+  const named = (f: Fighter | null): Named | null => f && { name: f.name, team: f.team, me: f === me }, by = e.by === e.who ? null : e.by;
+  return { by: named(by), aid: named(e.aid), w: e.w?.id ?? null, before: e.how & HOW.BLIND ? ['blind'] : [], signs: [...(e.how & HOW.BARE ? ['bare' as const] : []), ...(e.how & HOW.SMOKE ? ['smoke' as const] : []), ...(e.how & HOW.WALL ? ['wall' as const] : []), ...(e.head ? ['head' as const] : [])], who: named(e.who)!, tone: e.who === me ? 'fell' : by === me || e.aid === me ? 'did' : '' };
+}
+/** What passed between the player and whoever has brought them down, and what health the other has left. */
+export const reportOf = (me: Fighter, by: Fighter): { given: number; taken: number; left: number } => ({ given: Math.round(by.harmed.get(me.id) ?? 0), taken: Math.round(me.harmed.get(by.id) ?? 0), left: Math.max(0, Math.ceil(by.hp)) });
+/** What one sees of whoever one watches. */
+export const whomOf = (f: Fighter): { id: number; name: string; team: number; hp: number; armor: number; helmet: boolean; tools: boolean; w: string } => ({ id: f.id, name: f.name, team: f.team, hp: Math.ceil(f.hp), armor: Math.ceil(f.armor), helmet: f.helmet, tools: f.tools, w: inHand(f.arms).w.id });
+
+const CALLS: Readonly<Record<Call, TextKey>> = { spread: 'callSpread', rush: 'callRush', storm: 'callStorm', split: 'callSplit', feint: 'callFeint', go: 'callGo', turn: 'callTurn', seen: 'callSeen', bomb: 'callBomb', save: 'callSave' };
+/** What people call out to their own side; {0} is the letter of a site. */
+export const radioOf = (c: Call): TextKey => CALLS[c];

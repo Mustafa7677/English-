@@ -1,4 +1,7 @@
 import './UI/style.css';
+import './UI/hud.css';
+import './UI/stall.css';
+import './UI/pad.css';
 import { App } from './Client/app.ts';
 import { QUALITY, type QualityName } from './Rendering/renderer.ts';
 

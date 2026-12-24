@@ -1,0 +1,27 @@
+/* The stall: five columns of things over the game, which goes on. On a phone it fills the glass, on a desktop it stands in the middle. */
+.stall { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(96vw, calc(var(--u) * 146)); pointer-events: auto; display: flex; flex-direction: column; gap: calc(var(--u) * 1.4); padding: calc(var(--u) * 1.6) calc(var(--u) * 2) calc(var(--u) * 2); background: rgba(13, 16, 20, .93); box-shadow: 0 0 0 100vmax rgba(5, 7, 10, .42); text-shadow: none; }
+.stall header { display: flex; align-items: center; gap: calc(var(--u) * 2.4); min-height: calc(var(--u) * 7); }
+.stall .purse { display: flex; align-items: baseline; gap: calc(var(--u) * 1.4); white-space: nowrap; } .stall .purse .cash { font-size: calc(var(--h1) * 1.3); line-height: 1; } .plan { color: var(--gold); font-weight: 700; } .stall .left { margin-right: auto; font-weight: 500; white-space: nowrap; color: var(--dim); } .stall .left.short { color: #ff6b5e; font-weight: 700; }
+.stall header button { display: flex; align-items: center; justify-content: center; gap: .7em; min-height: max(34px, calc(var(--u) * 5.4)); padding: 0 calc(var(--u) * 2.4); font-size: calc(var(--h2) * 1.08); font-weight: 700; line-height: 1.05; }
+.stall .shut { padding: 0 var(--u); margin-left: calc(var(--u) * -.6); } .shut .sign { width: 1.6em; height: 1.6em; } .kit { background: rgba(255, 255, 255, .1); } .stall .ready { background: var(--go); color: #06210f; }
+.shelves { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: calc(var(--u) * 1.2); min-height: 0; }
+.shelf { display: flex; flex-direction: column; gap: calc(var(--u) * .9); min-height: 0; } .shelf h3 { flex: none; display: flex; align-items: center; gap: .5em; font-size: var(--h2); font-weight: 500; line-height: 1.2; color: var(--dim); } .shelf h3.on { color: var(--text); } .shelf h3.on kbd { background: var(--go); color: #06210f; }
+.ware { position: relative; flex: none; height: calc(var(--u) * 12.5); background: rgba(255, 255, 255, .06); }
+.ware .main { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto; align-items: end; gap: calc(var(--u) * .5) calc(var(--u) * .8); padding: calc(var(--u) * .9) calc(var(--u) * 1.1) calc(var(--u) * .7); line-height: 1.1; touch-action: manipulation; }
+.ware .main > svg { grid-column: 1 / -1; width: 100%; height: 100%; max-width: calc(var(--u) * 22); justify-self: center; } .ware .main > .sign { width: auto; aspect-ratio: 1; } .ware b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .ware .cash { font-weight: 700; } .ware .cash.word { color: var(--text); }
+.ware .many { position: absolute; left: calc(var(--u) * .9); top: calc(var(--u) * .6); font-style: normal; font-weight: 700; } .ware > kbd { position: absolute; right: calc(var(--u) * .6); top: calc(var(--u) * .6); opacity: .7; } .ware.has > kbd { display: none; }
+.ware .undo { position: absolute; right: 0; top: 0; width: max(34px, calc(var(--u) * 5)); height: max(30px, calc(var(--u) * 4.4)); display: grid; place-items: center; color: var(--text); background: rgba(255, 255, 255, .13); } .undo .sign { width: 1.3em; height: 1.3em; }
+.ware.has { background: rgba(76, 194, 122, .2); box-shadow: inset 0 0 0 max(1.5px, calc(var(--u) * .22)) var(--go); } .ware:is(.dear, .none) .main { opacity: .38; } .ware.dear .cash { color: #ff8d84; }
+@media (hover: hover) { .stall button:hover { background-color: rgba(255, 255, 255, .13); } .stall .ready:hover { background-color: #63d48e; } }
+.stall :focus-visible { outline-color: var(--text); outline-offset: -2px; }
+
+/* low screens: the phone */
+@media (max-height: 460px) {
+  .stall { inset: 0; translate: none; width: auto; gap: calc(var(--u) * .9); padding: calc(var(--u) * 1 + var(--edge-t)) calc(var(--u) * 2 + var(--edge-r)) calc(var(--u) * 1.2 + var(--edge-b)) calc(var(--u) * 2 + var(--edge-l)); background: rgba(13, 16, 20, .88); box-shadow: none; }
+  .hud:has(> .stall:not([hidden])) > :not(.stall) { visibility: hidden; } .shelves { flex: 1; } .shelf { gap: calc(var(--u) * .8); } .ware { flex: 0 1 calc(var(--u) * 13); height: auto; min-height: 0; } .stall header { min-height: 0; }
+}
+/* upright: two things beside each other, the columns below each other */
+@media (max-aspect-ratio: 1/1) {
+  .hud:has(> .stall:not([hidden])) > :not(.stall) { visibility: hidden; } .stall { inset: 0; translate: none; width: auto; padding: calc(var(--u) * 2 + var(--edge-t)) calc(var(--u) * 2.4 + var(--edge-r)) calc(var(--u) * 2 + var(--edge-b)) calc(var(--u) * 2.4 + var(--edge-l)); overflow: hidden auto; touch-action: pan-y; } .stall header { flex-wrap: wrap; gap: calc(var(--u) * 1.6); } .stall header .kit { margin-right: auto; }
+  .shelves { grid-template-columns: minmax(0, 1fr); gap: calc(var(--u) * 2); } .shelf { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } .shelf h3 { grid-column: 1 / -1; } .ware { height: max(62px, calc(var(--u) * 12)); }
+}

@@ -17,16 +17,16 @@ const NOTCH = 50;
 export class BrowserInput {
   playing = false; /** In full screen the browser also gives away keys such as Ctrl+W. */ keysLocked = false;
   /** The player has left the game: Escape, another window, a hidden page. */ onStop: () => void = () => {};
-  /** A key goes down while playing; true when the interface has used it. */ onKey: (code: string) => boolean = () => false; /** Tab is held or let go. */ onTable: (on: boolean) => void = () => {}; private table = false;
-  private win: WindowLike; private doc: PageLike; private stage: StageLike; private c: Controls; private wait: number; private roll = 0; private rolled = 0; private at: { x: number; y: number } | null = null; private asking = false; /** The pointer was just taken: its next movement is not one of the hand. */ private jump = false; /** A finger has pointed last. After a tap browsers also report a mouse at its place, which nobody has moved. */ private finger = false;
+  /** A key goes down while playing; true when the interface has used it. It is asked about Escape only while a page lies over the game. */ onKey: (code: string) => boolean = () => false; /** Tab is held or let go. */ onTable: (on: boolean) => void = () => {}; private table = false;
+  private win: WindowLike; private doc: PageLike; private stage: StageLike; private c: Controls; private wait: number; private roll = 0; private rolled = 0; private at: { x: number; y: number } | null = null; private asking = false; /** The pointer was just taken: its next movement is not one of the hand. */ private jump = false; /** A page lies over the game, which goes on: the mouse belongs to that page. */ private loose = false; /** The pointer is let go for it, not by the player. */ private letting = false; /** A finger has pointed last. After a tap browsers also report a mouse at its place, which nobody has moved. */ private finger = false;
 
   constructor(win: WindowLike, doc: PageLike, stage: StageLike, controls: Controls, wait = 1350) {
     this.win = win; this.doc = doc; this.stage = stage; this.c = controls; this.wait = wait; const on = <E extends Event>(t: EventTarget, type: string, f: (e: E) => void): void => t.addEventListener(type, f as (e: Event) => void, { passive: false });
     on<KeyboardEvent>(win, 'keydown', (e) => this.key(e)); on<KeyboardEvent>(win, 'keyup', (e) => { controls.up(e.code); if (e.code === 'Tab') this.show(false); }); on<Event>(win, 'blur', () => this.leave()); on<Event>(doc, 'visibilitychange', () => { if (doc.hidden) this.leave(); });
     for (const t of ['pointerdown', 'pointermove', 'pointerup']) win.addEventListener(t, (e) => { this.finger = (e as PointerEvent).pointerType !== 'mouse'; if (this.finger) this.at = null; }, { capture: true, passive: true });
-    on<MouseEvent>(win, 'mousedown', (e) => { if (!this.playing || this.finger) return; e.preventDefault(); controls.down(`Mouse${e.button}`); if (!this.locked && !this.asking) void this.grab(false); }); on<MouseEvent>(win, 'mouseup', (e) => { if (this.playing) e.preventDefault(); controls.up(`Mouse${e.button}`); });
-    on<MouseEvent>(win, 'mousemove', (e) => { if (!this.playing || this.finger) return; this.at = { x: e.clientX, y: e.clientY }; if (this.jump) this.jump = false; else controls.look(e.movementX, e.movementY); }); on<WheelEvent>(win, 'wheel', (e) => this.wheel(e)); on<Event>(win, 'contextmenu', (e) => { if (this.playing) e.preventDefault(); });
-    on<Event>(doc, 'pointerlockchange', () => { if (this.locked) { this.jump = true; if (!this.playing) doc.exitPointerLock(); } else { this.jump = false; this.leave(); } });
+    on<MouseEvent>(win, 'mousedown', (e) => { if (!this.playing || this.finger || this.loose) return; e.preventDefault(); controls.down(`Mouse${e.button}`); if (!this.locked && !this.asking) void this.grab(false); }); on<MouseEvent>(win, 'mouseup', (e) => { if (this.playing && !this.loose) e.preventDefault(); controls.up(`Mouse${e.button}`); });
+    on<MouseEvent>(win, 'mousemove', (e) => { if (!this.playing || this.finger || this.loose) return; this.at = { x: e.clientX, y: e.clientY }; if (this.jump) this.jump = false; else controls.look(e.movementX, e.movementY); }); on<WheelEvent>(win, 'wheel', (e) => this.wheel(e)); on<Event>(win, 'contextmenu', (e) => { if (this.playing) e.preventDefault(); });
+    on<Event>(doc, 'pointerlockchange', () => { if (this.locked) { this.jump = true; if (!this.playing) doc.exitPointerLock(); } else { this.jump = false; if (!this.letting) this.leave(); else { this.letting = false; if (this.playing && !this.loose) void this.grab(false); } } });
   }
   get locked(): boolean { return this.doc.pointerLockElement === this.stage; }
 
@@ -43,22 +43,27 @@ export class BrowserInput {
       this.doc.addEventListener('pointerlockchange', yes); this.doc.addEventListener('pointerlockerror', no); try { const p = this.stage.requestPointerLock(raw ? { unadjustedMovement: true } : undefined); p?.then(yes, no); } catch { no(); } // older browsers answer with events only
     });
   }
+  /** A page is laid over the game, or taken away again. The game goes on, and one can still walk with the keys. Tells whether the pointer is as it should be. */
+  async free(on: boolean): Promise<boolean> {
+    if (!this.playing || on === this.loose) return true; this.loose = on; this.at = null; this.roll = 0; if (on) { for (const b of [0, 1, 2]) this.c.up(`Mouse${b}`); if (this.locked) { this.letting = true; this.doc.exitPointerLock(); } return true; }
+    this.asking = true; const got = await this.grab(false); this.asking = false; return got;
+  }
   /** The game itself pauses. */
-  stop(): void { this.playing = false; this.show(false); this.c.clear(); if (this.locked) this.doc.exitPointerLock(); }
+  stop(): void { this.playing = this.loose = this.letting = false; this.show(false); this.c.clear(); if (this.locked) this.doc.exitPointerLock(); }
   private leave(): void { if (!this.playing) return; this.stop(); this.onStop(); }
 
   private show(on: boolean): void { if (on !== this.table) this.onTable((this.table = on)); }
   private key(e: KeyboardEvent): void {
-    if (!this.playing) return; if (e.code === 'Tab') this.show(true); if (e.code === 'Escape') { e.preventDefault(); this.leave(); return; }
+    if (!this.playing) return; if (e.code === 'Tab') this.show(true); if (e.code === 'Escape') { e.preventDefault(); if (!this.loose || !this.onKey(e.code)) this.leave(); return; }
     const all = this.keysLocked && !!this.doc.fullscreenElement; if (!all && (e.ctrlKey || e.metaKey || e.code === 'ControlLeft')) return; // these belong to the browser
     if (this.onKey(e.code) || this.c.down(e.code) || e.key?.length === 1 || e.code === 'Tab') e.preventDefault();
   }
   private wheel(e: WheelEvent): void {
-    if (!this.playing) return; e.preventDefault(); const t = performance.now(); if (t - this.rolled > 300) this.roll = 0; this.rolled = t; this.roll += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1); if (Math.abs(this.roll) >= NOTCH) { this.c.wheel(this.roll); this.roll = 0; }
+    if (!this.playing || this.loose) return; e.preventDefault(); const t = performance.now(); if (t - this.rolled > 300) this.roll = 0; this.rolled = t; this.roll += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1); if (Math.abs(this.roll) >= NOTCH) { this.c.wheel(this.roll); this.roll = 0; }
   }
   /** Keeps turning while a free pointer rests at the edge of the window. */
   frame(dt: number): void {
-    if (!this.playing || this.locked || !this.at) return; const push = (p: number, size: number): number => { const e = p / size; return e < EDGE ? (e - EDGE) / EDGE : e > 1 - EDGE ? (e - 1 + EDGE) / EDGE : 0; }, x = push(this.at.x, this.win.innerWidth), y = push(this.at.y, this.win.innerHeight);
+    if (!this.playing || this.loose || this.locked || !this.at) return; const push = (p: number, size: number): number => { const e = p / size; return e < EDGE ? (e - EDGE) / EDGE : e > 1 - EDGE ? (e - 1 + EDGE) / EDGE : 0; }, x = push(this.at.x, this.win.innerWidth), y = push(this.at.y, this.win.innerHeight);
     if (x || y) this.c.look(x * Math.abs(x) * TURN * dt, y * Math.abs(y) * TURN * 0.5 * dt);
   }
 }

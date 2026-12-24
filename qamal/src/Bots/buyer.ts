@@ -26,7 +26,7 @@ export function purseOf(m: Match, team: number): Purse {
   const s = m.siege!, key = `${s.match} ${s.round}`; let l = PURSES.get(s); if (!l) PURSES.set(s, (l = [])); const old = l[team]; if (old?.key === key) return old;
   const mine = m.all.filter((f) => f.team === team && f.dead <= 0), rng = new Rng(m.rng.int(1, 1e9)), plan = planOf({ side: team, means: mine.map((f) => ({ money: f.money, gun: weaponPrice(mainOf(f)) >= WORTH, vest: f.armor >= GOOD })), losses: s.losses[team - 1]!, first: s.fresh, last: s.final, daring: rng.next() });
   const bots = mine.filter((f) => f.kind === 'bot'), rich = bots.filter((f) => mainOf(f) === LONG || f.money >= weapon(LONG).price + (f.armor >= GOOD ? 0 : MONEY.vest)).sort((a, b) => Number(b === old?.sniper || mainOf(b) === LONG) - Number(a === old?.sniper || mainOf(a) === LONG) || b.money - a.money), taken = mine.some((f) => f.kind !== 'bot' && mainOf(f) === LONG);
-  const p: Purse = { key, plan, sniper: (plan === 'full' || plan === 'last') && !taken && rng.chance(SNIPER) ? rich[0] ?? null : null, given: new Set() }; l[team] = p; return p;
+  const p: Purse = { key, plan, sniper: (plan === 'full' || plan === 'last') && !taken && rng.chance(SNIPER) ? rich[0] ?? null : null, given: new Set() }; l[team] = p; if (m.decides) s.plans[team - 1] = plan; return p;
 }
 const weaponPrice = (id: string | null): number => (id ? weapon(id).price : 0);
 

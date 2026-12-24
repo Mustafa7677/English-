@@ -1,5 +1,6 @@
 /** The whole program: loads the town, shows the pages on the wall, runs the game between them. */
 import { BrowserInput } from '../Input/browser.ts';
+import { B } from '../Input/buttons.ts';
 import { Controls } from '../Input/controls.ts';
 import { GameRenderer, QUALITY, type QualityName } from '../Rendering/renderer.ts';
 import { Helper } from '../Game/helper.ts';
@@ -11,11 +12,12 @@ import { Online } from '../Net/online.ts';
 import { hosted, invitation, meet, ownAddress } from '../Net/rooms.ts';
 import { Arranger } from '../UI/arrange.ts';
 import { calm, el } from '../UI/dom.ts';
-import { Hud } from '../UI/hud.ts';
+import { Hud, type HudDeeds } from '../UI/hud.ts';
 import { Menu, type Hall, type Page } from '../UI/menu.ts';
 import type { TextKey } from '../UI/text.ts';
-import { TouchPad } from '../UI/touch.ts';
+import { TouchPad, type Task } from '../UI/touch.ts';
 import { WallView } from '../UI/wall.ts';
+import { codeOf, inHand } from '../Weapons/arms.ts';
 import { weapon } from '../Weapons/defs.ts';
 import { breathe, loadAssets, loadTown, type Town } from './assets.ts';
 import { Client } from './client.ts';
@@ -27,7 +29,9 @@ type State = 'laying' | 'menu' | 'play' | 'pause' | 'trouble';
 /** The game runs as an app from the home screen and has all of the screen anyway. */
 const own = (): boolean => !document.fullscreenElement && (matchMedia('(display-mode: fullscreen)').matches || (navigator as { standalone?: boolean }).standalone === true);
 /** Falls that win a round; with the bomb: rounds that win the match; in a race all weapons. */
-const GOAL: Record<Mode, number> = { free: 20, teams: 40, together: 40, bomb: 6, race: LADDER.length, snipers: 15 };
+const GOAL: Record<Mode, number> = { free: 20, teams: 40, together: 40, bomb: 13, race: LADDER.length, snipers: 15 };
+/** Five against five, whoever is missing is a bot. */
+const FULL = 9;
 /** Seconds that whoever comes into a room waits for a word before it counts as empty. */
 const HUSH = 4;
 /** Seconds that others may take to load the town into which a room goes. */
@@ -47,7 +51,7 @@ export class App {
     const deeds = {
       play: () => void this.play(), practise: () => this.practise(), fight: () => this.fight(), leave: () => this.home(), goal: (m: Mode) => GOAL[m], now: () => (this.client?.match ? 'match' as const : 'practice' as const), again: () => { this.client?.game.restart(); void this.play(); }, take: (id: string) => this.take(id), issued: () => !!this.client?.match?.issued, change: (c: Partial<Settings>) => this.change(c), side: () => { const m = this.client?.match; return m?.siege ? { other: m.me.wish > 0 && m.me.wish !== m.me.team, turn: () => { m.me.wish = m.me.wish > 0 && m.me.wish !== m.me.team ? m.me.team : 3 - m.me.team; } } : null; }, apply: () => void this.load(), reload: () => location.reload(), full: () => this.wide(), isFull: () => !!document.fullscreenElement, canFull: () => (this.touch || document.fullscreenEnabled) && !own(), town: () => this.town, travel: (id: string, back: Page) => void this.choose(id, back), meet: (code: string | null, mine: boolean) => void this.meet(code, mine), part: () => { this.part(); this.menu.show('friend'); }, hall: () => this.look(), share: ownAddress() ? () => this.share() : null, invite: invitation, signed: () => this.signed, signIn: (n: string, w: string) => this.signIn(n, w), signOut: () => { this.change({ ticket: '' }); this.lend(false); }, signal: (k: 'press' | 'hover') => this.client?.sound.signal(k), arrange: (on: boolean) => this.arrange(on), cover: (y: boolean, two: boolean, bare = false) => { this.wall.sheets(two, bare); void this.wall.uncover(!y); },
     };
-    this.menu = new Menu(s, deeds, this.touch); this.input = new BrowserInput(window, document, this.stage, this.controls); if (s.ticket) void holds(s.ticket).then((yes) => { if (!yes) this.change({ ticket: '' }); this.lend(yes); }, () => {}); this.input.onStop = () => this.pause(); this.input.onKey = (k) => { if (k !== 'KeyB') return false; this.rack(); return true; }; this.input.onTable = (on) => { if (this.hud) this.hud.match.table = on; }; root.append(this.stage, this.wall.canvas, this.menu.root, this.menu.rack); this.change({});
+    this.menu = new Menu(s, deeds, this.touch); this.input = new BrowserInput(window, document, this.stage, this.controls); if (s.ticket) void holds(s.ticket).then((yes) => { if (!yes) this.change({ ticket: '' }); this.lend(yes); }, () => {}); this.input.onStop = () => this.pause(); this.input.onKey = (k) => { const { hud } = this; if (hud?.stall.open) return hud.stall.key(k); if (k !== 'KeyB') return false; if (this.client?.match?.siege) this.stall(true); else this.rack(); return true; }; this.input.onTable = (on) => { if (this.hud) this.hud.match.table = on; }; root.append(this.stage, this.wall.canvas, this.menu.root, this.menu.rack); this.change({});
     this.wall.onResize = () => this.fit(); addEventListener('pointerdown', () => this.client?.sound.start(), true); addEventListener('keydown', () => this.client?.sound.start(), true); document.addEventListener('visibilitychange', () => this.client?.sound.sleep(document.hidden)); addEventListener('pagehide', (e) => { if (!e.persisted) this.hall?.match?.leave(); }); addEventListener('hashchange', () => this.follow()); addEventListener('beforeunload', (e) => { if (this.mode === 'play' && !this.touch) e.preventDefault(); });
     document.addEventListener('fullscreenchange', () => { const k = (navigator as { keyboard?: KeyboardLock }).keyboard, on = !!document.fullscreenElement; this.input.keysLocked = false; if (on) k?.lock?.(['ControlLeft', 'KeyW', 'KeyS', 'KeyD', 'KeyR', 'KeyC', 'KeyF', 'KeyE', 'KeyG', 'KeyA', 'KeyQ']).then(() => { this.input.keysLocked = true; }, () => {}); else k?.unlock?.(); if (this.menu.page === 'main' || this.menu.page === 'pause') this.menu.show(this.menu.page); });
   }
@@ -68,7 +72,7 @@ export class App {
     try {
       const g = new GameRenderer(this.view, { ...QUALITY[this.quality] }); const view = this.view; view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.view !== view) return; this.gone = true; if (this.client && this.mode !== 'laying') this.lost(); }); this.grain(); this.pace.reset();
       const assets = await loadAssets(g, this.settings.map, import.meta.env.BASE_URL, tell).catch((e: unknown) => { throw offline(e); });
-      tell('level', 0.82); await breathe(); g.setLevel(assets.map, assets.baked, assets.arrays); tell('level', 0.88); await breathe(); const s = this.settings, c = (this.client = new Client(g, assets, this.controls, kitOf(s.primary, s.sidearm))); this.hud = new Hud(c, assets.baked.radar, this.touch); this.hud.root.hidden = true; this.stage.append(this.hud.root); this.lend(this.signed); if (this.touch) { this.pad = new TouchPad(this.controls, { pause: () => { this.input.stop(); this.pause(); }, rack: () => this.rack(), issued: () => !!c.match?.issued, table: (on) => { this.hud!.match.table = on; }, next: () => c.watch.next(1), task: () => { const m = c.match, s = m?.siege; return s ? { may: m.me.works ? m.siege!.job?.what ?? s.may(m.me) : s.may(m.me), carries: s.bomb.by === m.me && m.me.dead <= 0 && s.stage === 'hunt', out: m.me.dead > 0 } : null; } }); this.pad.root.hidden = true; this.pad.arrange(s.pad); this.stage.append(this.pad.root); }
+      tell('level', 0.82); await breathe(); g.setLevel(assets.map, assets.baked, assets.arrays); tell('level', 0.88); await breathe(); const s = this.settings, c = (this.client = new Client(g, assets, this.controls, kitOf(s.primary, s.sidearm))); this.hud = new Hud(c, assets.baked.radar, this.touch, this.trade(c)); this.hud.root.hidden = true; this.stage.append(this.hud.root); this.lend(this.signed); if (this.touch) { this.pad = new TouchPad(this.controls, { pause: () => { this.input.stop(); this.pause(); }, rack: () => { if (c.match?.siege) this.stall(true); else this.rack(); }, issued: () => !!c.match?.issued, table: (on) => { this.hud!.match.table = on; }, next: () => c.watch.next(1), task: () => this.task(c), near: this.hud.near }); this.pad.root.hidden = true; this.pad.arrange(s.pad); this.stage.append(this.pad.root); }
       c.onEvent = (e) => this.hud?.on(e); this.change({}); this.fit(); await this.rouse(c, tell);
     } catch (e) { console.error(e); if (this.gone) this.lost(); else this.trouble(e instanceof Offline ? this.missing : 'broken', e); return; }
     if (this.gone) { this.lost(); return; } if (!on()) return; this.mode = 'menu'; this.menu.show('main'); const back = this.way.last(); if (back) void this.meet(back.code, false, back.mine); else this.follow();
@@ -114,7 +118,7 @@ export class App {
   private practise(): void { const c = this.client; if (!c) return; if (c.game !== c.practice) this.back(c); void this.play(); }
   private back(c: Client): void { const s = this.settings; for (const id of [s.sidearm, s.primary]) c.practice.give(id); c.begin(c.practice); this.still = true; }
   /** A match with bots, as it was chosen. */
-  private fight(): void { const c = this.client, s = this.settings; if (!c) return; c.begin(new Match(c.arena, kitOf(s.primary, s.sidearm), { mode: s.mode, bots: s.bots, level: s.level, goal: GOAL[s.mode] }, (Date.now() & 0xffffff) + 1, c.nav, s.name)); this.still = true; void this.play(); }
+  private fight(): void { const c = this.client, s = this.settings; if (!c) return; c.begin(new Match(c.arena, kitOf(s.primary, s.sidearm), { mode: s.mode, bots: s.mode === 'bomb' ? FULL : s.bots, level: s.level, goal: GOAL[s.mode] }, (Date.now() & 0xffffff) + 1, c.nav, s.name)); this.still = true; void this.play(); }
   // ---------------------------------------------------------------- a room with friends
   /** The address may name the room of a friend. */
   private follow(): void { const code = location.hash.slice(1); if (this.mode !== 'menu' || !isCode(code) || code === this.hall?.code) return; this.part(); this.menu.code = code; this.menu.show('friend'); }
@@ -124,7 +128,7 @@ export class App {
   private async meet(code: string | null, mine: boolean, again = false): Promise<void> {
     const c = this.client, s = this.settings; if (!c) return; this.part(); const h: Place = (this.hall = { code: code ?? '', mine, match: null, why: null, since: 0, again }); this.menu.show('room');
     try {
-      const r = await meet(code, mine); if (this.hall !== h || this.client !== c) { r.link.leave(); return; } h.code = r.code; h.since = performance.now(); this.mark(r.code, mine || again); this.join(h, r.link, mine ? { mode: s.roomMode, bots: s.roomBots, level: s.level, goal: GOAL[s.roomMode] } : null);
+      const r = await meet(code, mine); if (this.hall !== h || this.client !== c) { r.link.leave(); return; } h.code = r.code; h.since = performance.now(); this.mark(r.code, mine || again); this.join(h, r.link, mine ? { mode: s.roomMode, bots: s.roomMode === 'bomb' ? FULL : s.roomBots, level: s.level, goal: GOAL[s.roomMode] } : null);
     } catch (e) { console.warn(e); if (this.hall !== h) return; const key = e instanceof RoomTrouble ? e.key : 'roomTrouble'; if (again && key === 'nobody') void this.meet(code, true); else h.why = key; }
   }
   /** Stands in the room, ready to come in. */
@@ -142,12 +146,30 @@ export class App {
 
   /** Back to the first page. */
   private home(): void { const c = this.client; if (!c || this.mode !== 'pause') return; if (this.hall) this.part(); else if (c.match) this.back(c); this.still = true; this.mode = 'menu'; this.menu.show('main'); }
-  private leavePlay(): void { const m = this.hall?.match; this.mode = 'pause'; this.client!.paused = !m; if (m) m.away = true; this.controls.clear(); document.documentElement.classList.remove('playing'); this.wall.canvas.hidden = false; this.hud!.root.hidden = true; if (this.pad) this.pad.root.hidden = true; }
+  private leavePlay(): void { const m = this.hall?.match; this.stall(false); this.mode = 'pause'; this.client!.paused = !m; if (m) m.away = true; this.controls.clear(); document.documentElement.classList.remove('playing'); this.wall.canvas.hidden = false; this.hud!.root.hidden = true; if (this.pad) this.pad.root.hidden = true; }
   private pause(): void { if (this.mode !== 'play') return; this.leavePlay(); this.menu.show('pause'); }
   /** The display and the buttons as in the game, without the wall; the player can move the buttons. */
   private arrange(on: boolean): void {
     this.desk?.root.remove(); this.desk = null; this.wall.canvas.hidden = on; const { pad, hud } = this; if (!pad || !hud) return; pad.root.hidden = hud.root.hidden = !on; hud.root.classList.toggle('quiet', on); pad.edit(on); if (!on) return;
     if (this.mode === 'menu') hud.frame(1 / 30); this.desk = new Arranger(pad, this.settings.pad, { save: (l) => this.change({ pad: l }), done: () => this.menu.show('settings'), signal: (k) => this.client?.sound.signal(k) }); this.stage.append(this.desk.root); this.desk.fit();
+  }
+  // ---------------------------------------------------------------- the stall
+  private trade(c: Client): HudDeeds {
+    return {
+      buy: (id) => !!c.match?.buy(c.match.me, id), sell: (id) => !!c.match?.sell(c.match.me, id), ready: () => { if (c.match) c.match.me.ready = true; this.stall(false); }, stall: (on) => this.stall(on), signal: (k) => c.sound.signal(k),
+      // whoever takes what they hold already looks at it
+      take: (code) => { if (codeOf(inHand(c.game.arms).w) !== code) this.controls.select(code); else { this.controls.hold(B.INSPECT, true); this.controls.hold(B.INSPECT, false); } },
+    };
+  }
+  /** Opens or closes the stall over the game, which goes on. */
+  private stall(on: boolean): void {
+    const { hud, pad } = this, m = this.client?.match; if (!hud || on === hud.stall.open || this.mode !== 'play' || (on && !m?.siege?.sells(m.me))) return; if (on) hud.stall.show(m!, m!.me); else hud.stall.hide();
+    if (pad) { pad.reset(); this.controls.clear(); pad.root.hidden = on; } else void this.input.free(on);
+  }
+  /** What fingers could do in a round with the bomb. */
+  private task(c: Client): Task | null {
+    const m = c.match, s = m?.siege; if (!m || !s) return null; const f = m.me, may = f.works ? s.job?.what ?? s.may(f) : s.may(f), thing = may || s.stage === 'over' ? null : m.near(f), sells = s.sells(f), out = f.dead > 0;
+    return { may: may ?? (thing ? 'take' : null), thing: thing?.w?.id ?? null, lays: out ? null : s.bomb.by === f && s.stage === 'hunt' ? 'bomb' : sells && inHand(f.arms).w.slot === 1 ? 'gun' : null, out, sells, siege: true };
   }
   private rack(): void { if (this.mode !== 'play' || this.client?.match?.issued) return; this.input.stop(); this.leavePlay(); this.menu.show('pause'); this.menu.show('rack'); }
   private take(id: string): void { const c = this.client; if (!c) return; c.game.give(id); c.sound.weapon(id); this.change(weapon(id).slot === 1 ? { primary: id } : { sidearm: id }); }

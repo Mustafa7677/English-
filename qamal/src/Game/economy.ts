@@ -27,6 +27,7 @@ export const needOf = (side: number): number => weapon(RIFLE[side]!).price + MON
 
 /** What a side does with its money: a first round with pistols, saving, trying it with less, everything, or all that is left because there is no next time. */
 export type Plan = 'pistol' | 'eco' | 'force' | 'full' | 'last';
+export const PLANS: readonly Plan[] = ['pistol', 'eco', 'force', 'full', 'last'];
 /** What one of them has: a gun worth keeping, a vest that is still good. */
 export interface Means { money: number; gun: boolean; vest: boolean }
 export interface Outlook { side: number; means: readonly Means[]; losses: number; /** The first round of a half. */ first: boolean; /** There is no next round to save for. */ last: boolean; /** How much they like to risk, 0..1. */ daring: number }

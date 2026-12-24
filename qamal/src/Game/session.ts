@@ -17,8 +17,8 @@ import type { SiegeEvent, SiteId } from './siege.ts';
 /** How somebody was brought down: through a wall, through smoke, by somebody who could not see, or with a long rifle without its scope. Bits, so that all of it fits together. */
 export const HOW = { WALL: 1, SMOKE: 2, BLIND: 4, BARE: 8 } as const;
 
-/** What people of one side call out to each other: how they mean to attack, that they go in now or turn to the other site, whom they have seen, that they come to help, or keep their guns for the next round. */
-export type Call = 'spread' | 'rush' | 'storm' | 'split' | 'feint' | 'go' | 'turn' | 'seen' | 'bomb' | 'back' | 'cover' | 'save';
+/** What people of one side call out to each other: how they mean to attack, that they go in now or turn to the other site, whom they have seen, or that they keep their guns for the next round. */
+export type Call = 'spread' | 'rush' | 'storm' | 'split' | 'feint' | 'go' | 'turn' | 'seen' | 'bomb' | 'save';
 
 /** What the player asks for in one tick. */
 export interface Command { buttons: number; /** Went down since the last tick. */ pressed: number; yaw: number; pitch: number; /** Weapon slot. */ select: number | null; /** Where a bullet goes, wherever view and weapon point; asked only when one is fired. */ sure?: (() => Aim) | null; /** How a grenade leaves the hand, asked only when one does; null for the usual way. */ lob?: ((w: WeaponDef, power: number) => Launch | null) | null }

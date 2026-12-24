@@ -4,66 +4,75 @@ import type { Fighter } from '../Game/fighter.ts';
 import type { Match } from '../Game/match.ts';
 import type { GameEvent } from '../Game/session.ts';
 import { ATTACK } from '../Game/siege.ts';
-import type { WeaponDef } from '../Weapons/defs.ts';
 import { eyePos } from '../Player/moveState.ts';
-import { el } from './dom.ts';
-import { aimedAt, atLast, deedOf, endOf, linesOf, onScreen, rowsOf, wonBy, woundAt, type Row } from './matchMath.ts';
+import type { WeaponDef } from '../Weapons/defs.ts';
+import { boardOf, fallOf, type FallLine, type Named } from './boardMath.ts';
+import { BoardView } from './boardView.ts';
+import { el, put } from './dom.ts';
+import { Lines, nameOf, sideOf } from './lines.ts';
+import { aimedAt, atLast, deedOf, endOf, foremost, linesOf, onScreen, rowsOf, wonBy, woundAt } from './matchMath.ts';
 import { SHOW } from './siegeMath.ts';
 import type { Mark } from './radar.ts';
-import { nameFor, say } from './text.ts';
+import { shape, sign } from './signs.ts';
+import { say } from './text.ts';
 
 /** Seconds for which a line about a fall stays, how many lines there are, and for how long a shot betrays a place. */
 const LINE = 5.5, LINES = 4, LOUD = 1.4;
-/** Up to here people of the own side have a name over their head, farther away a brick; HU. */
+/** Up to here people of the own side have a name over their head, farther away a dot; HU. */
 const NEAR = 750;
-const nameOf = (f: Fighter): string => f.name || say(f.kind === 'me' ? 'you' : 'friend');
+/** Names closer together than this would cover each other, CSS pixels: only the nearest one is written. */
+const ASIDE = 70, OVER = 15;
 
 export class MatchHud {
-  /** Tab is held. */ table = false; private c: Client; private feed = el('ol', 'feed'); private board = el('section', 'board'); private told = el('p', 'told'); private wounds = el('div', 'wounds'); private tags = el('div', 'tags'); private lines: { e: HTMLElement; until: number }[] = []; private named = new Map<Fighter, HTMLElement>(); private loud = new Map<Fighter, number>(); private t = 0; private by: { f: Fighter | null; w: WeaponDef | null } | null = null; private next = 0; private was = ''; private aimed: Fighter | null = null; private toldUntil = 0; /** Before that the board stays closed. */ private from = 0; /** Who has been known to have only the last weapon left. */ private last: Fighter[] = []; /** How far the player had got in a race, and whether the last fall has cost a weapon. */ private kills = 0; private lost = false;
-  constructor(c: Client, root: HTMLElement) { this.c = c; for (const e of [this.wounds, this.tags]) e.setAttribute('aria-hidden', 'true'); this.board.hidden = this.told.hidden = true; root.append(this.tags, this.wounds, this.feed, this.told, this.board); }
+  /** Tab is held. */ table = false; private c: Client; private feed = new Lines('feed', LINES, LINE); private board = new BoardView(); private told = el('p', 'told'); private wounds = el('div', 'wounds'); private tags = el('div', 'tags'); private named = new Map<Fighter, HTMLElement>(); private loud = new Map<Fighter, number>(); private t = 0; private by: { f: Fighter | null; w: WeaponDef | null } | null = null; private next = 0; private aimed: Fighter | null = null; private toldUntil = 0; /** Before that the board stays closed. */ private from = 0; /** Who has been known to have only the last weapon left. */ private last: Fighter[] = []; /** How far the player had got in a race, and whether the last fall has cost a weapon. */ private kills = 0; private lost = false;
+  constructor(c: Client, root: HTMLElement) { this.c = c; for (const e of [this.wounds, this.tags]) e.setAttribute('aria-hidden', 'true'); this.board.root.hidden = this.told.hidden = true; root.append(this.tags, this.wounds, this.feed.root, this.told, this.board.root); }
   /** Another session begins, or another language. */
-  clear(): void { this.feed.replaceChildren(); this.wounds.replaceChildren(); this.tags.replaceChildren(); this.named.clear(); this.loud.clear(); this.lines = []; this.by = null; this.was = ''; this.table = false; this.board.hidden = this.told.hidden = true; this.toldUntil = 0; this.aimed = null; this.last = []; }
+  clear(): void { this.feed.clear(); this.wounds.replaceChildren(); this.tags.replaceChildren(); this.named.clear(); this.loud.clear(); this.by = null; this.board.clear(); this.table = false; this.board.root.hidden = this.told.hidden = true; this.toldUntil = 0; this.aimed = null; this.last = []; }
   /** Lines of the score. */
   score(m: Match): [string, string | number][] { return linesOf(m); }
 
   on(e: GameEvent, m: Match): void {
     switch (e.type) {
       case 'person': if (e.e.type === 'shot') this.loud.set(e.who, this.t); break;
-      case 'kill': this.line(e.who, e.by, e.w, e.head); if (e.who === m.me) { this.lost = m.me.kills < this.kills; this.by = { f: e.by, w: e.w }; this.from = this.t + (endOf(this.by, m.me) === 'bombedYou' ? SHOW : 0); } else if (e.by === m.me) this.tell(say('downed', nameOf(e.who))); break;
+      case 'kill': this.line(fallOf(e, m.me)); if (e.who === m.me) { this.lost = m.me.kills < this.kills; this.by = { f: e.by, w: e.w }; this.from = this.t + (endOf(this.by, m.me) === 'bombedYou' ? SHOW : 0); } else if (e.by === m.me && !m.siege) this.tell(say('downed', nameOf(e.who))); break;
       case 'hurt': if (e.from) this.wound(woundAt(this.c.controls.yaw, m.player.pos, e.from), e.amount); break;
       case 'spawn': this.by = null; break;
-      case 'bomb': { const f = e.who, mine = f === m.me; if (!f) break; if (e.what === 'planted' || e.what === 'defused') this.add(mine ? 'mine' : '', el('b', this.side(f), say(deedOf(e.what, mine), nameOf(f)))); else if (e.what === 'taken' && mine && m.siege?.stage === 'hunt') this.tell(say('haveBomb')); else if (e.what === 'dropped' && !mine && m.me.team === ATTACK) this.tell(say('bombLies')); break; }
-      case 'visit': this.add('', el('b', this.side(e.who), say(e.here ? 'cameIn' : 'wentOut', nameOf(e.who)))); break;
-      case 'restart': this.lines = []; this.feed.replaceChildren(); this.loud.clear(); break;
+      case 'bomb': { const f = e.who, mine = f === m.me; if (!f) break; if (e.what === 'planted' || e.what === 'defused') this.feed.add(this.t, mine ? 'did' : '', sign(e.what === 'planted' ? 'bomb' : 'pliers'), el('b', `${this.side(f)} long`, say(deedOf(e.what, mine), nameOf(f)))); else if (e.what === 'taken' && mine && m.siege?.stage === 'hunt') this.tell(say('haveBomb')); else if (e.what === 'dropped' && !mine && m.me.team === ATTACK) this.tell(say('bombLies')); break; }
+      case 'visit': this.feed.add(this.t, '', el('b', `${this.side(e.who)} long`, say(e.here ? 'cameIn' : 'wentOut', nameOf(e.who)))); break;
+      case 'restart': this.feed.clear(); this.loud.clear(); break;
       default:
     }
   }
-  private line(who: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean): void {
-    const mine = who.kind === 'me' || by?.kind === 'me'; this.add(mine ? 'mine' : '', by && by !== who ? el('b', this.side(by), nameOf(by)) : null, el('span', head ? 'head' : '', w ? nameFor(w) : say('height')), el('b', this.side(who), nameOf(who)));
+  private line(l: FallLine): void {
+    const name = (n: Named): HTMLElement => el('b', sideOf(n.team) || (n.me ? 'me' : ''), n.name || say(n.me ? 'you' : 'friend')); this.feed.add(this.t, l.tone, ...(l.by ? [...l.before.map((n) => sign(n)), name(l.by), ...(l.aid ? [el('i', '', '+'), name(l.aid)] : [])] : []), l.w ? shape(l.w) : el('span', '', say('height')), ...l.signs.map((n) => sign(n)), name(l.who));
   }
-  private add(kind: string, ...words: (HTMLElement | null)[]): void { const e = el('li', kind, ...words); this.feed.append(e); this.lines.push({ e, until: this.t + LINE }); while (this.lines.length > LINES) this.lines.shift()!.e.remove(); }
-  private side(f: Fighter): string { const me = this.c.match?.me; return !me || !f.team ? (f === me ? 'mate' : '') : f.team === me.team ? 'mate' : 'foe'; }
+  private side(f: Fighter): string { return sideOf(f.team) || (f === this.c.match?.me ? 'me' : ''); }
   private tell(s: string, long = 1.7): void { this.told.textContent = s; this.told.hidden = false; this.toldUntil = this.t + long; }
   /** Says who has only the last weapon of a race left. */
-  private warn(m: Match): void { const l = atLast(m); for (const f of l) if (!this.last.includes(f)) { if (f === m.me) this.tell(say('lastGunYou'), 4); else this.add('', el('b', this.side(f), say('lastGun', nameOf(f)))); } this.last = l; }
+  private warn(m: Match): void { const l = atLast(m); for (const f of l) if (!this.last.includes(f)) { if (f === m.me) this.tell(say('lastGunYou'), 4); else this.feed.add(this.t, '', el('b', `${this.side(f)} long`, say('lastGun', nameOf(f)))); } this.last = l; }
   private wound(angle: number, amount: number): void { const i = el('i'); i.style.rotate = `${angle}deg`; i.style.setProperty('--w', String(Math.min(1.5, 0.7 + amount / 60))); this.wounds.append(i); i.animate([{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], 1100).finished.then(() => i.remove(), () => i.remove()); }
 
   frame(dt: number, m: Match): void {
-    this.t += dt; while (this.lines.length && this.lines[0]!.until < this.t) this.lines.shift()!.e.remove(); if (!this.told.hidden && this.t > this.toldUntil) this.told.hidden = true; this.names(m); if (m.phase !== 'end') this.warn(m); if (m.dead <= 0) this.kills = m.me.kills;
-    const over = m.phase === 'end', open = over || this.table || (m.dead > 0 && !this.c.watch.on && this.t >= this.from); if (this.board.hidden === open) { this.board.hidden = !open; this.was = ''; } if (open && this.t > this.next) { this.next = this.t + 0.15; this.list(m, over); }
+    this.t += dt; this.feed.frame(this.t); if (!this.told.hidden && this.t > this.toldUntil) this.told.hidden = true; this.names(m); if (m.phase !== 'end') this.warn(m); if (m.dead <= 0) this.kills = m.me.kills;
+    // with the bomb one watches the others after a fall, and the table opens only on demand
+    const over = m.phase === 'end', open = over || this.table || (m.dead > 0 && !m.siege && this.t >= this.from), { root } = this.board; if (root.hidden === open) { root.hidden = !open; this.board.clear(); } if (open && this.t > this.next) { this.next = this.t + 0.15; if (m.siege) this.rounds(m, over); else this.list(m, over); }
   }
   /** Names over the heads of the own side, and of whoever is aimed at. */
   private names(m: Match): void {
     const c = this.c, cam = c.first.cam, a = c.g.aspect, me = m.me, out = me.dead > 0, seer = c.watch.on ? c.watch.who : null, blind = m.phase === 'end' || (out && !c.watch.on); if (Math.floor(this.t * 12) !== Math.floor((this.t - 0.02) * 12)) this.aimed = blind || out ? null : aimedAt({ visible: (a, b) => m.world.visible(a, b) && m.air.sees(a, b) }, eyePos(me.player), cam.yaw, cam.pitch, m.people);
-    for (const f of m.people) { const mate = me.team > 0 && f.team === me.team, p = !blind && f !== seer && (mate || f === this.aimed) ? c.crowd.top(f) : null, s = p && onScreen(cam, a, p); let e = this.named.get(f); if (!s || s.x < 0 || s.x > 1 || s.y < 0 || s.y > 1) { if (e) e.hidden = true; continue; } if (!e) { e = el('span', mate ? 'mate' : ''); this.named.set(f, e); this.tags.append(e); } e.hidden = false; const name = s.d < NEAR || f === this.aimed ? nameOf(f) : ''; if (e.textContent !== name) e.textContent = name; e.style.transform = `translate(${(s.x * innerWidth).toFixed(1)}px, ${(s.y * innerHeight).toFixed(1)}px) translate(-50%, -100%)`; }
+    const seen: { f: Fighter; e: HTMLElement; mate: boolean; x: number; y: number; d: number }[] = []; for (const f of m.people) {
+      const mate = me.team > 0 && f.team === me.team, p = !blind && f !== seer && (mate || f === this.aimed) ? c.crowd.top(f) : null, s = p && onScreen(cam, a, p); let e = this.named.get(f); if (!s || s.x < 0 || s.x > 1 || s.y < 0 || s.y > 1) { if (e) e.hidden = true; continue; } if (!e) { e = el('span'); this.named.set(f, e); this.tags.append(e); } e.hidden = false; seen.push({ f, e, mate, x: s.x * innerWidth, y: s.y * innerHeight, d: f === this.aimed ? 0 : s.d });
+    }
+    const written = foremost(seen, ASIDE, OVER); seen.forEach((o, i) => { const kind = o.mate ? sideOf(o.f.team) : 'foe'; if (o.e.className !== kind) o.e.className = kind; put(o.e, o.d < NEAR && written[i] ? nameOf(o.f) : ''); o.e.style.transform = `translate(${o.x.toFixed(1)}px, ${o.y.toFixed(1)}px) translate(-50%, -100%)`; });
     for (const [f, e] of this.named) if (!m.people.includes(f)) { e.remove(); this.named.delete(f); }
   }
+  private rounds(m: Match, over: boolean): void {
+    const s = m.siege!, won = over ? wonBy(m) : null; this.board.siege(boardOf(m)!, { head: won ? say(won.mine ? 'victory' : 'defeat') : say('bomb'), won: !!won?.mine, note: `${say(m.map.meta.name)}, ${say('round', s.round)}`, foot: over ? say('nextMatch', Math.max(1, Math.ceil(m.left))) : m.dead > 0 ? say('nextTurn') : '' });
+  }
   private list(m: Match, over: boolean): void {
-    const all = rowsOf(m), won = over ? wonBy(m) : null, s = m.siege, left = Math.max(1, Math.ceil(over ? m.left : m.dead)), by = this.by, head = won ? (won.mine ? say(m.me.team ? 'ourWin' : 'youWin') : won.name === null ? say('theirWin') : say('nameWins', won.name)) : m.dead > 0 && by ? say(endOf(by, m.me), by.f ? nameOf(by.f) : '') : '', foot = over ? say(s ? 'nextMatch' : 'nextRound', left) : m.dead > 0 ? (s ? say('nextTurn') : `${this.lost ? `${say('oneBack')}. ` : ''}${say('backIn', left)}`) : '';
-    const now = JSON.stringify([all, head, foot, s && m.sides]); if (now === this.was) return; this.was = now;
-    const line = (r: Row): HTMLElement => el('tr', r.me ? 'me' : r.down ? 'down' : '', el('td', '', r.name || say(r.me ? 'you' : 'friend')), el('td', '', String(r.kills)), el('td', '', String(r.deaths))), sum = (l: Row[], i: number): number => (s ? m.sides[i ? 2 - m.me.team : m.me.team - 1]! : l.reduce((n, r) => n + r.kills, 0));
-    this.board.replaceChildren(...(head ? [el('h2', won?.mine ? 'won' : '', head)] : []), el('div', 'lists', ...all.map((l, i) => el('table', '', el('thead', '', el('tr', '', el('th', '', all.length > 1 ? `${say(i ? 'theirSide' : 'ourSide')} ${sum(l, i)}` : ''), el('th', '', say(m.rules.mode === 'race' ? 'atGun' : 'kills')), el('th', '', say('deaths')))), el('tbody', '', ...l.map(line))))), ...(foot ? [el('p', '', foot)] : []));
+    const all = rowsOf(m), won = over ? wonBy(m) : null, left = Math.max(1, Math.ceil(over ? m.left : m.dead)), by = this.by, head = won ? (won.mine ? say(m.me.team ? 'ourWin' : 'youWin') : won.name === null ? say('theirWin') : say('nameWins', won.name)) : m.dead > 0 && by ? say(endOf(by, m.me), by.f ? nameOf(by.f) : '') : '', foot = over ? say('nextRound', left) : m.dead > 0 ? `${this.lost ? `${say('oneBack')}. ` : ''}${say('backIn', left)}` : '';
+    this.board.plain(all, all.map((l) => l.reduce((n, r) => n + r.kills, 0)), m.me.team ? [m.me.team, 3 - m.me.team] : [0], say(m.rules.mode === 'race' ? 'atGun' : 'kills'), { head, won: !!won?.mine, note: '', foot });
   }
   /** People that the map shows: the own side, and enemies who are seen or have just fired. */
-  marks(m: Match, eye: Fighter | null = null): Mark[] { return m.people.filter((f) => f.dead <= 0 && f !== eye).flatMap((f): Mark[] => { const mate = m.me.team > 0 && f.team === m.me.team; return mate || this.c.crowd.seen(f) || this.t - (this.loud.get(f) ?? -9) < LOUD ? [{ x: f.player.pos.x, y: f.player.pos.y, kind: mate ? 'mate' : 'foe' }] : []; }); }
+  marks(m: Match, eye: Fighter | null = null): Mark[] { return m.people.filter((f) => f.dead <= 0 && f !== eye).flatMap((f): Mark[] => { const mate = m.me.team > 0 && f.team === m.me.team; return mate || this.c.crowd.seen(f) || this.t - (this.loud.get(f) ?? -9) < LOUD ? [{ x: f.player.pos.x, y: f.player.pos.y, kind: mate ? 'mate' : 'foe', yaw: f.yaw, team: f.team }] : []; }); }
 }

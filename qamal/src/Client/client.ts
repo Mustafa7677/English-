@@ -8,6 +8,7 @@ import { issues } from '../Game/kit.ts';
 import { Match } from '../Game/match.ts';
 import { Practice } from '../Game/practice.ts';
 import type { GameEvent, Session, Stage } from '../Game/session.ts';
+import { SHELVES } from '../Game/shop.ts';
 import { B } from '../Input/buttons.ts';
 import type { Controls } from '../Input/controls.ts';
 import { DEG, dist, smooth, v3, type V3 } from '../Physics/vec.ts';
@@ -17,7 +18,7 @@ import { DummyView } from '../Rendering/dummyView.ts';
 import { PeopleView } from '../Rendering/peopleView.ts';
 import type { CameraState, GameRenderer } from '../Rendering/renderer.ts';
 import { codeOf, inHand, usable } from '../Weapons/arms.ts';
-import { WEAPONS } from '../Weapons/defs.ts';
+import { isWeapon, WEAPONS } from '../Weapons/defs.ts';
 import type { MaterialArrays } from '../Textures/synth.ts';
 import type { Assets, Town } from './assets.ts';
 import { Crowd } from './crowd.ts';
@@ -58,7 +59,7 @@ export class Client implements Stage {
   }
 
   /** Builds what will come into the hands all of a sudden, so that nothing has to wait for it later. */
-  ready(): void { const m = this.match; if (m) this.first.rig.prepare(...issues(m.rules.mode), ...(m.siege ? ['resonator', 'kit'] : [])); }
+  ready(): void { const m = this.match; if (m) this.first.rig.prepare(...issues(m.rules.mode), ...(m.siege ? [...SHELVES.flatMap((s) => s.wares).filter(isWeapon), 'qanjar', 'resonator', 'kit'] : [])); }
 
   private on(e: GameEvent): void {
     this.sound.on(e); this.onEvent(e);

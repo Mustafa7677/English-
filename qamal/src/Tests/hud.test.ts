@@ -4,21 +4,27 @@ import { kitOf } from '../Game/kit.ts';
 import type { Rules } from '../Game/match.ts';
 import { v3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
-import { beltOf, bricksOf, gapOf, onRadar, Rate, roundsOf, share } from '../UI/hudMath.ts';
-import { aimedAt, endOf, onScreen, rowsOf, scoreOf, wonBy, woundAt, type Standing } from '../UI/matchMath.ts';
+import { atRim, beltOf, gapOf, onRadar, Rate, share, Till } from '../UI/hudMath.ts';
+import { aimedAt, endOf, foremost, onScreen, rowsOf, scoreOf, wonBy, woundAt, type Standing } from '../UI/matchMath.ts';
 import { nameFor, setLanguage } from '../UI/text.ts';
-import { newArms } from '../Weapons/arms.ts';
+import { codeOf, newArms } from '../Weapons/arms.ts';
 import { weapon } from '../Weapons/defs.ts';
 import { box, floor } from './helpers.ts';
 
 describe('numbers of the display', () => {
   it('opens the crosshair exactly as far as shots may stray', () => { expect(gapOf(0, 73.74, 720)).toBe(0); expect(gapOf(73.74 / 2, 73.74, 720)).toBeCloseTo(360, 6); expect(gapOf(1, 20, 720)).toBeGreaterThan(gapOf(1, 73.74, 720)); });
-  it('shows health as ten bricks; the last one stays until the end', () => { expect(bricksOf(100)).toBe(10); expect(bricksOf(91)).toBe(10); expect(bricksOf(90)).toBe(9); expect(bricksOf(1)).toBe(1); expect(bricksOf(0.2)).toBe(1); expect(bricksOf(0)).toBe(0); });
-  it('lays the magazine in courses that fit', () => { expect(roundsOf(30)).toEqual({ perRow: 30, rows: 1 }); expect(roundsOf(5)).toEqual({ perRow: 5, rows: 1 }); const b = roundsOf(100); expect(b.rows).toBeGreaterThan(1); expect(b.perRow * b.rows).toBeGreaterThanOrEqual(100); expect(b.perRow).toBeLessThanOrEqual(40); });
   it('finds a place on the picture of the map', () => { const r = { x0: -1824, y0: 1608, scale: 7.0625, size: 512 }; expect(onRadar(r, -1824, 1608)).toEqual([0, 0]); const [x, y] = onRadar(r, -1824 + 706.25, 1608 - 353.125); expect(x).toBeCloseTo(100, 6); expect(y).toBeCloseTo(50, 6); });
   it('lists what can be taken in hand: grenades in words, with their number, as long as one is left', () => {
     setLanguage('kk'); const a = newArms(kitOf('qasqyr', 'tulki').map((id) => weapon(id))), list = (): string[] => beltOf(a.items, a.items[a.active]!).map((l) => `${l.key} ${l.name}${l.many > 1 ? ` ×${l.many}` : ''}${l.now ? ' *' : ''}`);
     expect(list()).toEqual(['1 QASQYR-762 *', '2 TULKI', '3 QANJAR', '4 Дүмпу', '4 Жарқыл ×2', '4 Тұман']); a.items[3]!.mag = 0; a.items[4]!.mag = 1; a.active = 4; expect(list()).toEqual(['1 QASQYR-762', '2 TULKI', '3 QANJAR', '4 Жарқыл *', '4 Тұман']); setLanguage('en'); expect(nameFor(weapon('he'))).not.toBe('Дүмпу'); expect(nameFor(weapon('qasqyr'))).toBe('QASQYR-762'); setLanguage('kk');
+  });
+  it('says of everything in the belt what it is and how to ask for it, so that a finger can take it', () => {
+    const a = newArms(kitOf('qasqyr', 'tulki').map((id) => weapon(id))), l = beltOf(a.items, a.items[0]!); expect(l.map((x) => x.id)).toEqual(['qasqyr', 'tulki', 'qanjar', 'he', 'flash', 'smoke']); expect(l.map((x) => x.code)).toEqual(a.items.map((i) => codeOf(i.w)));
+  });
+  it('keeps what is far away on the rim of the round map, in the same direction', () => { expect(atRim(3, 4, 10)).toEqual([3, 4]); const [x, y] = atRim(30, 40, 10); expect(x).toBeCloseTo(6, 6); expect(y).toBeCloseTo(8, 6); const [u, v] = atRim(9, 9, 10); expect(Math.hypot(u, v), 'the corners of a square do not exist').toBeCloseTo(10, 6); });
+  it('shows for a while what has been paid and earned, and not what somebody begins with', () => {
+    const t = new Till(); expect(t.push(800, 0)).toEqual([]); expect(t.push(150, 1)).toEqual([-650]); expect(t.push(150, 2)).toEqual([-650]); expect(t.push(450, 3)).toEqual([-650, 300]); expect(t.push(450, 1 + Till.SHOWN + 0.1)).toEqual([300]); expect(t.push(450, 30)).toEqual([]);
+    expect(t.push(200, 40)).toEqual([-250]); expect(t.push(100, 40.3), 'several things bought in one go are one sum').toEqual([-350]); expect(t.push(400, 40.5)).toEqual([-350, 300]); t.reset(); expect(t.push(16000, 41)).toEqual([]);
   });
   it('counts pictures per second over half a second, so that the number can be read', () => {
     const r = new Rate(), told: number[] = []; const run = (n: number, dt: number): void => { for (let i = 0; i < n; i++) { const v = r.push(dt); if (v !== null) told.push(v); } };
@@ -45,6 +51,11 @@ describe('the display of a match', () => {
   it('finds where a place is on the screen, and that it is behind', () => {
     const cam = { x: 0, y: 0, z: 64, yaw: 0, pitch: 0, roll: 0, fov: 90, viewFov: 54 }; const m = onScreen(cam, 2, v3(100, 0, 64))!; expect(m.x).toBeCloseTo(0.5, 6); expect(m.y).toBeCloseTo(0.5, 6); expect(m.d).toBeCloseTo(100, 6);
     const r = onScreen(cam, 2, v3(100, -100, 114))!; expect(r.x).toBeCloseTo(0.75, 6); expect(r.y).toBeCloseTo(0.25, 6); expect(onScreen(cam, 2, v3(-100, 0, 64))).toBeNull(); const down = onScreen({ ...cam, pitch: 45 }, 1, v3(100, 0, -36))!; expect(down.x).toBeCloseTo(0.5, 6); expect(down.y).toBeCloseTo(0.5, 6);
+  });
+  it('writes only the nearest one of names that would cover each other', () => {
+    expect(foremost([{ x: 100, y: 50, d: 300 }, { x: 130, y: 55, d: 200 }, { x: 260, y: 50, d: 400 }], 70, 15)).toEqual([false, true, true]); expect(foremost([{ x: 100, y: 50, d: 300 }, { x: 100, y: 70, d: 200 }], 70, 15)).toEqual([true, true]);
+    // the one in the middle gives way, so the one behind it has room again
+    expect(foremost([{ x: 0, y: 0, d: 100 }, { x: 60, y: 0, d: 200 }, { x: 120, y: 0, d: 300 }], 70, 15)).toEqual([true, false, true]); expect(foremost([], 70, 15)).toEqual([]);
   });
   it('names whoever is in the crosshair, but not through a wall', () => {
     const f = who(2, 'Алтай', 2, 0), eye = v3(0, 0, 64); f.player.pos = v3(300, 0, 0.05); f.player.onGround = true; expect(aimedAt(new CollisionWorld([floor()]), eye, 0, 3, [f])).toBe(f); expect(aimedAt(new CollisionWorld([floor()]), eye, 20, 3, [f])).toBeNull(); expect(aimedAt(new CollisionWorld([floor(), box(100, -99, 0, 120, 99, 200)]), eye, 0, 3, [f])).toBeNull(); f.dead = 2; expect(aimedAt(new CollisionWorld([floor()]), eye, 0, 3, [f])).toBeNull();

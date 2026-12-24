@@ -13,4 +13,6 @@ export function finger(e: HTMLElement, down: (e: PointerEvent) => boolean | void
 }
 /** Acts on a tap. While another finger lies on the glass, and shortly after one has slid over it, browsers make no click of that. */
 export function press(b: HTMLElement, act: () => void): void { b.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); const t = e.changedTouches[0]; if (t && b.contains(document.elementFromPoint(t.clientX, t.clientY))) act(); }, { passive: false }); b.addEventListener('click', act); }
+/** Changes the words of an element only if they are other ones. */
+export const put = (e: HTMLElement, s: string | number): void => { const t = String(s); if (e.textContent !== t) e.textContent = t; };
 export const calm = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
