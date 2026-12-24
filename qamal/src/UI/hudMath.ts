@@ -2,12 +2,14 @@
 import type { RadarImage } from '../Maps/lightData.ts';
 import { DEG } from '../Physics/vec.ts';
 import { codeOf, usable, type Carried } from '../Weapons/arms.ts';
-import { nameFor } from './text.ts';
+import { nameFor, type TextKey } from './text.ts';
 
 /** Pixels between the middle of the picture and the edge of a cone of `cone` degrees. */
 export const gapOf = (cone: number, fov: number, height: number): number => (Math.tan(cone * DEG) / Math.tan((fov / 2) * DEG)) * (height / 2);
 /** What can be taken in hand: the number of the weapon and how to ask for it, the key for it, its name, how many of it there are. */
 export const beltOf = (items: readonly Carried[], now: Carried): { id: string; code: number; key: string; name: string; many: number; now: boolean }[] => items.filter(usable).map((i) => ({ id: i.w.id, code: codeOf(i.w), key: String(i.w.slot), name: nameFor(i.w), many: i.w.grenade ? i.mag : 1, now: i === now }));
+/** What one has to know at the beginning of a match. Each of it is said once in a visit (`known`), because a question may want to stand in its place. */
+export function firstWord(fingers: boolean, m: { siege: unknown; issued: boolean } | null, known: Set<string>): TextKey | null { const key: TextKey = fingers ? 'touchHelp' : !m ? 'rackHint' : m.siege ? 'siegeHint' : m.issued ? 'issuedHint' : 'matchHint'; if (known.has(key)) return null; known.add(key); return key; }
 /** Pixel of the picture of the map for a place in the world. */
 export const onRadar = (r: Pick<RadarImage, 'x0' | 'y0' | 'scale'>, x: number, y: number): [number, number] => [(x - r.x0) / r.scale, (r.y0 - y) / r.scale];
 /** Keeps something on a round map: what lies farther from the middle than `r` stands at the rim, in the same direction. */

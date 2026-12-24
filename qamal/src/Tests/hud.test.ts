@@ -4,7 +4,7 @@ import { kitOf } from '../Game/kit.ts';
 import type { Rules } from '../Game/match.ts';
 import { v3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
-import { atRim, beltOf, gapOf, onRadar, Rate, share, Till } from '../UI/hudMath.ts';
+import { atRim, beltOf, firstWord, gapOf, onRadar, Rate, share, Till } from '../UI/hudMath.ts';
 import { aimedAt, endOf, foremost, onScreen, rowsOf, scoreOf, wonBy, woundAt, type Standing } from '../UI/matchMath.ts';
 import { nameFor, setLanguage } from '../UI/text.ts';
 import { codeOf, newArms } from '../Weapons/arms.ts';
@@ -14,6 +14,10 @@ import { box, floor } from './helpers.ts';
 describe('numbers of the display', () => {
   it('opens the crosshair exactly as far as shots may stray', () => { expect(gapOf(0, 73.74, 720)).toBe(0); expect(gapOf(73.74 / 2, 73.74, 720)).toBeCloseTo(360, 6); expect(gapOf(1, 20, 720)).toBeGreaterThan(gapOf(1, 73.74, 720)); });
   it('finds a place on the picture of the map', () => { const r = { x0: -1824, y0: 1608, scale: 7.0625, size: 512 }; expect(onRadar(r, -1824, 1608)).toEqual([0, 0]); const [x, y] = onRadar(r, -1824 + 706.25, 1608 - 353.125); expect(x).toBeCloseTo(100, 6); expect(y).toBeCloseTo(50, 6); });
+  it('tells how to play once in a visit, not at every match, because it stands where a question would stand', () => {
+    const bomb = { siege: {}, issued: false }, free = { siege: null, issued: false }, race = { siege: null, issued: true }, known = new Set<string>(); expect(firstWord(false, bomb, known)).toBe('siegeHint'); expect(firstWord(false, bomb, known)).toBeNull(); expect(firstWord(false, free, known), 'other keys in another mode').toBe('matchHint'); expect(firstWord(false, race, known)).toBe('issuedHint'); expect(firstWord(false, null, known)).toBe('rackHint'); for (const m of [bomb, free, race, null]) expect(firstWord(false, m, known)).toBeNull();
+    const touch = new Set<string>(); expect(firstWord(true, bomb, touch)).toBe('touchHelp'); for (const m of [bomb, free, race, null]) expect(firstWord(true, m, touch), 'fingers do the same everywhere').toBeNull();
+  });
   it('lists what can be taken in hand: grenades in words, with their number, as long as one is left', () => {
     setLanguage('kk'); const a = newArms(kitOf('qasqyr', 'tulki').map((id) => weapon(id))), list = (): string[] => beltOf(a.items, a.items[a.active]!).map((l) => `${l.key} ${l.name}${l.many > 1 ? ` ×${l.many}` : ''}${l.now ? ' *' : ''}`);
     expect(list()).toEqual(['1 QASQYR-762 *', '2 TULKI', '3 QANJAR', '4 Дүмпу', '4 Жарқыл ×2', '4 Тұман']); a.items[3]!.mag = 0; a.items[4]!.mag = 1; a.active = 4; expect(list()).toEqual(['1 QASQYR-762', '2 TULKI', '3 QANJAR', '4 Жарқыл *', '4 Тұман']); setLanguage('en'); expect(nameFor(weapon('he'))).not.toBe('Дүмпу'); expect(nameFor(weapon('qasqyr'))).toBe('QASQYR-762'); setLanguage('kk');

@@ -6,7 +6,7 @@ import type { RadarImage } from '../Maps/lightData.ts';
 import { Online } from '../Net/online.ts';
 import { inHand } from '../Weapons/arms.ts';
 import { button, el, press, put } from './dom.ts';
-import { beltOf, gapOf, Rate, share, Till } from './hudMath.ts';
+import { beltOf, firstWord, gapOf, Rate, share, Till } from './hudMath.ts';
 import { MatchHud } from './matchHud.ts';
 import { Radar } from './radar.ts';
 import { SiegeHud } from './siegeHud.ts';
@@ -43,8 +43,8 @@ export class Hud {
   chart(r: RadarImage): void { const n = new Radar(r); this.radar.canvas.replaceWith(n.canvas); this.radar = n; this.was.place = this.place.textContent = ''; }
   /** Writes all words anew, after another language was chosen. */
   relabel(): void { this.was = { hp: -1, armor: '', mag: '', w: '', belt: '', place: '', aim: '', hint: '', line: '', money: '' }; this.match.clear(); this.siege.relabel(); this.stall.relabel(); put(this.askWord, say('stall')); put(this.tips, say(this.advice)); this.news.hidden = true; this.tally = ''; this.count(); }
-  /** Shows for a while which keys lead out of the game, or what the two thumbs do. */
-  tip(): void { this.advise(this.fingers ? 'touchHelp' : this.c.match ? (this.c.match.siege ? 'siegeHint' : this.c.match.issued ? 'issuedHint' : 'matchHint') : 'rackHint', 8); }
+  /** Shows for a while which keys lead out of the game, or what the two thumbs do, unless that is `known`. */
+  tip(known: Set<string>): void { const key = firstWord(this.fingers, this.c.match, known); if (key) this.advise(key, 8); }
   /** The place under the score is taken, so a question has to wait where there is no other room for it. */
   get speaks(): boolean { return !this.tips.hidden || this.siege.speaks; }
   private advise(key: TextKey, time: number): void { this.advice = key; this.tips.textContent = say(key); this.tipUntil = this.t + time; }

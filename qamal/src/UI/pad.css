@@ -20,6 +20,8 @@
 .hud:has(> .board:not([hidden])) ~ .pad .b-ready:not(.aside) { visibility: hidden; }
 /* a narrow screen: the list of the fallen begins beside it, so the words stand above the button */
 @media (max-width: 760px) { .pad .b-ready:not(.aside) { --asks: 40px; flex-direction: column; justify-content: center; gap: 2px; min-width: 130px; padding: 0 1em; background: var(--go); color: #06210f; } .pad .b-ready.on:not(.aside) { background: rgba(20, 62, 40, .86); color: #ddffe9; } .b-ready:not(.aside) small { padding: 0; font-size: var(--h3); } .b-ready:not(.aside) span { padding: 0; background: none; color: inherit; } }
+/* there, what is called out reaches as far as the button that lays a gun down; for those few seconds nobody misses it */
+@media (max-width: 760px) { .fingers:has(> .call:not([hidden])) ~ .pad .b-put.gun:not(.moved) { visibility: hidden; } }
 /* in the break between two halves: below the pause, in the place that the table leaves free */
 .pad .b-ready.aside { left: auto; translate: none; top: calc(var(--u) * 3.2 + 13vmin * var(--k, 1) + var(--edge-t)); right: calc(1.5vmin + var(--edge-r)); bottom: auto; width: 20vmin; height: auto; min-height: 30vmin; border-radius: calc(var(--u) * 1); overflow: hidden; font-size: calc(var(--h3) * 1.05); text-align: center; white-space: normal; } .b-ready.aside span { flex: 1; flex-direction: column; gap: 1.4vmin; padding: 1vmin .4vmin; font-size: 1em; } .pad .b-ready.aside svg { width: 8vmin; height: 8vmin; } .b-ready.aside.on { opacity: .8; }
 .pad .moved { left: var(--at-x); top: var(--at-y); right: auto; bottom: auto; translate: -50% -50%; }
