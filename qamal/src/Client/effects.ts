@@ -55,12 +55,12 @@ export class Effects {
 
   /** `by` tells about the weapon when it is somebody else's. */
   shot(w: WeaponDef, flights: readonly Flight[], tracer: boolean, by: Muzzle | null = null): void {
-    const m = by?.p ?? this.first.muzzle, s = by?.v ?? this.game.player.vel, d = flights[0]!.dir, scoped = !by && this.first.scope > 0.5; if (!scoped) { muzzleFire(m, d, s, w.fx.flash, w.fx.smoke, this.light(m), this.r, this.much * (by ? this.share(m) : 1), this.parts.add); if (w.fx.flash > 0) this.flashes.push({ p: ma(m, d, 10), power: w.fx.flash, age: 0, life: 0.05, far: 330, tint: FIRE }); }
+    const m = by?.p ?? this.first.muzzle, s = by?.v ?? this.first.vel, d = flights[0]!.dir, scoped = !by && this.first.scope > 0.5; if (!scoped) { muzzleFire(m, d, s, w.fx.flash, w.fx.smoke, this.light(m), this.r, this.much * (by ? this.share(m) : 1), this.parts.add); if (w.fx.flash > 0) this.flashes.push({ p: ma(m, d, 10), power: w.fx.flash, age: 0, life: 0.05, far: 330, tint: FIRE }); }
     if (tracer) { const f = flights[0]!, a = by?.p ?? this.first.tracerFrom, l = sub(f.end, a), len = Math.hypot(l.x, l.y, l.z); if (len > 250) { const k = TRACER.speed / len; this.parts.add({ kind: KIND.STREAK, p: ma(a, l, 30 / len), v: v3(l.x * k, l.y * k, l.z * k), size: 0.42, life: Math.max(0.02, (len - 30) / TRACER.speed), color: [15, 9.5, 4], alpha: 0, trail: TRACER.length / TRACER.speed, rise: 0 }); } }
     let budget = 26; for (const f of flights) for (const i of f.impacts) if (budget-- > 0) this.impact(i.p, i.n, f.dir, i.surface, i.kind === 'body' ? i.body! : 0, flights.length > 1 ? 0.45 : i.kind === 'exit' ? 0.7 : 1, i.kind, w, i.wet);
   }
   /** A bolt or pump throws its case only when it is worked. */
-  eject(w: WeaponDef): void { if (this.first.scope > 0.5) return; const o = this.first.port; this.cases.eject(w.fx.case, o.p, o.d, this.game.player.vel, this.r); }
+  eject(w: WeaponDef): void { if (this.first.scope > 0.5) return; const o = this.first.port; this.cases.eject(w.fx.case, o.p, o.d, this.first.vel, this.r); }
   /** The same for somebody else. */
   ejectAt(w: WeaponDef, o: { p: V3; d: V3 }, v: V3): void { this.cases.eject(w.fx.case, o.p, o.d, v, this.r); }
 

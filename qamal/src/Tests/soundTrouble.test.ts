@@ -18,6 +18,7 @@ describe('a device that cannot play', () => {
     device(''); const s = session(), g = (Reflect.get(s, 'stage') as { game: Practice }).game; s.start(); s.frame(0.02); const m = s.mixer!, played: string[] = [], deaf: number[] = []; m.play = (c) => { played.push(c.key); }; m.deafen = (k) => { deaf.push(k); };
     s.frame(0.02); expect(deaf.at(-1)).toBe(0); g.blind = 4; s.frame(0.02); expect(played).toEqual(['ringing']); expect(deaf.at(-1)).toBeGreaterThan(0.9); g.blind = 3.9; s.frame(0.02); g.blind = 0.4; s.frame(0.02); expect(played).toHaveLength(1); expect(deaf.at(-1)).toBeLessThan(0.5); g.blind = 2; s.frame(0.02); expect(played).toHaveLength(2);
   });
+  it('is deaf with whoever lends the player their eyes', () => { device(''); const s = session(); s.start(); s.frame(0.02); const deaf: number[] = []; s.mixer!.deafen = (k) => { deaf.push(k); }; let blind = 3; s.dull = () => blind; s.frame(0.02); expect(deaf.at(-1)).toBeGreaterThan(0.9); blind = 0; s.frame(0.02); expect(deaf.at(-1)).toBe(0); });
   it('leaves the game running in silence when the answer of the room is refused', () => {
     const told = vi.spyOn(console, 'error').mockImplementation(() => {}); device('buffer'); const s = session(); expect(() => { s.start(); for (let i = 0; i < 5; i++) s.frame(0.2); s.start(); s.signal('press'); s.sleep(true); s.levels = { master: 1, effects: 1, ambience: 1 }; }).not.toThrow(); expect(s.mixer).toBeNull(); expect(told).toHaveBeenCalledTimes(1);
   });

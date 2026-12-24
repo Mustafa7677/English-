@@ -1,8 +1,11 @@
-/** The eyes and hands of the player: camera, recoil, scope and the first-person arms. */
+/** The eyes and hands of the player, or of whoever is watched: camera, recoil, scope and the first-person arms. */
+import { idleClip } from '../Animation/clips.ts';
 import { Handling } from '../Animation/handling.ts';
+import { twoHands } from '../Animation/viewmodel.ts';
 import { damp, euler, Xf } from '../Animation/xf.ts';
 import { CAM } from '../Config/index.ts';
-import type { Session, Stage } from '../Game/session.ts';
+import type { Fighter } from '../Game/fighter.ts';
+import type { Stage } from '../Game/session.ts';
 import type { ModelFile } from '../Models/modelFile.ts';
 import { HOLDS } from '../Models/weapons/holds.ts';
 import { angleDelta, clamp, DEG, len2D, lerp, smooth, type V3 } from '../Physics/vec.ts';
@@ -22,11 +25,19 @@ const RAG = [0.5, 0, 4.9] as const;
 
 export class FirstPerson {
   readonly hands = new Handling(); readonly rig: ViewRig; readonly eye = new EyeTrack(); readonly cam: CameraState = { x: 0, y: 0, z: 64, yaw: 90, pitch: 0, roll: 0, fov: CAM.fovVertical, viewFov: VIEW_FOV };
-  /** The ground trembles. */ readonly quake = new Quake(); /** 0..1: how far the eye is behind the scope. */ scope = 0; fov = CAM.fovVertical;
+  /** Whose eyes and hands they are; null for the player's own. */ who: Fighter | null = null; /** The ground trembles. */ readonly quake = new Quake(); /** 0..1: how far the eye is behind the scope. */ scope = 0; fov = CAM.fovVertical;
   private g: GameRenderer; private stage: Stage; /** Seconds since the fall, and where the one who did it stood. */ private down = 0; private from: V3 | null = null; private was = { up: 0, left: 0, gait: 0 }; private now = { up: 0, left: 0, gait: 0 }; private dip = 0; private dipV = 0; private roll = 0; private rollV = 0; private xf = new Xf();
 
   constructor(g: GameRenderer, layer: LayerOf, arms: ModelFile, stage: Stage) { this.g = g; this.stage = stage; this.rig = new ViewRig(g.mats, layer); this.rig.setArms(arms); g.viewScene.add(this.rig.group); this.hands.vm.offset = [1, 0, 0]; this.reset(); }
-  private get p(): Session { return this.stage.game; }
+  private get p(): Pick<Fighter, 'player' | 'arms' | 'dead' | 'blind'> { return this.who ?? this.stage.game; }
+  /** How they move, and the seconds until they see again after a flash. */
+  get vel(): V3 { return this.p.player.vel; }
+  get blind(): number { return this.p.blind; }
+  /** Goes over into somebody else, whose hands are doing what `hands` do, or (null) back into the player. */
+  sit(f: Fighter | null, hands?: Handling): void {
+    if (f === this.who) return; this.who = f; this.scope = this.roll = this.rollV = 0; this.fov = CAM.fovVertical; const { vm } = this.hands, { w } = inHand(this.p.arms);
+    if (hands) this.hands.join(hands); else { vm.setWeapon(w.id, idleClip(twoHands(w.id))); vm.auto = w.time.cycle === undefined; vm.onDone = null; } vm.settle(); this.rig.setWeapon(vm.id); this.reset();
+  }
   /** After a jump to another place. */
   reset(): void { this.eye.reset(this.p.player); this.dip = this.dipV = this.down = 0; this.from = null; this.quake.rest(); this.snap(); this.snap(); }
   private snap(): void { Object.assign(this.was, this.now); const a = this.p.arms; this.now.up = a.punch[0]; this.now.left = a.punch[1]; this.now.gait = this.p.player.gait; }

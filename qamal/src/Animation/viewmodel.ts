@@ -48,6 +48,13 @@ export class ViewModel {
 
   /** Switches the held item. The clip should be the drawing motion. */
   setWeapon(id: string, clip: Clip): void { this.id = id; this.hasLeft = twoHands(id); this.parts.clear(); if (id) for (const n of weaponModel(id).parts.keys()) this.parts.set(n, { xf: new Xf(), show: true }); this.locked = false; this.cycle = 9; this.from = null; this.blend = 1; this.start(clip, false); }
+  /** Takes over what other hands are doing, in the middle of it: the same thing, the same motion, the same moment. */
+  join(o: ViewModel): void {
+    this.id = o.id; this.hasLeft = o.hasLeft; this.clip = o.clip; this.time = o.time; this.rate = o.rate; this.loop = o.loop; this.locked = o.locked; this.empty = o.empty; this.auto = o.auto; this.cycle = o.cycle; this.cycleLen = o.cycleLen; this.from = null; this.blend = 1;
+    this.parts.clear(); for (const n of o.parts.keys()) this.parts.set(n, { xf: new Xf(), show: true });
+  }
+  /** After a jump to another place or into another body: nothing swings any more. */
+  settle(): void { this.lastYaw = NaN; this.wasGrounded = true; this.lastVz = this.bobAmt = 0; for (const s of [...Object.values(this.rec), ...Object.values(this.sway), this.land, this.air, this.tilt]) s.x = s.v = 0; }
   play(clip: Clip, blend = 0.12, loop = false): void { this.snapshot(blend); this.start(clip, loop); }
   idle(blend = 0.16): void { this.play(idleClip(this.hasLeft), blend); }
   get busy(): boolean { return this.time < this.clip.dur && this.clip.gun.length > 1; }

@@ -14,6 +14,7 @@ const FIRE = { far: 1300, gain: 1.5 };
 
 export class Sound {
   mixer: Mixer | null = null; readonly shelf = new Shelf(); private stage: Stage; private cam: CameraState; private hrtf: boolean; private volume: Levels = { master: 0.8, effects: 1, ambience: 0.7 }; private loops: { l: Loop; p: V3 }[] = []; private wind: Loop | null = null; private since = 1; private turn = 0; private mute = false; private dazed = 0; private fires = new Map<Blaze, Loop>();
+  /** Seconds until whoever listens sees and hears again after a flash. */ dull = (): number => this.game.blind;
   constructor(stage: Stage, cam: CameraState, hrtf: boolean) { this.stage = stage; this.cam = cam; this.hrtf = hrtf; this.shelf.prepare([...STARTERS(stage.game.arms.items.map((i) => i.w.id)), 'air:fire']); }
   private get game(): Session { return this.stage.game; }
   /** Call from a click or key press. */
@@ -45,7 +46,7 @@ export class Sound {
 
   frame(dt: number): void { this.shelf.work(4); if (this.mixer) this.safe(() => this.follow(this.mixer!, dt)); }
   /** After a flash the ears ring, and all else is dull until the eyes see again. */
-  private daze(m: Mixer): void { const b = this.game.blind; if (b > this.dazed + 0.3) this.play(ringCue(b)); this.dazed = b; m.deafen(smooth(b / 1.8)); }
+  private daze(m: Mixer): void { const b = this.dull(); if (b > this.dazed + 0.3) this.play(ringCue(b)); this.dazed = b; m.deafen(smooth(b / 1.8)); }
   /** Every fire on the ground crackles as long as it burns. */
   private burn(m: Mixer): void {
     const { air, world } = this.game, t = m.ctx.currentTime; for (const [f, l] of this.fires) if (!air.fires.includes(f)) { l.stop(); this.fires.delete(f); }

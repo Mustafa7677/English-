@@ -38,12 +38,12 @@ const WHITE = 1.6, SHADE = 0.25;
 const LONG = 4;
 
 export class Client implements Stage {
-  readonly g: GameRenderer; arena: Arena; nav: NavMesh; /** Goes on whenever no match is played. */ practice: Practice; game: Session; readonly controls: Controls; readonly first: FirstPerson; dummies!: DummyView; readonly people: PeopleView; readonly crowd: Crowd; fx!: Effects; airy!: AirView; bomb!: BombView; fire!: FireView; lying!: LootView; /** The eyes of whoever is out of the round. */ readonly watch: Watch; readonly sound: Sound; readonly arrays: MaterialArrays; /** The interface listens here. */ onEvent: (e: GameEvent) => void = () => {}; paused = true; /** A practised hand beside the player's own. */ helper: Helper | null = null;
+  readonly g: GameRenderer; arena: Arena; nav: NavMesh; /** Goes on whenever no match is played. */ practice: Practice; game: Session; readonly controls: Controls; readonly first: FirstPerson; dummies!: DummyView; readonly people: PeopleView; readonly crowd: Crowd; fx!: Effects; airy!: AirView; bomb!: BombView; fire!: FireView; lying!: LootView; /** What whoever has fallen sees. */ readonly watch: Watch; readonly sound: Sound; readonly arrays: MaterialArrays; /** The interface listens here. */ onEvent: (e: GameEvent) => void = () => {}; paused = true; /** A practised hand beside the player's own. */ helper: Helper | null = null;
   /** Seconds since the last picture. */ private step = 0;
   private ticker = new Ticker(); private since = 0;
   constructor(g: GameRenderer, assets: Assets, controls: Controls, loadout: readonly string[]) {
     this.g = g; this.controls = controls; this.arrays = assets.arrays; this.nav = assets.nav; this.arena = new Arena(assets.map); this.game = this.practice = new Practice(this.arena, loadout, (Date.now() & 0xffff) + 1); const layer = assets.arrays.layer;
-    this.first = new FirstPerson(g, layer, assets.arms, this); this.people = new PeopleView(g, layer, assets.people); this.crowd = new Crowd(this.people, this, g.q.dynShadow > 0); this.watch = new Watch(this, (f, k) => this.crowd.eyes(f, k)); this.sound = new Sound(this, this.first.cam, g.q.particles >= 0.8); this.furnish();
+    this.first = new FirstPerson(g, layer, assets.arms, this); this.people = new PeopleView(g, layer, assets.people); this.crowd = new Crowd(this.people, this, g.q.dynShadow > 0); this.watch = new Watch(this, (f, k) => this.crowd.eyes(f, k)); this.sound = new Sound(this, this.first.cam, g.q.particles >= 0.8); this.sound.dull = () => this.first.blind; this.furnish();
     // what other people may carry is made in quiet moments
     this.sound.shelf.prepare(WEAPONS.filter((w) => w.slot < 3).map((w) => `shot:${w.id}`)); this.first.hands.vm.onEvent = (n) => this.motion(n); this.crowd.onHands = (f, n) => this.motionOf(f, n); this.begin(this.practice);
   }
@@ -59,8 +59,13 @@ export class Client implements Stage {
   /** Another session takes over the town. */
   begin(s: Session): void {
     this.game.emit = () => {}; this.crowd.clear(); this.game = s; s.emit = (e) => this.on(e); this.arena.onGlass = (pane, p, dir) => this.on({ type: 'glass', pane, p, dir }); this.arena.mend(); this.dummies.show(s === this.practice); this.fx.clear();
-    s.arms.phase = 'none'; this.controls.yaw = s.spawnYaw; this.controls.pitch = 0; this.first.reset(); this.tick();
+    s.arms.phase = 'none'; this.controls.yaw = s.spawnYaw; this.controls.pitch = 0; this.home(); this.tick();
   }
+
+  /** Back into the player's own body, at another place. */
+  private home(): void { this.first.sit(null); this.crowd.hidden = null; this.first.reset(); }
+  /** The player, or whoever they watch: health, rounds and the weapon in the picture are theirs. */
+  get shown(): Fighter | null { return (this.watch.on ? this.watch.who : null) ?? this.match?.me ?? null; }
 
   /** Builds what will come into the hands all of a sudden, so that nothing has to wait for it later. */
   ready(): void { const m = this.match, goods = m?.siege ? SHELVES.flatMap((s) => s.wares).filter(isWeapon) : []; if (!m) return; this.first.rig.prepare(...issues(m.rules.mode), ...goods, ...(m.siege ? ['qanjar', 'resonator', 'kit'] : [])); if (m.siege) { this.lying.prepare(...goods, 'kit'); this.sound.shelf.prepare(['shatter', 'flare', 'air:fire', ...goods.filter((id) => weapon(id).grenade && id !== 'molotov').map((id) => `blast:${id}`)]); } }
@@ -68,8 +73,8 @@ export class Client implements Stage {
   private on(e: GameEvent): void {
     this.sound.on(e); this.onEvent(e);
     switch (e.type) {
-      case 'draw': case 'fire': case 'dry': case 'cycle': case 'reload': case 'shellStart': case 'shell': case 'shellEnd': case 'break': case 'swing': case 'strike': case 'zoom': case 'inspect': case 'pin': case 'throw': this.first.onArms(e); break;
-      case 'shot': this.fx.shot(e.w, e.flights, e.tracer); if (!e.w.time.cycle) this.fx.eject(e.w); break;
+      case 'draw': case 'fire': case 'dry': case 'cycle': case 'reload': case 'shellStart': case 'shell': case 'shellEnd': case 'break': case 'swing': case 'strike': case 'zoom': case 'inspect': case 'pin': case 'throw': if (!this.first.who) this.first.onArms(e); break;
+      case 'shot': this.volley(e); break;
       case 'cut': this.fx.cut(e.p, e.n, e.surface, e.body); break;
       case 'glass': this.fx.pane(e.pane, e.p, e.dir); break;
       case 'burst': this.fx.burst(e.w, e.p); if (e.w.damage && e.w.grenade!.trigger !== 'impact') this.first.quake.hit(shockOf(dist(e.p, this.first.cam), e.w.grenade!.radius)); break;
@@ -78,62 +83,65 @@ export class Client implements Stage {
       case 'rise': this.dummies.mend(e.id); break;
       case 'splash': this.fx.wade(Math.min(2.2, e.speed / 200)); break;
       case 'footstep': if (this.game.player.water) this.fx.wade(e.loud ? 0.4 : 0.15); break;
-      case 'land': this.first.onLand(e.speed); if (e.speed > 320 && !this.game.player.water) this.fx.puff(this.game.player.pos, e.surface, e.speed / 520); break;
+      case 'land': if (!this.first.who) this.first.onLand(e.speed); if (e.speed > 320 && !this.game.player.water) this.fx.puff(this.game.player.pos, e.surface, e.speed / 520); break;
       case 'person': this.other(e.who, e.e); break;
       case 'bomb': this.device(e); break;
-      case 'kill': if (e.who.kind === 'me') { this.first.fall(e.by ? { ...e.by.player.pos } : null); this.watch.fell(); } else { this.crowd.fall(e.who, e.w, e.dir, e.head); } break;
+      case 'kill': { const mine = e.who.kind === 'me'; if (mine) this.watch.fell(e.by); else this.crowd.fall(e.who, e.w, e.dir, e.head); if (mine || e.who === this.first.who) this.first.fall(e.by && e.by !== e.who ? { ...e.by.player.pos } : null); break; }
       case 'died': if (!this.match) this.first.fall(null); break;
       case 'restart': this.fx.clear(); this.crowd.clear(); break;
-      case 'spawn': this.controls.yaw = this.game.spawnYaw; this.controls.pitch = 0; this.first.reset(); break;
+      case 'spawn': this.controls.yaw = this.game.spawnYaw; this.controls.pitch = 0; this.home(); break;
       default:
     }
   }
   /** Something happens to the bomb. */
   private device(e: Extract<GameEvent, { type: 'bomb' }>): void {
     switch (e.what) {
-      case 'planting': case 'defusing': { const f = e.who, w = e.what === 'planting' ? 'plant' : 'defuse'; if (f?.kind === 'me') this.first.work(w); else if (f) this.crowd.labour(f, w); break; }
+      case 'planting': case 'defusing': { const f = e.who, w = e.what === 'planting' ? 'plant' : 'defuse'; if (f && f.kind !== 'me') this.crowd.labour(f, w); if (f && (f.kind === 'me' || f === this.first.who)) this.first.work(w); break; }
       case 'beep': this.bomb.beep(); this.fx.blink(e.p); break;
       case 'dropped': this.fx.puff(e.p, 0, 0.5); break;
       case 'blown': this.fx.erupt(e.p); this.first.quake.hit(shockOf(dist(e.p, this.first.cam), BOMB.blast), LONG); break;
       default:
     }
   }
-  /** What somebody else does, seen from here. */
+  /** A shot out of the weapon that is in the picture. */
+  private volley(e: Extract<GameEvent, { type: 'shot' }>): void { this.fx.shot(e.w, e.flights, e.tracer); if (!e.w.time.cycle) this.fx.eject(e.w); }
+  /** What somebody else does, seen from here, or through their eyes. */
   private other(f: Fighter, e: GameEvent): void {
-    const p = f.player;
+    const p = f.player, own = f === this.first.who;
     switch (e.type) {
-      case 'draw': case 'fire': case 'dry': case 'cycle': case 'reload': case 'shellStart': case 'shell': case 'shellEnd': case 'break': case 'swing': case 'strike': case 'zoom': case 'inspect': case 'pin': case 'throw': this.crowd.on(f, e); break;
-      case 'shot': this.fx.shot(e.w, e.flights, e.tracer, { p: this.crowd.muzzle(f), v: p.vel }); if (!e.w.time.cycle) this.motionOf(f, 'case'); break;
+      case 'draw': case 'fire': case 'dry': case 'cycle': case 'reload': case 'shellStart': case 'shell': case 'shellEnd': case 'break': case 'swing': case 'strike': case 'zoom': case 'inspect': case 'pin': case 'throw': this.crowd.on(f, e); if (own) this.first.onArms(e); break;
+      case 'shot': if (own) { this.volley(e); break; } this.fx.shot(e.w, e.flights, e.tracer, { p: this.crowd.muzzle(f), v: p.vel }); if (!e.w.time.cycle) this.motionOf(f, 'case'); break;
       case 'cut': this.fx.cut(e.p, e.n, e.surface, e.body); break;
       case 'splash': this.fx.wade(Math.min(2.2, e.speed / 200), p.pos); break;
       case 'footstep': if (p.water) this.fx.wade(e.loud ? 0.4 : 0.15, p.pos); break;
-      case 'land': if (e.speed > 320 && !p.water) this.fx.puff(p.pos, e.surface, e.speed / 520); break;
+      case 'land': if (own) this.first.onLand(e.speed); if (e.speed > 320 && !p.water) this.fx.puff(p.pos, e.surface, e.speed / 520); break;
       default:
     }
   }
   /** Something happens in the motion of the hands: a magazine clicks, a case flies out. */
-  private motion(name: string): void { this.sound.hands(name); if (name === 'case') this.fx.eject(inHand(this.game.arms).w); }
-  private motionOf(f: Fighter, name: string): void { const p = f.player.pos; this.sound.handsAt(name, v3(p.x, p.y, p.z + 48)); if (name !== 'case') return; const o = this.crowd.port(f, this.first.cam); if (o) this.fx.ejectAt(inHand(f.arms).w, o, f.player.vel); }
+  private motion(name: string): void { this.sound.hands(name); if (name === 'case') this.fx.eject(weapon(this.first.weaponId)); }
+  private motionOf(f: Fighter, name: string): void { if (f === this.first.who) return; const p = f.player.pos; this.sound.handsAt(name, v3(p.x, p.y, p.z + 48)); if (name !== 'case') return; const o = this.crowd.port(f, this.first.cam); if (o) this.fx.ejectAt(inHand(f.arms).w, o, f.player.vel); }
 
   /** One step of the simulation with the input gathered so far. */
   tick(): void {
-    const c = this.controls, i = c.take(), a = this.game.arms; if (this.game.dead > 0 && i.pressed & (B.FIRE | B.JUMP | B.ALT)) this.watch.next(i.pressed & B.ALT ? -1 : 1); c.slots = a.items.filter(usable).map((x) => codeOf(x.w)); this.game.shade = this.helper ? SHADE : 1; this.helper?.help(this.game, c, i); this.game.tick({ ...i, yaw: c.yaw, pitch: c.pitch }); this.after();
+    const c = this.controls, i = c.take(), a = this.game.arms; if (this.game.dead > 0) { if (i.pressed & (B.FIRE | B.ALT)) this.watch.next(i.pressed & B.ALT ? -1 : 1); else if (i.pressed & B.JUMP) this.watch.turn(); } c.slots = a.items.filter(usable).map((x) => codeOf(x.w)); this.game.shade = this.helper ? SHADE : 1; this.helper?.help(this.game, c, i); this.game.tick({ ...i, yaw: c.yaw, pitch: c.pitch }); this.after();
   }
   private after(): void { const c = this.controls, a = this.game.arms; c.slot = codeOf(a.items[a.active]!.w); c.lastSlot = codeOf((a.items[a.previous] ?? a.items[a.active]!).w); this.first.tick(); this.dummies.tick(); this.crowd.tick(); }
   /** Moves everything on by a part of a second; nothing is drawn. */
   advance(dt: number): void {
     if (!this.paused) for (let n = this.ticker.advance(dt); n > 0; n--) this.tick();
-    const c = this.controls, step = (this.step = this.paused ? 0 : dt), v = this.helper?.shown(c, this.ticker.alpha) ?? c, cam = this.first.frame(v.yaw, v.pitch, this.ticker.alpha, step), q = this.first.quake; this.watch.frame(cam, c, this.ticker.alpha, step); if (this.watch.on) { cam.x += q.x; cam.y += q.y; cam.z += q.z; cam.roll += q.roll; } c.zoom = Math.tan((cam.fov / 2) * DEG) / Math.tan((CAM.fovVertical / 2) * DEG); this.crowd.draw(cam, this.ticker.alpha, step, this.g.aspect); this.fx.frame(step); this.sound.frame(dt); this.since += step;
+    const c = this.controls, { alpha } = this.ticker, step = (this.step = this.paused ? 0 : dt); this.watch.think(step); const f = this.watch.seat; this.first.sit(f, f ? this.crowd.handsOf(f) : undefined); this.crowd.hidden = f;
+    const v = f ? this.crowd.look(f, alpha) : this.helper?.shown(c, alpha) ?? c, cam = this.first.frame(v.yaw, v.pitch, alpha, step), q = this.first.quake; if (this.watch.frame(cam, c, alpha, step)) { cam.x += q.x; cam.y += q.y; cam.z += q.z; cam.roll += q.roll; } c.zoom = Math.tan((cam.fov / 2) * DEG) / Math.tan((CAM.fovVertical / 2) * DEG); this.crowd.draw(cam, alpha, step, this.g.aspect); this.fx.frame(step); this.sound.frame(dt); this.since += step;
   }
   /** The bomb, what lies about, grenades, smoke, fire and all small things that fly. */
   private hang(cam: V3): void { const { alpha } = this.ticker; this.bomb.update(cam, this.step); this.lying.update(cam, alpha); this.airy.update(cam, alpha, this.step); const veil = this.airy.veil(cam); const { flame } = this.first, { rags } = this.airy; if (flame) rags.push({ p: flame, k: 1 }); this.fire.update(rags, veil); this.fx.draw(veil); }
-  draw(before: () => void = () => {}): void { const cam = this.first.cam; this.first.draw(); this.dummies.update(cam, this.ticker.alpha); this.hang(cam); before(); this.g.post.fx.flash = smooth(this.game.blind / WHITE); this.g.render(cam, this.since, this.first.armsVisible); this.since = 0; }
+  draw(before: () => void = () => {}): void { const cam = this.first.cam; this.first.draw(); this.dummies.update(cam, this.ticker.alpha); this.hang(cam); before(); this.g.post.fx.flash = smooth(this.first.blind / WHITE); this.g.render(cam, this.since, this.first.armsVisible); this.since = 0; }
   frame(dt: number): void { this.advance(dt); this.draw(); }
   /** Time goes on with nobody at the keys, and nothing is drawn. */
   pass(dt: number): void { for (let n = this.ticker.advance(dt); n > 0; n--) { this.controls.take(); this.game.tick({ buttons: 0, pressed: 0, select: null, yaw: this.controls.yaw, pitch: this.controls.pitch }); this.dummies.tick(); this.crowd.tick(); } this.sound.frame(dt); }
   /** The town from any place, without the player, and whoever plays in it. */
   scenery(cam: Partial<CameraState>, dt: number, mid = 0, guests: Pick<Parade, 'draw'> | null = null): void {
-    this.pass(dt); Object.assign(this.first.cam, { roll: 0, fov: CAM.fovVertical }, cam); this.crowd.draw(this.first.cam, this.ticker.alpha, dt, this.g.aspect); guests?.draw(this.arena.map.meta.id, this.first.cam, dt); this.fx.frame(dt); this.dummies.update(this.first.cam, this.ticker.alpha); this.step = dt; this.hang(this.first.cam); this.g.post.fx.flash = 0; this.g.render(this.first.cam, dt, false, mid);
+    this.pass(dt); this.crowd.hidden = null; Object.assign(this.first.cam, { roll: 0, fov: CAM.fovVertical }, cam); this.crowd.draw(this.first.cam, this.ticker.alpha, dt, this.g.aspect); guests?.draw(this.arena.map.meta.id, this.first.cam, dt); this.fx.frame(dt); this.dummies.update(this.first.cam, this.ticker.alpha); this.step = dt; this.hang(this.first.cam); this.g.post.fx.flash = 0; this.g.render(this.first.cam, dt, false, mid);
   }
   /** Gives everything back to the graphics card. */
   dispose(): void { this.paused = true; this.sound.close(); for (const x of this.small) x.dispose(); this.crowd.dispose(); this.first.rig.dispose(); this.g.dispose(); this.g.r.forceContextLoss(); }
