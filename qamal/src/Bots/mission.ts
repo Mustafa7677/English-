@@ -36,13 +36,13 @@ export class Mission {
 
   /** What to do now; null when it may do as it likes. */
   order(): Order | null {
-    const s = this.m.siege; if (!s || !this.m.nav || !this.f.team) return null; const t = this.m.time; if (this.last && t >= this.asked && t - this.asked < 0.15) return this.last; this.asked = t; if (s.stage === 'over') return (this.last = this.pick(0)); const plan = planOf(this.m), key = `${s.match} ${s.round}`;
+    const s = this.m.siege; if (!s || s.stage === 'warm' || !this.m.nav || !this.f.team) return null; const t = this.m.time; if (this.last && t >= this.asked && t - this.asked < 0.15) return this.last; this.asked = t; if (s.stage === 'over') return (this.last = this.pick(0)); const plan = planOf(this.m), key = `${s.match} ${s.round}`;
     if (key !== this.round) { this.round = key; this.duty = ''; this.post = this.prize = null; this.seek = 0; this.left = []; this.bold = this.rng.chance(0.22 * plan.skill.wits); } return (this.last = this.f.team === ATTACK ? this.attack(s, plan) : this.defend(s, plan));
   }
   /** Is it worth to stop working for an enemy in view? */
   sticks(): boolean { const s = this.m.siege, j = s?.job; if (!s || j?.who !== this.f) return false; const rest = j.of - j.t; return rest < 1 || (j.what === 'defuse' && s.left > rest && s.left < j.of + 2.5); }
   /** It has seen somebody of the other side, or has been hit by them. */
-  report(o: Fighter): void { if (this.m.siege && this.m.nav && this.f.team) planOf(this.m).report(this.f, o); }
+  report(o: Fighter): void { if (this.m.siege && !this.m.warm && this.m.nav && this.f.team) planOf(this.m).report(this.f, o); }
   /** It has heard somebody near. */
   heard(o: Fighter, p: V3): void { const s = this.m.siege; if (s && this.m.nav && this.f.team && s.stage === 'hunt') planOf(this.m).noise(this.f, o, p); }
 

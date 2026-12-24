@@ -35,7 +35,7 @@ export class Watch {
 
   /** Call for every picture when the own eyes have had their say. `hand`: where the player turns. */
   frame(cam: CameraState, hand: { yaw: number; pitch: number }, alpha: number, dt: number): void {
-    const { game } = this.stage, m = game instanceof Match && game.siege && game.me.dead > 0 ? game : null, turn = angleDelta(this.was.yaw, hand.yaw), tilt = hand.pitch - this.was.pitch; this.was.yaw = hand.yaw; this.was.pitch = hand.pitch;
+    const { game } = this.stage, m = game instanceof Match && game.siege && !game.warm && game.me.dead > 0 ? game : null, turn = angleDelta(this.was.yaw, hand.yaw), tilt = hand.pitch - this.was.pitch; this.was.yaw = hand.yaw; this.was.pitch = hand.pitch;
     if (!m) { this.on = false; this.who = null; this.wait = 0; return; } if (this.wait > 0) { this.wait -= dt; return; } if (!this.on) { this.on = true; this.yaw = cam.yaw; this.pitch = DOWN; this.far = Infinity; this.at = v3(cam.x, cam.y, cam.z); this.who = null; this.choose(m.player.pos); }
     const f = this.who, b = m.siege!.bomb, e = f && m.people.includes(f) ? this.eyes(f, alpha) : null; if (e) this.at = e; else if (f) { if ((this.linger += dt) > LINGER) this.choose(this.at); } else if (this.mates().length) this.choose(this.at); else if (b.set || !b.by) this.at = v3(b.p.x, b.p.y, b.p.z + 12);
     if (turn || tilt) { this.free = FREE; this.yaw += turn; this.pitch = clamp(this.pitch + tilt, -60, 80); } else if (this.free > 0) this.free = Math.max(0, this.free - dt); if (e) { const k = damp(FOLLOW * saturate(1 - this.free), dt); this.yaw += angleDelta(this.yaw, f!.yaw) * k; this.pitch += (this.slope(f!) - this.pitch) * k; }

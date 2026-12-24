@@ -45,7 +45,7 @@ export const goalOf = (mode: Mode, s: Pick<Settings, 'length'>): number => (mode
 /** How a match is played that begins now, alone or in a room; null for practice. */
 export function rulesOf(s: Settings, room: boolean): Rules | null {
   const mode = room ? s.roomMode : s.mode; if (mode === 'practice') return null; const bomb = mode === 'bomb';
-  return { mode, bots: bomb ? FULL : room ? s.roomBots : s.bots, level: s.level, goal: goalOf(mode, s), ...(bomb && s.friendly ? { friendly: true } : {}) };
+  return { mode, bots: bomb ? FULL : room ? s.roomBots : s.bots, level: s.level, goal: goalOf(mode, s), ...(bomb ? { warm: true, ...(s.friendly && { friendly: true }) } : {}) };
 }
 
 /** Keeps the settings in the browser. Some pages may not store anything; then they last until the page is closed. */

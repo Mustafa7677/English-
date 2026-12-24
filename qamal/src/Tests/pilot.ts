@@ -10,10 +10,10 @@ import { dist, v3, type V3 } from '../Physics/vec.ts';
 import { newMoveState } from '../Player/moveState.ts';
 import { navOf } from './helpers.ts';
 
-/** The bots stand still, and the player is an attacker. */
+/** The bots stand still, and the player is an attacker unless `side` says otherwise. */
 export class Pilot {
   readonly m: Match; log: GameEvent[] = []; yaw = 90; pitch = 0; private prev = 0;
-  constructor(rules: Partial<Rules> = {}, seed = 3, town = 'sarai') { this.m = new Match(loadMap(town), kitOf('qasqyr', 'tulki'), { mode: 'bomb', bots: 5, level: 1, goal: 6, ...rules }, seed, navOf(town)); this.m.asleep = true; this.m.emit = (e) => this.log.push(e); }
+  constructor(rules: Partial<Rules> = {}, seed = 3, town = 'sarai', side = 1) { this.m = new Match(loadMap(town), kitOf('qasqyr', 'tulki'), { mode: 'bomb', bots: 5, level: 1, goal: 6, ...rules }, seed, navOf(town), '', side); this.m.asleep = true; this.m.emit = (e) => this.log.push(e); }
   get s(): NonNullable<Match['siege']> { return this.m.siege!; }
   side(t: number): Fighter[] { return this.m.all.filter((f) => f.team === t); }
   tick(buttons = 0, n = 1): this { for (let i = 0; i < n; i++) { this.m.tick({ buttons, pressed: buttons & ~this.prev, yaw: this.yaw, pitch: this.pitch, select: null }); this.prev = buttons; } return this; }

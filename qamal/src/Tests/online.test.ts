@@ -26,11 +26,11 @@ describe('a room with friends', () => {
   });
 
   it('lets nobody see those who have not come in yet, and tells who waits at the door', () => {
-    const r = new Room(), a = r.add('aaa', 'Алия', { bots: 1 }), b = r.add('bbb', 'Болат'); expect(b.m.open).toBe(false); r.wait(0.6); expect(a.m.people).toHaveLength(1); expect(b.m.people.map((f) => f.kind)).toEqual(['far']); expect(a.m.guests).toEqual([{ name: 'Болат', here: false }]); expect(b.m.guests).toEqual([{ name: 'Алия', here: false }]); expect(a.m.me.dead).toBeGreaterThan(0);
-    a.m.enter(); r.wait(0.4); expect(b.m.guests).toEqual([{ name: 'Алия', here: true }]); expect(b.who('Алия').dead).toBe(0); expect(a.m.me.dead).toBe(0);
+    const r = new Room(), a = r.add('aaa', 'Алия', { bots: 1 }), b = r.add('bbb', 'Болат'); expect(b.m.open).toBe(false); r.wait(0.6); expect(a.m.people).toHaveLength(1); expect(b.m.people.map((f) => f.kind)).toEqual(['far']); expect(a.m.guests).toMatchObject([{ name: 'Болат', here: false }]); expect(b.m.guests).toMatchObject([{ name: 'Алия', here: false }]); expect(a.m.me.dead).toBeGreaterThan(0);
+    a.m.enter(); r.wait(0.4); expect(b.m.guests).toMatchObject([{ name: 'Алия', here: true }]); expect(b.who('Алия').dead).toBe(0); expect(a.m.me.dead).toBe(0);
   });
 
-  it('knows nothing as long as nobody keeps the room', () => { const r = new Room(), b = r.add('bbb', 'Болат'), c = r.add('ccc', 'Сәуле'); r.wait(6); expect([b.m.open, c.m.open]).toEqual([false, false]); expect(b.m.guests).toEqual([{ name: 'Сәуле', here: false }]); const a = r.add('aaa', 'Алия', { bots: 2 }); r.wait(0.5); expect([b.m.open, c.m.open]).toEqual([true, true]); expect(a.m.keeper).toBe(true); });
+  it('knows nothing as long as nobody keeps the room', () => { const r = new Room(), b = r.add('bbb', 'Болат'), c = r.add('ccc', 'Сәуле'); r.wait(6); expect([b.m.open, c.m.open]).toEqual([false, false]); expect(b.m.guests).toMatchObject([{ name: 'Сәуле', here: false }]); const a = r.add('aaa', 'Алия', { bots: 2 }); r.wait(0.5); expect([b.m.open, c.m.open]).toEqual([true, true]); expect(a.m.keeper).toBe(true); });
 
   it('shows others where they are a moment later, moving evenly, and lets their steps be heard', () => {
     const { r, a, b } = two({}, { lag: 0.08, jitter: 0.05, lost: 0.05 }), track: V3[] = [], seen: V3[] = [], f = b.who('Алия'); a.put(-350, -1640, 0.1); r.wait(1); b.log.length = 0; a.keys = B.FWD; let jump = 0, was = { ...f.player.pos };
@@ -92,7 +92,7 @@ describe('a room with friends', () => {
   it('keeps those down who are away from the keys', () => { const { r, a, b } = duel(); a.m.away = true; b.at(b.who('Алия')); b.keys = B.FIRE; r.wait(1.2, () => { if (b.who('Алия').dead > 0) b.keys = 0; }); r.wait(AGAIN + 3); expect(a.m.dead).toBeGreaterThan(0); a.m.away = false; r.wait(AGAIN + 0.2); expect(a.m.dead).toBe(0); });
 
   it('is not disturbed by strange messages, or by somebody who speaks for others', () => {
-    const { r, a, b } = duel({ bots: 1 }), w = r.hall.link('zzz'), before = b.m.people.length; let last: Record<string, unknown> = {}; const keep = w.onState = (from, s): void => { if (from === 'aaa') last = s as Record<string, unknown>; }; r.wait(0.3); expect(last.v).toBe(7); void keep;
+    const { r, a, b } = duel({ bots: 1 }), w = r.hall.link('zzz'), before = b.m.people.length; let last: Record<string, unknown> = {}; const keep = w.onState = (from, s): void => { if (from === 'aaa') last = s as Record<string, unknown>; }; r.wait(0.3); expect(last.v).toBe(8); void keep;
     for (const x of [null, 5, 'x', [], {}, { v: 1 }, { ...last, f: 'x' }, { ...last, f: [[1, 2]] }, { ...last, t: -5 }]) { w.send(x as never); r.wait(0.1); } expect(b.m.people).toHaveLength(before);
     // a copy of the keeper's own words with a stranger's label: neither the keeper's player nor the bots listen to it, and nobody is hurt by it
     const f = (last.f as number[][]).map((p) => [...p.slice(0, 2), 0, 0, 0, ...p.slice(5)]), me = b.m.me.id, by = last.i as number; w.send({ ...last, k: 1, f, h: [[1, me, by, 5, 0, 500, 0, 0, 0]], d: [[1, me, by, 5, 0, 0, 0, 0]] }); r.wait(0.1); w.send({ ...last, t: (last.t as number) + 50, k: 1, f, h: [[2, me, by, 5, 0, 500, 0, 0, 0]], d: [[2, me, by, 5, 0, 0, 0, 0]] }); r.wait(0.5); expect(b.m.hp).toBe(100); expect(b.m.dead).toBe(0); near(b.who('Алия').player.pos, a.m.player.pos, 3); expect(b.of('kill')).toHaveLength(0); expect(a.m.keeper).toBe(true);

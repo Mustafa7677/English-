@@ -16,7 +16,7 @@ const having = (p: Pockets, id: Ware): number => (id === 'vest' ? Number(p.armor
 function costOf(p: Pockets, l: readonly Ware[]): number { let sum = 0, { armor, helmet } = p; for (const id of l) { sum += priceOf({ ...p, armor, helmet }, id); if (id === 'vest' || id === 'helmet') armor = 100; if (id === 'helmet') helmet = true; } return sum; }
 /** Null when there is nothing to buy in this mode. */
 export function stallOf(m: Match, f: Fighter): Stall | null {
-  const s = m.siege; if (!s) return null; if (m.decides && !s.plans[f.team - 1]) purseOf(m, f.team); const p = pocketsOf(f), back = sellable(f), plan = s.plans[f.team - 1] ?? null, list = plan ? basket(p, plan, { n: f.id }) : [];
+  const s = m.siege; if (!s) return null; if (m.decides && !m.warm && !s.plans[f.team - 1]) purseOf(m, f.team); const p = pocketsOf(f), back = sellable(f), plan = m.warm ? 'full' : s.plans[f.team - 1] ?? null, list = plan ? basket(p, plan, { n: f.id }) : [];
   return { money: f.money, left: s.trade, open: s.sells(f), plan, kit: { list, cost: costOf(p, list) }, columns: waresFor(f.team).map((c) => ({ id: c.id, tiles: c.wares.map((id, i) => ({ id, price: priceOf(p, id), key: i + 1, why: refuse(p, id), back: back.includes(id), many: having(p, id) })) })) };
 }
 /** What a tap on a thing does: another one of it, as long as that is possible, otherwise it goes back. */

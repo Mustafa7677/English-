@@ -36,8 +36,9 @@ describe('the rules of a match', () => {
     const s = { ...DEFAULTS, mode: 'teams' as const, bots: 3, level: 2, roomMode: 'together' as const, roomBots: 5 }; expect(rulesOf(s, false)).toEqual({ mode: 'teams', bots: 3, level: 2, goal: 40 }); expect(rulesOf(s, true)).toEqual({ mode: 'together', bots: 5, level: 2, goal: 40 }); expect(rulesOf({ ...s, mode: 'practice' }, false), 'nobody wins there').toBe(null);
   });
   it('are five against five to 13 with the bomb, or to 6 when the match should be short', () => {
-    expect(rulesOf({ ...DEFAULTS, bots: 2, roomBots: 0 }, false)).toEqual({ mode: 'bomb', bots: 9, level: DEFAULTS.level, goal: 13, friendly: true }); expect(rulesOf({ ...DEFAULTS, roomBots: 0 }, true)).toEqual({ mode: 'bomb', bots: 9, level: DEFAULTS.level, goal: 13, friendly: true }); expect(rulesOf({ ...DEFAULTS, length: 'short' }, false)!.goal).toBe(6); expect(rulesOf({ ...DEFAULTS, length: 'short', mode: 'free' }, false)!.goal, 'only with the bomb').toBe(20);
+    for (const room of [false, true]) expect(rulesOf({ ...DEFAULTS, bots: 2, roomBots: 0 }, room)).toEqual({ mode: 'bomb', bots: 9, level: DEFAULTS.level, goal: 13, warm: true, friendly: true }); expect(rulesOf({ ...DEFAULTS, length: 'short' }, false)!.goal).toBe(6); expect(rulesOf({ ...DEFAULTS, length: 'short', mode: 'free' }, false)!.goal, 'only with the bomb').toBe(20);
   });
+  it('let everybody warm up before a match with the bomb, and only there', () => { for (const mode of ['teams', 'together', 'free', 'race', 'snipers'] as const) expect(rulesOf({ ...DEFAULTS, mode }, false)).not.toHaveProperty('warm'); });
   it('spare the own side when that was switched off', () => { expect(rulesOf({ ...DEFAULTS, friendly: false }, false)).not.toHaveProperty('friendly'); expect(rulesOf({ ...DEFAULTS, mode: 'teams' }, false)).not.toHaveProperty('friendly'); });
   it('are kept between visits', () => { expect(repair({ length: 'short', friendly: false })).toEqual({ ...DEFAULTS, length: 'short', friendly: false }); expect(repair({ length: 'endless', friendly: 'no' })).toEqual(DEFAULTS); });
 });

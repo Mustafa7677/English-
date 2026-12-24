@@ -23,7 +23,7 @@ export class BombView {
   /** Finds the place where it is seen; false when it is out of sight. */
   private find(): boolean {
     const { game } = this.stage, s = game instanceof Match ? game.siege : null; if (!s) return false; const b = s.bomb; if (b.by) return b.by.kind !== 'me' && !b.by.works && this.back(b.by, this.at);
-    if (s.stage === 'ready' || s.cause === 'blown') return false; this.at.pos(b.p.x, b.p.y, b.p.z).rot(axisAngle(0, 0, 1, b.yaw - 90)); return true;
+    if (s.stage === 'ready' || s.stage === 'warm' || s.cause === 'blown') return false; this.at.pos(b.p.x, b.p.y, b.p.z).rot(axisAngle(0, 0, 1, b.yaw - 90)); return true;
   }
   private put(k: number): void { for (const [name, p] of this.shape) this.parts.place(name, this.one.pos(p.pivot[0] * k, p.pivot[1] * k, p.pivot[2] * k).rot([0, 0, 0, 1]).mul(this.at, this.one), true, k); }
   /** Call for every picture, when the people are in their places. */
