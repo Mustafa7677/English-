@@ -4,6 +4,7 @@
  */
 import { shiftOf } from '../Animation/carry.ts';
 import { idleClip } from '../Animation/clips.ts';
+import { twoHands } from '../Animation/viewmodel.ts';
 import { BONE } from '../Animation/figure.ts';
 import { Handling } from '../Animation/handling.ts';
 import { Ragdoll } from '../Animation/ragdoll.ts';
@@ -42,7 +43,7 @@ class Guest {
   readonly f: Fighter; doll: Doll | null = null; readonly hands = new Handling(); a: Still; b: Still; life: number; lag = 0; /** Time that the hands have not seen yet. */ owed = 0; /** In the picture and not behind a wall or thick smoke. */ open = false; /** Not behind any smoke that hides who it is. */ clear = false; near = false; readonly gun = new Xf(); /** Between feet and eyes of the last picture. */ readonly at = v3(); eye = 64;
   constructor(f: Fighter) { this.f = f; this.life = f.life; this.a = this.b = still(f); this.take(); }
   /** Has the weapon of the moment in the hands, without drawing it. */
-  take(): void { const w = inHand(this.f.arms).w, vm = this.hands.vm; vm.setWeapon(w.id, idleClip(!!HOLDS[w.id]?.fore)); vm.offset = shiftOf(w.id); vm.auto = w.time.cycle === undefined; vm.onDone = null; }
+  take(): void { const w = inHand(this.f.arms).w, vm = this.hands.vm; vm.setWeapon(w.id, idleClip(twoHands(w.id))); vm.offset = shiftOf(w.id); vm.auto = w.time.cycle === undefined; vm.onDone = null; }
   readonly part = (n: string, o: Xf): boolean => { const p = this.hands.vm.parts.get(n); if (!p?.show) return false; o.copy(p.xf); return true; };
 }
 interface Fallen { doll: Doll; rag: Ragdoll; weapon: string; gun: Xf; t: number; floor: number }
@@ -70,7 +71,7 @@ export class Crowd {
   fall(f: Fighter, w: WeaponDef | null, dir: V3, head: boolean): void {
     const g = this.guest(f), id = inHand(f.arms).w.id; g.doll ??= this.dolls.add(f.look); if (!g.doll) return; const doll = g.doll; this.pose(g, 1, 0); g.doll = null;
     const k = clamp(60 + (w ? w.damage * w.pellets : 30) * 1.7, 90, 270), rag = new Ragdoll(this.stage.game.world, doll.figure, doll.root, g.gun, HOLDS[id]?.muzzle[0] ?? 12, { ...f.player.vel }, v3(dir.x * k, dir.y * k, Math.max(dir.z, -0.2) * k + 20), head ? 'head' : 'chest', (f.id % 9973) + f.life);
-    doll.root.rot([0, 0, 0, 1]); this.fallen.push({ doll, rag, weapon: id, gun: g.gun.clone(), t: 0, floor: doll.root.z }); if (this.fallen.length > (this.shadows ? 8 : 4)) this.dolls.remove(this.fallen.shift()!.doll);
+    doll.root.rot([0, 0, 0, 1]); this.fallen.push({ doll, rag, weapon: this.stage.game.drops && !inHand(f.arms).w.melee ? '' : id, gun: g.gun.clone(), t: 0, floor: doll.root.z }); if (this.fallen.length > (this.shadows ? 8 : 4)) this.dolls.remove(this.fallen.shift()!.doll);
   }
 
   // ---------------------------------------------------------------- one picture

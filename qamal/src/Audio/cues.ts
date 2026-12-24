@@ -1,7 +1,9 @@
 /** Decides which sounds an event makes, how loud and where. Knows nothing about the audio device. */
 import type { CaseKind } from '../Effects/cases.ts';
 import type { Fighter } from '../Game/fighter.ts';
+import { DOWN, type Thing } from '../Game/loot.ts';
 import type { GameEvent } from '../Game/session.ts';
+import { isWeapon, weapon } from '../Weapons/defs.ts';
 import type { MapData } from '../Maps/types.ts';
 import { surfaceName } from '../Physics/surfaces.ts';
 import { clamp, type V3 } from '../Physics/vec.ts';
@@ -34,7 +36,10 @@ export function cuesOf(e: GameEvent, ear: V3): Cue[] {
     case 'thud': return [{ key: 'thud', gain: clamp(e.speed / 3, 0.4, 1), at: e.p, near: 130, send: 0.35, delay: far(e.p, ear) }];
     case 'rise': return [{ key: 'step:wood', gain: 0.4, at: e.p, near: 90, rate: 0.7, send: 0.3 }];
     case 'bounce': { const hard = !SOFT.includes(surfaceName(e.surface)); return dist(e.p, ear) > REACH.clink ? [] : [{ key: e.wet ? 'step:water' : `clink:${hard ? 'hard' : 'soft'}`, gain: clamp(e.speed / 420, 0.16, 0.9) * (hard ? 1 : 0.6), at: e.p, near: 110, send: 0.3, delay: far(e.p, ear) }]; }
-    case 'burst': { const big = e.w.damage > 0, blinds = !big && e.w.grenade!.trigger === 'time'; return [{ key: `blast:${e.w.id}`, gain: big ? 1.7 : blinds ? 1.35 : 0.75, at: e.p, near: big ? 420 : blinds ? 340 : 130, send: big ? 0.55 : 0.4, delay: far(e.p, ear) }]; }
+    case 'burst': { if (e.w.grenade!.trigger === 'impact') return [{ key: e.w.id === 'molotov' ? 'shatter' : `blast:${e.w.id}`, gain: 0.9, at: e.p, near: 150, send: 0.35, delay: far(e.p, ear) }]; const big = e.w.damage > 0, blinds = !big && e.w.grenade!.trigger === 'time'; return [{ key: `blast:${e.w.id}`, gain: big ? 1.7 : blinds ? 1.35 : 0.75, at: e.p, near: big ? 420 : blinds ? 340 : 130, send: big ? 0.55 : 0.4, delay: far(e.p, ear) }]; }
+    case 'blaze': return [{ key: 'flare', gain: 1.1, at: e.blaze.pos, near: 260, send: 0.4, delay: far(e.blaze.pos, ear) }];
+    case 'bought': return e.who.kind === 'me' ? trade(e.id, e.back) : [];
+    case 'loot': return e.what === 'laid' ? falls(e.thing, ear) : e.who?.kind === 'me' ? [...GRIP] : e.who ? near(GRIP, e.who.player.pos, ear) : [];
     case 'bomb': return device(e, ear);
     case 'siege': return e.stage === 'hunt' ? [{ key: 'go', gain: 0.4, signal: true }] : e.stage === 'over' ? [{ key: `round:${e.ours ? 'ours' : 'theirs'}`, gain: 0.6, delay: 0.35, signal: true }] : [];
     case 'person': return others(e.who, e.e, ear);
@@ -42,6 +47,14 @@ export function cuesOf(e: GameEvent, ear: V3): Cue[] {
     default: return [];
   }
 }
+/** Something is taken into the hands from the ground. */
+const GRIP: readonly Cue[] = [{ key: 'hand:grab', gain: 0.6 }, { key: 'hand:rattle', gain: 0.4, delay: 0.05 }];
+/** What passes over the counter; what is given back is only put down. */
+const trade = (id: string, back: boolean): Cue[] => back ? [{ key: 'hand:cloth', gain: 0.3, rate: 0.85 }] : !isWeapon(id) ? [{ key: 'hand:cloth', gain: 0.7 }, { key: id === 'tools' ? 'hand:tool' : 'hand:rattle', gain: 0.32, delay: 0.12 }] : weapon(id).grenade ? [{ key: 'hand:grab', gain: 0.5 }, { key: 'hand:pin', gain: 0.22, delay: 0.06 }] : [{ key: 'hand:grab', gain: 0.55 }, { key: 'hand:boltForward', gain: 0.42, delay: 0.08 }];
+/** A gun, a grenade or the tools come down on the ground. */
+function falls(t: Thing, ear: V3): Cue[] { const l: Cue[] = t.w && !t.w.grenade ? [{ key: 'clink:hard', gain: 0.75, rate: 0.7 }, { key: 'hand:rattle', gain: 0.8, delay: 0.03 }] : [{ key: t.w ? 'clink:soft' : 'hand:rattle', gain: 0.6 }]; return dist(t.p, ear) > REACH.body ? [] : l.map((c) => ({ ...c, at: t.p, near: 110, send: 0.3, delay: (c.delay ?? 0) + DOWN + far(t.p, ear) })); }
+/** The same at somebody else's hands, if they are near enough. */
+const near = (l: readonly Cue[], p: V3, ear: V3): Cue[] => { const at = { x: p.x, y: p.y, z: p.z + 40 }; return dist(at, ear) > REACH.hands ? [] : l.map((c) => ({ ...c, at, near: 80, send: 0.2, delay: (c.delay ?? 0) + far(at, ear) })); };
 /** How far something is heard, HU: running feet, a leap or a fall, sneaking feet, hands, a grenade that bounces, hands at work on the bomb, the bomb itself. */
 const REACH = { run: 1150, body: 1500, sneak: 300, hands: 480, clink: 1300, work: 950, beep: 2600 };
 /** What the bomb does, and what is done with it. */

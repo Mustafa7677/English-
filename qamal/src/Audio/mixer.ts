@@ -21,7 +21,7 @@ export class Shelf {
   /** Makes these in quiet moments. */
   prepare(keys: readonly string[]): void { for (const k of keys) for (let i = 0; i < variants(k); i++) this.jobs.push(`${k}|${i}`); }
   /** Works through what was ordered for about `ms` milliseconds. Returns how much is left. */
-  work(ms: number): number { const end = performance.now() + ms; while (this.jobs.length && performance.now() < end) { const [k, i] = this.jobs.shift()!.split('|') as [string, string]; this.take(k, +i); } return this.jobs.length; }
+  work(ms: number): number { const end = performance.now() + ms; while (this.jobs.length && performance.now() < end) { const [k, i] = this.jobs.shift()!.split('|') as [string, string]; if (k.startsWith('air:')) this.air(k.slice(4) as AmbienceKind); else this.take(k, +i); } return this.jobs.length; }
   private take(key: string, i: number, make: () => Wave = () => compose(key, i)): AudioBuffer { let l = this.store.get(key); if (!l) this.store.set(key, (l = [])); return (l[i] ??= buffer(make())); }
   /** One of the recordings behind a name, not the same twice in a row. */
   pick(key: string): AudioBuffer { const n = variants(key), l = this.last.get(key) ?? -1, have = this.store.get(key); let i = Math.floor(Math.random() * n); if (i === l) i = (i + 1) % n; if (have && !have[i]) { const k = have.findIndex((x) => x); if (k >= 0) i = k; } this.last.set(key, i); return this.take(key, i); }
@@ -49,10 +49,10 @@ export class Mixer {
     src.start(t); this.voices.push({ src, loud: q.gain, end: t + src.buffer.duration / src.playbackRate.value }); src.onended = () => { src.disconnect(); out.disconnect(); };
   }
   private panner(p: V3, distanceModel: DistanceModelType, refDistance: number, maxDistance: number): PannerNode { return new PannerNode(this.ctx, { panningModel: this.hrtf ? 'HRTF' : 'equalpower', distanceModel, refDistance, maxDistance, rolloffFactor: 1, positionX: p.x, positionY: p.y, positionZ: p.z }); }
-  /** An endless sound: at a place, or everywhere when `at` is null. */
-  loop(kind: AmbienceKind, seed: number, at: V3 | null, radius: number, level: number): Loop {
+  /** An endless sound: at a place, or everywhere when `at` is null. `deed`: it belongs to what happens in the game, not to the town. */
+  loop(kind: AmbienceKind, seed: number, at: V3 | null, radius: number, level: number, deed = false): Loop {
     const c = this.ctx, src = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(); src.buffer = this.shelf.air(kind); src.loop = true; g.gain.value = level; f.type = 'lowpass'; f.frequency.value = OPEN;
-    const out = src.connect(f).connect(g); (at ? out.connect(this.panner(at, 'linear', radius * 0.12, radius)) : out).connect(this.air); src.start(0, (seed * 1.37) % src.buffer.duration); return { gain: g.gain, dull: f.frequency, stop: () => { src.stop(); src.disconnect(); g.disconnect(); } };
+    const out = src.connect(f).connect(g); (at ? out.connect(this.panner(at, 'linear', radius * 0.12, radius)) : out).connect(deed ? this.world : this.air); src.start(0, (seed * 1.37) % src.buffer.duration); return { gain: g.gain, dull: f.frequency, stop: () => { src.stop(); src.disconnect(); g.disconnect(); } };
   }
   muffle(l: Loop, behindWall: boolean): void { l.dull.setTargetAtTime(behindWall ? WALL : OPEN, this.ctx.currentTime, 0.15); }
 

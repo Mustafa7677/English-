@@ -3,8 +3,10 @@ import { Rng } from '../Engine/random.ts';
 import { Cases, type CaseKind } from '../Effects/cases.ts';
 import { MARK, Marks } from '../Effects/marks.ts';
 import { KIND, Particles } from '../Effects/particles.ts';
-import { breakPane, erupt, explode, glare, hitDust, Loose, markOf, muzzleFire, splash, trickle } from '../Effects/recipes.ts';
+import { breakPane, embers, erupt, explode, glare, hitDust, Loose, markOf, muzzleFire, smash, splash, trickle, wick } from '../Effects/recipes.ts';
 import { Ripples } from '../Effects/ripples.ts';
+import { glowOf } from '../Effects/tongues.ts';
+import type { Blaze } from '../Game/flames.ts';
 import type { Session, Stage } from '../Game/session.ts';
 import type { Spring } from '../Maps/types.ts';
 import type { RGB } from '../Models/meshKit.ts';
@@ -22,7 +24,8 @@ import type { FirstPerson } from './firstPerson.ts';
 
 /** Speed and length of a visible bullet trail, HU/s and HU. */
 const TRACER = { speed: 9000, length: 340 };
-interface Flash { p: V3; power: number; age: number; /** Seconds. */ life: number; /** HU. */ far: number; tint: RGB }
+interface Glow { p: V3; power: number; /** HU. */ far: number; tint: RGB }
+interface Flash extends Glow { age: number; /** Seconds. */ life: number }
 const FIRE: RGB = [30, 19, 9], WHITE: RGB = [30, 29, 27], EMBER: RGB = [30, 10, 2];
 /** Largest and smallest spot of soot under a blast, HU. */
 const SOOT = [52, 14] as const, PIT = 130;
@@ -32,11 +35,13 @@ export interface Muzzle { p: V3; v: V3 }
 const FAINT = 1400, MOST_LIGHTS = 4;
 /** Drops that run over the rim of a fountain in a second, and seconds between the rings that they make in its basin. */
 const DROPS = 110, RING = 1.1;
+/** Embers and smoke that a fire sends up in a second while all of it burns; sparks of a rag; how large the ground is scorched under one flame, HU, and under every which. */
+const EMBERS = 26, WICK = 34, SCORCH = 34, SPARSE = 3;
 /** The water of a fountain: drops and seconds that are still due. */
 interface Run { s: Spring; drops: number; ring: number; light?: RGB }
 
 export class Effects {
-  readonly parts: Particles; readonly marks: Marks; readonly cases: Cases; private view: EffectsView; private glass: GlassView; private signs: SignView; private g: GameRenderer; private stage: Stage; private first: FirstPerson; private dummies: DummyView; private r = new Rng(77); private loose = new Loose(); private ripples = new Ripples(RINGS); private t = 0; private much: number; private flashes: Flash[] = []; private runs: Run[]; private lights: PointLight[] = []; private sun: V3; private sunLight: RGB;
+  readonly parts: Particles; readonly marks: Marks; readonly cases: Cases; private view: EffectsView; private glass: GlassView; private signs: SignView; private g: GameRenderer; private stage: Stage; private first: FirstPerson; private dummies: DummyView; private r = new Rng(77); private loose = new Loose(); private ripples = new Ripples(RINGS); private t = 0; private much: number; private flashes: Flash[] = []; private runs: Run[]; private lights: PointLight[] = []; private sun: V3; private sunLight: RGB; /** Fires that are seen: embers that are due, and how many flames have left their mark. */ private burning = new Map<Blaze, { due: number; done: Set<number>; light: RGB }>(); private rag = 0;
   constructor(g: GameRenderer, layer: LayerOf, stage: Stage, first: FirstPerson, dummies: DummyView, ring: (k: CaseKind, p: V3, speed: number, surface: number) => void) {
     const { game } = stage; this.g = g; this.stage = stage; this.first = first; this.dummies = dummies; this.much = g.q.particles; this.parts = new Particles(Math.round(900 * this.much)); this.marks = new Marks(Math.round(320 * Math.max(0.5, this.much))); this.cases = new Cases(game.world, Math.round(36 * Math.max(0.4, this.much)), ring);
     this.view = new EffectsView(g, layer, this.parts, this.marks, this.cases); this.runs = game.map.springs.map((s) => ({ s, drops: 0, ring: 0 })); this.glass = new GlassView(g, game.map, this.ripples.data); this.signs = new SignView(g, game.map); const s = g.shared.uSunDir!.value as V3, e = game.map.meta.env; this.sun = v3(s.x, s.y, s.z); this.sunLight = [e.sunColor[0] * e.sunPower, e.sunColor[1] * e.sunPower, e.sunColor[2] * e.sunPower];
@@ -74,7 +79,8 @@ export class Effects {
   /** A grenade goes off. */
   burst(w: WeaponDef, p: V3): void {
     const { world, map } = this.game, blinds = w.grenade!.trigger === 'time', up = v3(p.x, p.y, p.z + 4), l = this.light(v3(p.x, p.y, p.z + 14)), floor = this.ground(up), k = Math.max(0.7, this.much) * Math.max(0.6, this.share(p)), pool = world.contentsAt(p) & C.WATER ? map.waters.find((q) => p.x > q.x0 && p.x < q.x1 && p.y > q.y0 && p.y < q.y1) : undefined; if (pool) this.splash(v3(p.x, p.y, pool.z), w.damage ? 6 : 2);
-    if (w.damage) { if (!pool) { explode(p, l, this.r, k, floor, this.parts.add); this.soot(up); } this.flashes.push({ p: v3(p.x, p.y, p.z + 24), power: 9, age: 0, life: 0.17, far: 950, tint: FIRE }); }
+    if (w.grenade!.trigger === 'impact') { if (!pool) smash(p, l, this.r, k, floor, this.parts.add); this.flashes.push({ p: v3(p.x, p.y, p.z + 20), power: 2.6, age: 0, life: 0.3, far: 520, tint: FIRE }); }
+    else if (w.damage) { if (!pool) { explode(p, l, this.r, k, floor, this.parts.add); this.soot(up); } this.flashes.push({ p: v3(p.x, p.y, p.z + 24), power: 9, age: 0, life: 0.17, far: 950, tint: FIRE }); }
     else if (blinds) { glare(p, l, this.r, k, floor, this.parts.add); this.flashes.push({ p: v3(p.x, p.y, p.z + 24), power: 22, age: 0, life: 0.13, far: 1500, tint: WHITE }); } else if (!pool) this.puff(p, 0, 0.9);
   }
   /** The bomb goes off. */
@@ -89,7 +95,7 @@ export class Effects {
   /** Puts one of everything in front of the eyes. */
   rehearse(): void { const c = this.first.cam, f = forwardVec(c.pitch, c.yaw), p = ma(c, f, 60), n = v3(-f.x, -f.y, -f.z); for (const kind of Object.values(KIND)) this.parts.add({ kind, p, v: v3(), size: 1, life: 9, color: [1, 1, 1] }); for (const m of Object.values(MARK)) this.marks.add(p, n, m, 2, 0); for (const k of ['pistol', 'magnum', 'rifle', 'long', 'shell'] as const) this.cases.eject(k, p, n, v3(), this.r); }
   /** Takes away every trace of what happened. */
-  clear(): void { this.ripples.clear(); this.parts.clear(); this.marks.clear(); this.cases.clear(); this.glass.close(); this.dummies.clear(); this.flashes.length = 0; }
+  clear(): void { this.ripples.clear(); this.parts.clear(); this.marks.clear(); this.cases.clear(); this.glass.close(); this.dummies.clear(); this.flashes.length = 0; this.burning.clear(); }
   /** Dust from under something that falls or lands. */
   puff(p: V3, surface: number, power: number): void { const l = this.light(v3(p.x, p.y, p.z + 6)), c: RGB = ['sand', 'dirt', 'grass'].includes(surfaceName(surface)) ? [0.6, 0.48, 0.32] : [0.52, 0.47, 0.4]; for (let i = Math.round(9 * this.much * Math.min(1.6, power)); i > 0; i--) { const a = this.r.range(0, 6.283), s = this.r.range(25, 85) * power; this.parts.add({ p: v3(p.x + Math.cos(a) * 5, p.y + Math.sin(a) * 5, p.z + 1), v: v3(Math.cos(a) * s, Math.sin(a) * s, this.r.range(4, 22)), size: this.r.range(2, 4), grow: this.r.range(9, 18), life: this.r.range(0.5, 1.1), color: [c[0] * l[0], c[1] * l[1], c[2] * l[2]], alpha: this.r.range(0.12, 0.26), drag: 3.4, spin: this.r.range(-1, 1), rise: 0.12 }); } }
 
@@ -100,10 +106,22 @@ export class Effects {
       if ((q.ring -= dt) > 0) continue; q.ring = RING; const a = this.r.range(0, 6.283), x = p.x + Math.cos(a) * (r + 5), y = p.y + Math.sin(a) * (r + 5); if (this.game.world.contentsAt(v3(x, y, low - 1)) & C.WATER) this.ripples.add(x, y, 0.2);
     }
   }
+  /** Fires send up embers and scorch the ground; bottles on their way and in the hand burn with a little flame. */
+  private burn(dt: number): void {
+    const { air } = this.game; for (const f of this.burning.keys()) if (!air.fires.includes(f)) this.burning.delete(f);
+    for (const f of air.fires) {
+      const b = this.burning.get(f) ?? { due: 0, done: new Set<number>(), light: this.light(v3(f.pos.x, f.pos.y, f.pos.z + 40)) }; this.burning.set(f, b); f.cells.forEach((c, i) => { if (i % SPARSE || b.done.has(i) || f.tall(c) < 0.4) return; b.done.add(i); this.soot(v3(c.p.x, c.p.y, c.p.z + 6), SCORCH * this.r.range(0.8, 1.25)); });
+      if (this.off(f.pos) > FAINT * 1.4) continue; b.due += dt * EMBERS * f.heat * this.much * this.share(f.pos); for (; b.due > 1; b.due--) { const c = this.r.pick(f.cells); if (f.tall(c) > 0.3) embers(c.p, b.light, this.r, this.much, c.p.z, this.parts.add); }
+    }
+    const hand = this.first.flame, lit = air.shells.filter((s) => s.w.id === 'molotov'); if (!hand && !lit.length) { this.rag = 0; return; } this.rag += dt * WICK; for (; this.rag > 1; this.rag--) for (const s of lit) wick(s.body.pos, WHITE, this.r, 1, -Infinity, (g) => this.parts.add({ ...g, size: g.size! * 3, life: g.life! * 1.6 }));
+    const wave = 1 + 0.18 * Math.sin(this.t * 19) + 0.1 * Math.sin(this.t * 43); if (hand) this.little.push({ p: hand, power: 0.05 * wave, far: 130, tint: FIRE }); for (const s of lit) this.little.push({ p: { ...s.body.pos }, power: 0.35 * wave, far: 260, tint: FIRE });
+  }
+  private little: Glow[] = [];
   frame(dt: number): void {
-    this.t += dt; this.run(dt); this.parts.step(dt); this.ripples.step(dt); for (let t = dt; t > 1e-6; t -= 1 / 60) this.cases.step(Math.min(t, 1 / 60)); this.lights.length = 0;
-    // the graphics card takes few lights, so the nearest flashes count
-    this.flashes = this.flashes.filter((f) => f.age <= f.life); if (this.flashes.length > MOST_LIGHTS) this.flashes.sort((a, b) => this.off(a.p) / a.far - this.off(b.p) / b.far).splice(MOST_LIGHTS); for (const f of this.flashes) { const k = (1 - f.age / (f.life * 1.2)) * f.power, [r, g, b] = f.tint; this.lights.push({ x: f.p.x, y: f.p.y, z: f.p.z, radius: f.far, r: r * k, g: g * k, b: b * k }); f.age += dt; } this.g.setLights(this.lights);
+    this.t += dt; this.run(dt); this.little.length = 0; this.burn(dt); this.parts.step(dt); this.ripples.step(dt); for (let t = dt; t > 1e-6; t -= 1 / 60) this.cases.step(Math.min(t, 1 / 60)); this.lights.length = 0;
+    // the graphics card takes few lights, so the nearest count
+    this.flashes = this.flashes.filter((f) => f.age <= f.life); const all: Glow[] = [...this.flashes.map((f) => ({ ...f, power: (1 - f.age / (f.life * 1.2)) * f.power })), ...this.game.air.fires.flatMap((f) => { const g = glowOf(f, this.t); return g ? [{ ...g, tint: FIRE }] : []; }), ...this.little]; for (const f of this.flashes) f.age += dt;
+    if (all.length > MOST_LIGHTS) all.sort((a, b) => this.off(a.p) / a.far - this.off(b.p) / b.far).splice(MOST_LIGHTS); for (const { p, power: k, far, tint: [r, g, b] } of all) this.lights.push({ x: p.x, y: p.y, z: p.z, radius: far, r: r * k, g: g * k, b: b * k }); this.g.setLights(this.lights);
   }
   private off(p: V3): number { const c = this.first.cam; return Math.hypot(p.x - c.x, p.y - c.y, p.z - c.z); }
   draw(veil?: (p: V3) => number): void { this.view.update(this.first.cam, veil); }

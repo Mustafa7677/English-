@@ -36,6 +36,8 @@ export class Blaze {
   ahead(sec: number): this { this.t = Math.max(0, this.t + sec); return this; }
   /** How high a flame stands now, 0..1. */
   tall(c: Flame): number { return c.out ? 0 : smooth((this.t - c.when * this.def.grow) / RISE) * (1 - smooth((this.t - this.def.duration) / this.def.fade)); }
+  /** How much of it burns now, 0..1. */
+  get heat(): number { let n = 0; for (const c of this.cells) n += this.tall(c); return this.cells.length ? n / this.cells.length : 0; }
   /** How strongly it burns whoever has their feet there, 0..1. */
   at(feet: V3, wide = LOB.lick): number { let k = 0; for (const c of this.cells) { if (c.out || Math.abs(c.p.x - feet.x) > wide || Math.abs(c.p.y - feet.y) > wide || feet.z < c.p.z - 24 || feet.z > c.p.z + 50) continue; k = Math.max(k, this.tall(c)); } return k; }
   /** Is somebody who goes there on a way through it, or will be soon? */

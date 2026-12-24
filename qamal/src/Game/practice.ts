@@ -2,11 +2,11 @@
  * A practice session on one map: the player, the weapons in hand and dummies to shoot at. Knows nothing about screens
  * or sound; everything worth seeing or hearing leaves through `emit`.
  */
-import { DT } from '../Config/index.ts';
+import { DT, LOB } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import { TEAM, type MapData } from '../Maps/types.ts';
 import type { CollisionWorld, HullBody } from '../Physics/world.ts';
-import { len2D, v3, type V3 } from '../Physics/vec.ts';
+import { len2D, norm, v3, type V3 } from '../Physics/vec.ts';
 import { eyePos, hullHeight, newMoveState, type MoveState } from '../Player/moveState.ts';
 import { stepPlayer } from '../Player/movement.ts';
 import { coneOf, type Stance } from '../Weapons/accuracy.ts';
@@ -17,6 +17,7 @@ import { launchOf } from '../Weapons/lob.ts';
 import { blastOn, dazzleOf, type Airborne, type AirEvent } from './airborne.ts';
 import { Arena, equip } from './arena.ts';
 import { bodyOf, hurtDummy, newDummy, resetDummy, stepDummy, type Dummy } from './dummies.ts';
+import { singe } from './flames.ts';
 import type { Command, GameEvent, Mark, Session } from './session.ts';
 import { SPOTS } from './spots.ts';
 
@@ -25,6 +26,8 @@ export interface Stats { shots: number; hits: number; heads: number; kills: numb
 
 /** Rest of the session rules: seconds until a new start, seconds until healing begins, health per second. */
 const AGAIN = 1.4, HEAL_AFTER = 4, HEAL = 18;
+/** What nobody has in other modes but at a price, to try it out. */
+const TRIAL = ['molotov'];
 
 export class Practice implements Session {
   readonly map: MapData; readonly world: CollisionWorld; readonly arena: Arena; readonly people = []; player: MoveState; arms: ArmsState; readonly dummies: Dummy[]; readonly stats: Stats = { shots: 0, hits: 0, heads: 0, kills: 0 };
@@ -34,7 +37,7 @@ export class Practice implements Session {
 
   constructor(place: MapData | Arena, loadout: readonly string[], seed = 1) {
     this.arena = place instanceof Arena ? place : new Arena(place); this.map = this.arena.map; this.rng = new Rng(seed); this.world = this.arena.world; this.arena.onGlass = (pane, p, dir) => this.emit({ type: 'glass', pane, p, dir });
-    this.dummies = (SPOTS[this.map.meta.id] ?? []).map((s, i) => newDummy(i + 1, s)); this.arms = newArms(loadout.map(weapon)); this.player = newMoveState(); this.spawn();
+    this.dummies = (SPOTS[this.map.meta.id] ?? []).map((s, i) => newDummy(i + 1, s)); this.arms = newArms([...loadout, ...TRIAL.filter((id) => !loadout.includes(id))].map(weapon)); this.player = newMoveState(); this.spawn();
   }
 
   get air(): Airborne { return this.arena.air; }
@@ -45,7 +48,7 @@ export class Practice implements Session {
   marks(): Mark[] { return this.dummies.filter((d) => d.state === 'up').map(({ id, pos: p, yaw }) => ({ id, head: v3(p.x, p.y, p.z + 64.7), chest: v3(p.x, p.y, p.z + 49.5), feet: { ...p }, yaw })); }
 
   tick(c: Command): void {
-    this.time += DT; this.cmd = c; this.air.tick(this.onAir); this.blind = Math.max(0, this.blind - DT); for (const d of this.dummies) stepDummy(d, this.world, this.player.pos, this.emit);
+    this.time += DT; this.cmd = c; this.air.tick(this.onAir); this.scorch(); this.blind = Math.max(0, this.blind - DT); for (const d of this.dummies) stepDummy(d, this.world, this.player.pos, this.emit);
     if (this.dead > 0) { this.dead -= DT; if (this.dead <= 0) this.spawn(); return; }
     const s = this.player, near: HullBody[] = []; for (const d of this.dummies) if (Math.abs(d.pos.x - s.pos.x) < 160 && Math.abs(d.pos.y - s.pos.y) < 160) { const b = bodyOf(d); if (b) near.push(b); }
     stepPlayer(s, { world: this.world, bodies: near, maxSpeed: speedOf(this.arms), buttons: c.buttons, pressed: c.pressed, yaw: c.yaw, pitch: c.pitch, autoBhop: false, noclip: false, frozen: false, emit: (e) => { this.emit(e); if (e.type === 'falldamage') this.hurt(e.amount); } });
@@ -69,9 +72,18 @@ export class Practice implements Session {
   private readonly onAir = (e: AirEvent): void => { this.emit(e); if (e.type === 'burst') this.burst(e.w, e.p); };
   /** A grenade goes off: a blast wounds dummies and the player, a flash blinds. */
   private burst(w: WeaponDef, p: V3): void {
-    const me = this.player; if (!w.damage) { if (w.grenade!.trigger === 'time' && this.dead <= 0) this.blind = Math.max(this.blind, dazzleOf(this.air, p, w, eyePos(me), this.cmd.yaw, this.cmd.pitch) * this.shade); return; }
+    if (w.grenade!.trigger === 'impact') return; /* see scorch */ const me = this.player; if (!w.damage) { if (w.grenade!.trigger === 'time' && this.dead <= 0) this.blind = Math.max(this.blind, dazzleOf(this.air, p, w, eyePos(me), this.cmd.yaw, this.cmd.pitch) * this.shade); return; }
     this.arena.blast(p, w.grenade!.radius); for (const d of this.dummies) { const b = d.state === 'up' ? blastOn(this.world, p, w, d.pos, 72) : null; if (b) this.score(d.id, 'chest', b.damage, hurtDummy(d, b.damage, 'chest', b.dir), b.p); }
     const b = this.dead <= 0 ? blastOn(this.world, p, w, me.pos, hullHeight(me)) : null; if (b) this.hurt(b.damage, p, w);
+  }
+  private beat = 0;
+  /** Fire takes a little several times a second from dummies and from whoever stands in it. */
+  private scorch(): void {
+    const { fires } = this.air; if (!fires.length) { this.beat = 0; return; } if ((this.beat += DT) < LOB.beat) return; this.beat -= LOB.beat;
+    for (const f of fires) {
+      const w = f.w!; for (const d of this.dummies) { const { pos: p } = d, n = d.state === 'up' ? singe(w, f.at(p)) : 0; if (n) this.score(d.id, 'leg', n, hurtDummy(d, n, 'leg', norm(v3(p.x - f.pos.x, p.y - f.pos.y + 1, 0))), v3(p.x, p.y, p.z + 20)); }
+      const n = this.dead <= 0 ? singe(w, f.at(this.player.pos)) : 0; if (n) this.hurt(n, f.pos, w);
+    }
   }
   /** Sends one bullet of the weapon in hand from any point. */
   shoot(from: V3, dir: V3): Flight { const w = inHand(this.arms).w, f = this.arena.volley(from, [dir], w, this.dummies)[0]!; this.emit({ type: 'shot', w, flights: [f], tracer: false }); this.land([f]); return f; }

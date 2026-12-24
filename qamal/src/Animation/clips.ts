@@ -17,7 +17,9 @@ export interface AnimStyle { reload: ReloadKind; /** Drawing motion. */ draw: 'r
 const Z: V6 = [0, 0, 0, 0, 0, 0], k = (t: number, x = 0, y = 0, z = 0, roll = 0, pitch = 0, yaw = 0, s = false): Key => ({ t, v: [x, y, z, roll, pitch, yaw], s }), end = (t: number): Key => ({ t, v: Z, s: true });
 const clip = (dur: number, c: Partial<Clip>): Clip => ({ dur, gun: c.gun ?? [k(0)], parts: c.parts ?? {}, lh: c.lh ?? [{ t: 0, at: 'fore' }], rh: c.rh ?? [{ t: 0, at: 'main' }], ev: (c.ev ?? []).sort((a, b) => a[0] - b[0]) });
 
-export function drawClip(style: AnimStyle, dur: number): Clip {
+/** `left`: the other hand comes to the weapon as well. */
+export function drawClip(style: AnimStyle, dur: number, left = true): Clip { const c = drawn(style, dur); return left ? c : { ...c, lh: [{ t: 0, at: 'low' }] }; }
+function drawn(style: AnimStyle, dur: number): Clip {
   const h = style.heft;
   switch (style.draw) {
     case 'sling': return clip(dur, { gun: [k(0, -5, 7, -13, 26, 34, 34, true), k(0.34, -2.2, 2.6, -5, 16, 14, 13), k(0.66, 0.5, -0.2, 0.55, -3.5 * h, -2.4, -1.4), k(0.84, 0, 0, -0.12, 0.8, 0.6, 0.3), end(1)], lh: [{ t: 0, at: 'low' }, { t: 0.3, at: 'low' }, { t: 0.62, at: 'fore' }], ev: [[0.04, 'cloth'], [0.5, 'grab'], [0.66, 'rattle']] });
@@ -108,7 +110,7 @@ export const pinClip = (dur: number, bottle: boolean): Clip => clip(dur, {
   lh: [{ t: 0, at: 'low' }, { t: 0.12, at: 'low' }, { t: 0.42, at: 'fore' }, { t: bottle ? 0.68 : 0.74, at: 'fore' }, { t: 0.98, at: 'low' }], ev: bottle ? [[0.1, 'cloth'], [0.5, 'lighter']] : [[0.1, 'cloth'], [0.58, 'pin']],
 });
 /** Waiting with the arm drawn back. */
-export const heldClip = (bottle: boolean): Clip => clip(1, { gun: [{ t: 0, v: [-2.4, -0.6, 1.9, 8, -16, -4] }, { t: 0.5, v: [-2.5, -0.6, 2.05, 8, -16.6, -4] }, { t: 1, v: [-2.4, -0.6, 1.9, 8, -16, -4] }], parts: bottle ? {} : { ring: [{ t: 0, v: Z, show: false }] }, lh: [{ t: 0, at: 'low' }] });
+export const heldClip = (bottle: boolean): Clip => clip(1, { gun: [{ t: 0, v: [-2.4, -0.6, 1.9, 8, -16, -4] }, { t: 0.5, v: [-2.5, -0.6, 2.05, 8, -16.6, -4] }, { t: 1, v: [-2.4, -0.6, 1.9, 8, -16, -4] }], parts: bottle ? { flame: [{ t: 0, v: Z, show: true }] } : { ring: [{ t: 0, v: Z, show: false }] }, lh: [{ t: 0, at: 'low' }] });
 export const throwClip = (dur: number, under: boolean): Clip => clip(dur, {
   gun: under ? [{ t: 0, v: [-2.4, -0.6, 1.9, 8, -16, -4] }, k(0.16, -4.5, -0.8, -4.5, 6, 34, -4), k(0.34, 1.5, 0.6, -3.6, 0, -8, 2), k(0.46, 6, 1.6, 0.4, -6, -46, 6), k(0.7, 3, 1.5, -6, -6, -10, 8), k(1, -3, 2, -14, 0, 20, 8, true)] : [{ t: 0, v: [-2.4, -0.6, 1.9, 8, -16, -4] }, k(0.15, -5.2, -2.2, 4.4, 20, -48, -14), k(0.27, 1.5, -0.4, 6.0, 8, -20, -4), k(0.38, 7.5, 2.4, 2.4, -16, 34, 14), k(0.6, 5, 5, -7, -30, 60, 30), k(1, -3, 4, -15, -20, 60, 20, true)],
   parts: { body: [{ t: 0, v: Z }, { t: under ? 0.4 : 0.34, v: Z, show: false }], ring: [{ t: 0, v: Z, show: false }], spoon: [{ t: 0, v: Z }, { t: under ? 0.4 : 0.34, v: Z, show: false }], rag: [{ t: 0, v: Z }, { t: under ? 0.4 : 0.34, v: Z, show: false }], flame: [{ t: 0, v: Z, show: true }, { t: under ? 0.4 : 0.34, v: Z, show: false }] },

@@ -17,6 +17,8 @@ import { Quake } from './quake.ts';
 const VIEW_FOV = 54;
 /** Whoever falls sees the town from here above the ground, after so many seconds. */
 const LOW = 11, SINK = 0.55;
+/** Where the rag of a bottle burns, in the space of the bottle. */
+const RAG = [0.5, 0, 4.9] as const;
 
 export class FirstPerson {
   readonly hands = new Handling(); readonly rig: ViewRig; readonly eye = new EyeTrack(); readonly cam: CameraState = { x: 0, y: 0, z: 64, yaw: 90, pitch: 0, roll: 0, fov: CAM.fovVertical, viewFov: VIEW_FOV };
@@ -60,6 +62,8 @@ export class FirstPerson {
     const v = this.hands.vm.point(p[0]!, p[1]!, p[2]!, V), k = Math.tan((this.cam.fov / 2) * DEG) / Math.tan((VIEW_FOV / 2) * DEG), f = v[0]! * depth, w = this.xf.point(f, v[1]! * k * depth, v[2]! * k * depth, W); return { x: w[0]!, y: w[1]!, z: w[2]! };
   }
   get muzzle(): V3 { return this.place(HOLDS[this.hands.vm.id]?.muzzle ?? [20, 0, 0], 1); }
+  /** The top of a burning rag in the hand, or nothing. */
+  get flame(): V3 | null { return this.armsVisible && this.hands.vm.parts.get('flame')?.show ? this.place(RAG, 1) : null; }
   /** Where a case leaves the weapon, and its direction. */
   get port(): { p: V3; d: V3 } { const e = HOLDS[this.hands.vm.id]?.eject ?? [6, -1, 1, 0, -1, 0.4], p = this.place(e, 1), g = this.hands.vm.gun.dir(e[3]!, e[4]!, e[5]!, V), d = this.xf.dir(g[0]!, g[1]!, g[2]!, W); return { p, d: { x: d[0]!, y: d[1]!, z: d[2]! } }; }
   /** Muzzle in view space, for the flash that is drawn together with the weapon. */

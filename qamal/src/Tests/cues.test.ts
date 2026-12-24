@@ -2,14 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { compose, STARTERS, variants } from '../Audio/bank.ts';
 import { caseCue, cuesOf, handCue, handCueAt, ringCue, roomAt, type Cue } from '../Audio/cues.ts';
 import { newFighter, type Fighter } from '../Game/fighter.ts';
+import { Blaze } from '../Game/flames.ts';
+import type { Thing } from '../Game/loot.ts';
 import type { GameEvent } from '../Game/practice.ts';
 import { loadMap } from '../Maps/registry.ts';
 import { surfaceId } from '../Physics/surfaces.ts';
 import { v3 } from '../Physics/vec.ts';
+import { CollisionWorld } from '../Physics/world.ts';
 import type { Flight, Impact } from '../Weapons/ballistics.ts';
 import { weapon } from '../Weapons/defs.ts';
+import { floor } from './helpers.ts';
 
-const EAR = v3(0, 0, 64), impact = (x: number, o: Partial<Impact> = {}): Impact => ({ kind: 'wall', p: v3(x, 0, 60), n: v3(-1, 0, 0), surface: surfaceId('stone'), dist: x, brush: null, damage: 10, ...o }), flight = (...i: Impact[]): Flight => ({ from: EAR, dir: v3(1, 0, 0), end: v3(3000, 0, 60), impacts: i }), of = (e: GameEvent): Cue[] => cuesOf(e, EAR), keys = (c: Cue[]): string[] => c.map((x) => x.key);
+const ME = newFighter({ id: 5, name: 'A', team: 1, look: 'att', kind: 'me' }, ['qasqyr']), EAR = v3(0, 0, 64), impact = (x: number, o: Partial<Impact> = {}): Impact => ({ kind: 'wall', p: v3(x, 0, 60), n: v3(-1, 0, 0), surface: surfaceId('stone'), dist: x, brush: null, damage: 10, ...o }), flight = (...i: Impact[]): Flight => ({ from: EAR, dir: v3(1, 0, 0), end: v3(3000, 0, 60), impacts: i }), of = (e: GameEvent): Cue[] => cuesOf(e, EAR), keys = (c: Cue[]): string[] => c.map((x) => x.key);
 
 describe('what is heard', () => {
   it('a shot from the hands and the bullet going in, later the farther away', () => {
@@ -32,6 +36,10 @@ describe('grenades', () => {
   const bounce = (x: number, surface: 'stone' | 'sand', speed: number, wet = false): Cue[] => of({ type: 'bounce', w: weapon('he'), p: v3(x, 0, 2), n: v3(0, 0, 1), surface: surfaceId(surface), speed, wet }), burst = (id: string, x: number): Cue[] => of({ type: 'burst', w: weapon(id), p: v3(x, 0, 2), by: null });
   it('ring on stone, are dull on sand and splash into water; far away nothing is heard of it', () => { const a = bounce(300, 'stone', 400)[0]!, b = bounce(300, 'sand', 400)[0]!; expect(a.key).not.toBe(b.key); expect(a.at).toEqual(v3(300, 0, 2)); expect(a.gain).toBeGreaterThan(b.gain); expect(a.gain).toBeGreaterThan(bounce(300, 'stone', 120)[0]!.gain); expect(bounce(300, 'stone', 300, true)[0]!.key).toBe('step:water'); expect(bounce(2600, 'stone', 400)).toEqual([]); });
   it('go off at their place, each kind with its own voice, later the farther away', () => { const all = ['he', 'flash', 'smoke'].map((id) => burst(id, 400)[0]!); expect(new Set(all.map((c) => c.key)).size).toBe(3); for (const c of all) expect(c.at!.x).toBe(400); expect(burst('he', 2700)[0]!.delay! - all[0]!.delay!).toBeGreaterThan(0.1); expect(all[0]!.gain * all[0]!.near!).toBeGreaterThan(all[2]!.gain * all[2]!.near! * 3); });
+  it('with fire in them do not blast: a bottle breaks, and the flames take hold with a rush', () => {
+    const glass = burst('molotov', 400), tin = burst('incendiary', 400), b = new Blaze(new CollisionWorld([floor()]), v3(400, 0, 0.1), weapon('molotov').grenade!), rush = of({ type: 'blaze', blaze: b, by: null }), loud = (l: Cue[]): number => Math.max(...l.map((c) => c.gain * (c.near ?? 0))); expect(keys(glass)).toContain('shatter'); expect(keys(tin)).not.toContain('shatter'); expect(rush[0]!.key).toBe('flare'); expect(rush[0]!.at!.x).toBe(400); expect(rush[0]!.delay!).toBeGreaterThan(0);
+    for (const l of [glass, tin, rush]) { expect(l.length).toBeGreaterThan(0); expect(loud(l)).toBeLessThan(loud(burst('he', 400)) / 2); }
+  });
   it('let the pin and the lever be heard', () => { expect(handCue('pin').key).toBe('hand:pin'); expect(handCue('throw').key).toBe('hand:throw'); });
   it('leave a ringing in the ears that is louder the longer a flash blinds', () => { expect(ringCue(4).signal).toBe(true); expect(ringCue(4).gain).toBeGreaterThan(ringCue(1).gain * 1.5); });
 });
@@ -45,10 +53,19 @@ describe('the bomb', () => {
   it('betrays whoever works at it from farther away than hands are heard otherwise', () => { for (const n of ['key', 'tool']) expect(handCueAt(n, v3(800, 0, 0), EAR), n).not.toBeNull(); expect(handCueAt('magOut', v3(800, 0, 0), EAR)).toBeNull(); expect(handCue('key').key).toBe('hand:key'); expect(handCue('tool').key).toBe('hand:tool'); });
 });
 
+describe('what is bought and what lies about', () => {
+  const who = (kind: 'me' | 'bot', x = 0): Fighter => { const f = newFighter({ id: 5, name: 'A', team: 1, look: 'att', kind }, ['qasqyr']); f.player.pos = v3(x, 0, 0); return f; }, buy = (id: string, f = who('me'), back = false): Cue[] => of({ type: 'bought', who: f, id, back }), thing = (id: string | null): Thing => ({ id: 1, w: id ? weapon(id) : null, mag: 0, reserve: 0, p: v3(300, 0, 0), yaw: 0, from: v3(300, 0, 40), by: 5, age: 0 }), loot = (what: 'laid' | 'taken', id: string | null, f: Fighter | null): Cue[] => of({ type: 'loot', what, thing: thing(id), who: f });
+  it('is felt in the hands: a gun, a vest and a grenade sound differently, and giving back is quieter', () => {
+    const all = ['qasqyr', 'vest', 'smoke'].map((id) => buy(id)); for (const l of all) { expect(l.length).toBeGreaterThan(0); for (const c of l) expect(c.at).toBeUndefined(); } expect(new Set(all.map((l) => keys(l).join())).size).toBe(3); expect(Math.max(...buy('qasqyr', who('me'), true).map((c) => c.gain))).toBeLessThan(Math.max(...all[0]!.map((c) => c.gain))); expect(buy('qasqyr', who('bot', 100)), 'others keep it to themselves').toEqual([]);
+  });
+  it('clatters where it falls, a gun more than a grenade, once it has come down', () => { const a = loot('laid', 'qasqyr', who('bot')), b = loot('laid', 'smoke', who('bot')); for (const l of [a, b, loot('laid', null, null)]) { expect(l.length).toBeGreaterThan(0); for (const c of l) { expect(c.at!.x).toBe(300); expect(c.delay!).toBeGreaterThan(0.2); } } expect(a.reduce((n, c) => n + c.gain, 0)).toBeGreaterThan(b.reduce((n, c) => n + c.gain, 0)); });
+  it('is in the own hands when it is taken, or in those of somebody near by', () => { expect(loot('taken', 'qasqyr', who('me'))[0]!.at).toBeUndefined(); expect(loot('taken', 'qasqyr', who('bot', 200))[0]!.at!.x).toBe(200); expect(loot('taken', 'qasqyr', who('bot', 2500))).toEqual([]); expect(loot('taken', 'qasqyr', null), 'it came over the net').toEqual([]); });
+});
+
 describe('the bank', () => {
   it('can make everything that is ever asked for', () => {
-    const w = weapon('sunqar'), S = surfaceId('stone'), P = v3(100, 0, 0), events: GameEvent[] = [{ type: 'shot', w, flights: [flight(impact(100))], tracer: true }, { type: 'dry', w }, { type: 'footstep', surface: S, loud: true, left: false }, { type: 'ladderstep' }, { type: 'jump', surface: S }, { type: 'land', speed: 500, surface: S }, { type: 'falldamage', amount: 20 }, { type: 'splash', speed: 200 }, { type: 'hit', id: 1, group: 'head', damage: 9, killed: true, p: P }, { type: 'glass', pane: 0, p: P, dir: v3(1, 0, 0) }, { type: 'cut', p: P, n: P, surface: S, body: false }, { type: 'cut', p: P, n: P, surface: S, body: true }, { type: 'hurt', amount: 10 }, { type: 'died', w: null }, { type: 'spawn' }, { type: 'thud', id: 1, p: P, speed: 3 }, { type: 'rise', id: 1, p: P }, { type: 'zoom', w, level: 1 }, { type: 'siege', stage: 'hunt', ours: null }, { type: 'siege', stage: 'over', ours: true }, { type: 'siege', stage: 'over', ours: false }, ...(['dropped', 'planted', 'beep', 'blown', 'defused'] as const).map((what): GameEvent => ({ type: 'bomb', what, who: null, p: P, site: 'A' }))];
-    const all = [...events.flatMap(of), ...['he', 'flash', 'smoke'].flatMap((id) => of({ type: 'burst', w: weapon(id), p: P, by: null })), ...[S, surfaceId('dirt')].flatMap((surface) => of({ type: 'bounce', w: weapon('he'), p: P, n: v3(0, 0, 1), surface, speed: 300, wet: false })), ringCue(3), caseCue('shell', P, 90, S), handCue('cloth')].map((c) => c.key).concat(STARTERS(['qasqyr', 'tulki', 'qanjar'])); expect(new Set(all).size).toBeGreaterThan(60);
+    const w = weapon('sunqar'), S = surfaceId('stone'), P = v3(100, 0, 0), events: GameEvent[] = [{ type: 'shot', w, flights: [flight(impact(100))], tracer: true }, { type: 'dry', w }, { type: 'footstep', surface: S, loud: true, left: false }, { type: 'ladderstep' }, { type: 'jump', surface: S }, { type: 'land', speed: 500, surface: S }, { type: 'falldamage', amount: 20 }, { type: 'splash', speed: 200 }, { type: 'hit', id: 1, group: 'head', damage: 9, killed: true, p: P }, { type: 'glass', pane: 0, p: P, dir: v3(1, 0, 0) }, { type: 'cut', p: P, n: P, surface: S, body: false }, { type: 'cut', p: P, n: P, surface: S, body: true }, { type: 'hurt', amount: 10 }, { type: 'died', w: null }, { type: 'spawn' }, { type: 'thud', id: 1, p: P, speed: 3 }, { type: 'rise', id: 1, p: P }, { type: 'zoom', w, level: 1 }, { type: 'siege', stage: 'hunt', ours: null }, { type: 'siege', stage: 'over', ours: true }, { type: 'siege', stage: 'over', ours: false }, { type: 'blaze', blaze: new Blaze(new CollisionWorld([floor()]), v3(0, 0, 0.1), weapon('molotov').grenade!), by: null }, ...['qasqyr', 'vest', 'helmet', 'tools', 'smoke'].flatMap((id) => [false, true].map((back): GameEvent => ({ type: 'bought', who: ME, id, back }))), ...(['laid', 'taken'] as const).flatMap((what) => ['ayu', 'he', null].map((id): GameEvent => ({ type: 'loot', what, who: ME, thing: { id: 1, w: id ? weapon(id) : null, mag: 0, reserve: 0, p: P, yaw: 0, from: P, by: 5, age: 0 } }))), ...(['dropped', 'planted', 'beep', 'blown', 'defused'] as const).map((what): GameEvent => ({ type: 'bomb', what, who: null, p: P, site: 'A' }))];
+    const all = [...events.flatMap(of), ...['he', 'flash', 'smoke', 'molotov', 'incendiary'].flatMap((id) => of({ type: 'burst', w: weapon(id), p: P, by: null })), ...[S, surfaceId('dirt')].flatMap((surface) => of({ type: 'bounce', w: weapon('he'), p: P, n: v3(0, 0, 1), surface, speed: 300, wet: false })), ringCue(3), caseCue('shell', P, 90, S), handCue('cloth')].map((c) => c.key).concat(STARTERS(['qasqyr', 'tulki', 'qanjar'])); expect(new Set(all).size).toBeGreaterThan(60);
     for (const k of new Set(all)) { expect(variants(k), k).toBeGreaterThan(0); const a = compose(k, 0); expect(a.length, k).toBeGreaterThan(200); expect(compose(k, 0)).toEqual(a); }
   });
 });

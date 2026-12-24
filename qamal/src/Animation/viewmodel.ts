@@ -12,6 +12,8 @@ const PLACES: Record<string, HandAt> = {
   low: { on: '', p: [3.5, 8.2, -17], q: euler(-100, -34, -20), pose: 'relax' },
   steady: { on: '', p: [9.5, 6.4, -9.4], q: euler(-140, -6, -30), pose: 'relax' },
 };
+/** Is it held with both hands? The other one comes to a grenade only for the pin. */
+export const twoHands = (id: string): boolean => !!HOLDS[id]?.fore && !['smoke', 'flash', 'he', 'incendiary', 'decoy', 'molotov'].includes(id);
 export interface Kick { back: number; up: number; roll: number; side: number }
 export interface ViewInput {
   /** View angles, degrees. */ yaw: number; pitch: number; /** Velocity in the view's own axes: forward, left, up. */ vf: number; vl: number; vz: number;
@@ -45,7 +47,7 @@ export class ViewModel {
   private cycle = 9; private cycleLen = 0.1; private breathe = 0; private bobAmt = 0;
 
   /** Switches the held item. The clip should be the drawing motion. */
-  setWeapon(id: string, clip: Clip): void { this.id = id; this.hasLeft = !!HOLDS[id]?.fore && !['smoke', 'flash', 'he', 'incendiary', 'decoy', 'molotov'].includes(id); this.parts.clear(); if (id) for (const n of weaponModel(id).parts.keys()) this.parts.set(n, { xf: new Xf(), show: true }); this.locked = false; this.cycle = 9; this.from = null; this.blend = 1; this.start(clip, false); }
+  setWeapon(id: string, clip: Clip): void { this.id = id; this.hasLeft = twoHands(id); this.parts.clear(); if (id) for (const n of weaponModel(id).parts.keys()) this.parts.set(n, { xf: new Xf(), show: true }); this.locked = false; this.cycle = 9; this.from = null; this.blend = 1; this.start(clip, false); }
   play(clip: Clip, blend = 0.12, loop = false): void { this.snapshot(blend); this.start(clip, loop); }
   idle(blend = 0.16): void { this.play(idleClip(this.hasLeft), blend); }
   get busy(): boolean { return this.time < this.clip.dur && this.clip.gun.length > 1; }

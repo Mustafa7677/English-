@@ -15,6 +15,8 @@ export type LootEvent = { type: 'loot'; what: 'laid' | 'taken'; thing: Thing; wh
 
 /** Whoever comes so near takes what they have no other of, HU; how far the key reaches, and how far beside the view. */
 const NEAR = 40, REACH = 84, BESIDE = 50;
+/** Seconds from the hand to the ground. */
+export const DOWN = 0.4;
 /** Seconds until it can be taken by others, and by whoever has let it go. */
 const SOON = 0.35, BACK = 1.2;
 

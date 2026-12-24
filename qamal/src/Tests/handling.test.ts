@@ -39,6 +39,12 @@ describe('first-person handling', () => {
     const d = new Duo('he', 'qanjar'), t = weapon('he').time, rest = d.h.vm.gun.x; d.tick(B.FIRE); expect(d.h.vm.clip.dur).toBeCloseTo(t.pin!, 6); d.wait(t.pin! + 0.2, B.FIRE); expect(d.heard).toContain('pin'); expect(d.h.vm.parts.get('ring')!.show).toBe(false);
     d.wait(3, B.FIRE); expect(d.s.phase).toBe('held'); expect(d.resting).toBe(false); expect(d.h.vm.gun.x).toBeLessThan(rest - 1.5); expect(d.h.vm.parts.get('body')!.show).toBe(true); d.tick(); expect(d.h.vm.clip.dur).toBeCloseTo(t.throw!, 6); d.wait(0.35); expect(d.heard).toContain('throw'); expect(d.h.vm.parts.get('body')!.show).toBe(false); d.wait(1.6); expect(d.h.vm.id).toBe('qanjar'); expect(d.resting).toBe(true);
   });
+  it('draws a grenade with one hand; the other stays out of the picture until it goes for the pin', () => {
+    for (const id of ['he', 'flash', 'smoke', 'molotov', 'incendiary']) { const d = new Duo('qasqyr', id); d.tick(0, 4); expect(d.h.vm.id).toBe(id); for (let i = 0; i < 90; i++) { d.tick(); expect(d.h.vm.hands.l.xf.z, `${id} ${i}`).toBeLessThan(-12); } let up = -99; for (let i = 0; i < 30; i++) { d.tick(B.FIRE); up = Math.max(up, d.h.vm.hands.l.xf.z); } expect(up, id).toBeGreaterThan(-10); }
+  });
+  it('burns the rag of a bottle from the lighter until it leaves the hand', () => {
+    const d = new Duo('molotov', 'qanjar'), lit = (): boolean => d.h.vm.parts.get('flame')!.show, t = weapon('molotov').time; expect(lit()).toBe(false); d.wait(t.pin! * 0.4, B.FIRE); expect(lit()).toBe(false); d.wait(t.pin! * 0.4, B.FIRE); expect(lit()).toBe(true); for (let i = 0; i < 200; i++) { d.tick(B.FIRE); expect(lit(), `held ${i}`).toBe(true); } d.wait(0.1); expect(lit()).toBe(true); d.wait(0.35); expect(lit()).toBe(false);
+  });
   it('lets go of the grenade in the picture at the moment it begins to fly', () => {
     for (const b of [B.FIRE, B.ALT, B.FIRE | B.ALT]) { const d = new Duo('flash', 'qanjar'); d.wait(0.8, b); let shown = 0, flies = 0; for (let i = 0; i < 40; i++) { d.tick(); if (!flies && d.log.some((e) => e.type === 'toss')) flies = i; if (!shown && !d.h.vm.parts.get('body')?.show) shown = i; } expect(flies).toBeGreaterThan(5); expect(Math.abs(shown - flies)).toBeLessThanOrEqual(1); }
   });

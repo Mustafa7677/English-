@@ -54,6 +54,9 @@ describe('everybody else on the screen', () => {
     const { c, p, people } = setup(), f = people[0]!; c.tick(); c.draw(CAM, 1, 1 / 60, 1.8); f.dead = 3; c.fall(f, weapon('qasqyr'), v3(1, 0, 0), false); for (let t = 0; t < 2; t += 1 / 30) { c.tick(); c.draw(CAM, 1, 1 / 30, 1.8); } expect(p.drawn.size).toBe(1); expect([...p.all][0]!.figure.bones[4]!.z).toBeLessThan(20);
     f.dead = 0; f.life = 2; f.player.pos = v3(260, 90, 0.05); c.tick(); c.draw(CAM, 1, 1 / 60, 1.8); expect(p.drawn.size).toBe(2); for (let t = 0; t < 14; t += 1 / 20) c.draw(CAM, 1, 1 / 20, 1.8); expect(p.drawn.size).toBe(1); expect(p.all.size).toBe(1);
   });
+  it('has empty hands on the ground when the gun has been laid down beside it, but keeps the blade', () => {
+    const { c, p, people, game } = setup(), f = people[0]!, down = (): string => { c.fall(f, weapon('qasqyr'), v3(1, 0, 0), false); c.draw(CAM, 1, 1 / 60, 1.8); return [...p.drawn.values()].at(-1)!.id; }; c.tick(); c.draw(CAM, 1, 1 / 60, 1.8); (game.game as { drops: boolean }).drops = true; f.dead = 3; expect(down()).toBe(''); f.arms.active = 2; f.life++; f.dead = 0; c.tick(); c.draw(CAM, 1, 1 / 60, 1.8); f.dead = 3; expect(down()).toBe('qanjar');
+  });
   it('is not drawn behind the camera or behind a wall, but shows at once when it comes out', () => {
     const { c, p, people } = setup(1, [floor(), box(80, -300, 0, 100, 60, 200)]), f = people[0]!; const look = (n: number): number => { for (let i = 0; i < n; i++) c.draw(CAM, 1, 1 / 60, 1.8); return p.drawn.size; };
     c.tick(); expect(look(4)).toBe(0); f.player.pos.y = 300; f.life++; c.tick(); expect(look(4)).toBe(1); f.player.pos = v3(-300, 0, 0.05); f.life++; c.tick(); expect(look(4)).toBe(0);

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { Rng } from '../Engine/random.ts';
 import { Cases } from '../Effects/cases.ts';
 import { Marks, MARK } from '../Effects/marks.ts';
-import { KIND, Particles } from '../Effects/particles.ts';
-import { breakPane, erupt, explode, glare, hitDust, Loose, markOf, splash } from '../Effects/recipes.ts';
+import { KIND, Particles, type Grain } from '../Effects/particles.ts';
+import { breakPane, embers, erupt, explode, glare, hitDust, Loose, markOf, smash, splash, wick } from '../Effects/recipes.ts';
 import { hazeOf } from '../Effects/haze.ts';
 import { Cloud } from '../Game/smoke.ts';
 import { weapon } from '../Weapons/defs.ts';
@@ -47,6 +47,15 @@ describe('grenades that go off', () => {
   it('throw fire, dust, splinters and sparks, nothing below the ground', () => { const l = what(explode), of = (k: number): number => l.filter((x) => (x.kind ?? KIND.PUFF) === k).length; expect(of(KIND.PUFF)).toBeGreaterThan(12); expect(of(KIND.CHIP)).toBeGreaterThan(8); expect(of(KIND.STREAK)).toBeGreaterThan(8); expect(l.some((x) => x.alpha === 0 && (x.color?.[0] ?? 0) > 5)).toBe(true); for (const x of l) { expect(x.p!.z).toBeGreaterThanOrEqual(10); expect((x.color ?? [1]).every((c) => Number.isFinite(c) && c >= 0)).toBe(true); expect(x.life).toBeGreaterThan(0); } });
   it('are less on weak machines', () => { expect(what(explode, 0.4).length).toBeLessThan(what(explode).length * 0.7); });
   it('glare white and leave little smoke when they only dazzle', () => { const l = what(glare), hot = l.filter((x) => x.alpha === 0), c = hot[0]!.color!; expect(hot.length).toBeGreaterThan(3); expect(Math.min(...c)).toBeGreaterThan(Math.max(...c) * 0.6); expect(l.filter((x) => (x.alpha ?? 1) > 0).length).toBeLessThan(what(explode).filter((x) => (x.alpha ?? 1) > 0).length / 2); });
+});
+
+describe('fire', () => {
+  const P = v3(5, 6, 12), what = (f: typeof smash, much = 1, seed = 4): Partial<Grain>[] => { const l: Partial<Grain>[] = []; f(P, LIGHT, new Rng(seed), much, 10, (x) => l.push(x)); return l; }, kind = (l: Partial<Grain>[], k: number): Partial<Grain>[] => l.filter((x) => (x.kind ?? KIND.PUFF) === k);
+  it('begins with the splinters of a bottle and a flare, not with a blast', () => { const l = what(smash); expect(kind(l, KIND.CHIP).length).toBeGreaterThan(8); expect(l.some((x) => x.alpha === 0 && x.color![0]! > 5)).toBe(true); expect(l.length).toBeLessThan(what(explode).length * 0.8); expect(kind(l, KIND.PUFF).filter((x) => x.alpha! > 0.4)).toHaveLength(0); for (const x of l) { expect(x.p!.z).toBeGreaterThanOrEqual(10); expect(x.life).toBeGreaterThan(0); } expect(what(smash, 0.4).length).toBeLessThan(l.length * 0.7); });
+  it('throws up embers that rise, and smoke so thin that one can look through it', () => {
+    const l = Array.from({ length: 60 }, (_, i) => what(embers, 1, i)).flat(), hot = kind(l, KIND.STREAK), soft = kind(l, KIND.PUFF); expect(hot.length).toBeGreaterThan(20); expect(soft.length).toBeGreaterThan(5); expect(soft.length).toBeLessThan(hot.length); for (const x of hot) { expect(x.v!.z).toBeGreaterThan(20); expect(x.color![0]!).toBeGreaterThan(x.color![2]! * 5); expect(x.gravity ?? 0).toBeLessThan(0.1); } for (const x of soft) { expect(x.alpha!).toBeLessThan(0.35); expect(x.v!.z).toBeGreaterThan(20); }
+  });
+  it('burns small on the rag of a bottle: short-lived, near the rag, rising', () => { const l = Array.from({ length: 40 }, (_, i) => what(wick, 1, i)).flat(); expect(l.length).toBeGreaterThan(20); for (const x of l) { expect(x.life!).toBeLessThan(0.4); expect(x.size!).toBeLessThan(2.5); expect(Math.hypot(x.p!.x - P.x, x.p!.y - P.y, x.p!.z - P.z)).toBeLessThan(2); expect(x.v!.z).toBeGreaterThan(0); expect(x.color![0]!).toBeGreaterThan(x.color![2]! * 4); } });
 });
 
 describe('the bomb that goes off', () => {

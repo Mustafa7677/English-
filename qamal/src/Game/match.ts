@@ -122,6 +122,7 @@ export class Match implements Session {
     const l = f.arms.items.filter(usable).map((i) => ({ ...carried(i.w), ...(i.w.grenade ? { mag: i.mag } : {}) })); f.arms = newArms([]); f.arms.items = l; f.arms.previous = Math.min(1, l.length - 1);
   }
   /** The rules choose the weapons, not the player. */
+  get drops(): boolean { return !!this.siege; }
   get issued(): boolean { return this.rules.mode === 'bomb' || kitFor(this.rules.mode, 0) !== null; }
   /** Takes something from the stall, if it is open for them and they can pay. */
   buy(f: Fighter, id: string): boolean { const w = isWeapon(id) ? weapon(id) : null, old = w && !w.grenade ? f.arms.items.find((x) => x.w.slot === w.slot) : undefined; if (!this.siege?.sells(f) || !buy(f, id)) return false; if (old) this.lay(f, old, 34); this.emit({ type: 'bought', who: f, id, back: false }); return true; }

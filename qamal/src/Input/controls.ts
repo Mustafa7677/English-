@@ -14,6 +14,8 @@ export const BINDINGS: Readonly<Record<string, number>> = {
   Space: B.JUMP, ControlLeft: B.DUCK, KeyC: B.DUCK, ShiftLeft: B.WALK, Mouse0: B.FIRE, Mouse2: B.ALT, KeyR: B.RELOAD, KeyE: B.USE, KeyF: B.INSPECT, KeyG: B.DROP,
 };
 const SLOTS: Readonly<Record<string, number>> = { Digit1: 1, Digit2: 2, Digit3: 3, Numpad1: 1, Numpad2: 2, Numpad3: 3, Digit4: SLOT.UTILITY, Numpad4: SLOT.UTILITY, Digit6: codeOf(weapon('he')), Digit7: codeOf(weapon('flash')), Digit8: codeOf(weapon('smoke')) };
+/** Each side has a fire of its own; one key takes whichever there is. */
+const FIRES = [codeOf(weapon('molotov')), codeOf(weapon('incendiary'))];
 /** Some systems report a jump of the pointer when the window takes it; no hand moves this far between two events. */
 const WILD = 1200;
 
@@ -26,7 +28,7 @@ export class Controls {
 
   /** A key or mouse button goes down. True when the game uses it. */
   down(code: string): boolean {
-    if (code === 'KeyQ') { if (!this.held.has(code)) this.want = this.lastSlot; this.held.add(code); return true; } const slot = SLOTS[code]; if (slot) { this.want = slot; return true; }
+    if (code === 'KeyQ') { if (!this.held.has(code)) this.want = this.lastSlot; this.held.add(code); return true; } const slot = SLOTS[code]; if (slot) { this.want = slot; return true; } if (code === 'Digit0' || code === 'Numpad0') { this.want = FIRES.find((s) => this.slots.includes(s)) ?? null; return true; }
     const b = BINDINGS[code]; if (b === undefined) return false; if (!this.held.has(code)) { if (!(this.buttons & b)) this.tapped |= b; this.held.add(code); } return true;
   }
   up(code: string): void { this.held.delete(code); }

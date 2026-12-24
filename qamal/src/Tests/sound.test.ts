@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AMBIENCE, ambience, blast, brass, clink, dryClick, HANDLING, handling, hurt, pluck, RATE, ringing, ROOMS, room, shatter, shot, step, strike, thud, type Wave } from '../Audio/synth.ts';
+import { AMBIENCE, ambience, blast, brass, clink, dryClick, flare, HANDLING, handling, hurt, pluck, RATE, ringing, ROOMS, room, shatter, shot, step, strike, thud, type Wave } from '../Audio/synth.ts';
 import { Rng } from '../Engine/random.ts';
 import { SURFACES } from '../Physics/surfaces.ts';
 import { isGun, weapon, WEAPONS } from '../Weapons/defs.ts';
@@ -25,6 +25,10 @@ describe('synthesised sounds', () => {
   it('let grenades go off: a deep boom, a sharp crack, a long hiss', () => {
     const [he, flash, smoke] = (['he', 'flash', 'smoke'] as const).map((k) => blast(k, new Rng(3))) as [Wave, Wave, Wave]; for (const w of [he, flash, smoke, ringing(new Rng(3))]) { expect(w.every(Number.isFinite)).toBe(true); expect(peak(w)).toBeLessThanOrEqual(1); expect(peak(w)).toBeGreaterThan(0.3); expect(Math.abs(w[0]!)).toBeLessThan(0.02); expect(Math.abs(w[w.length - 1]!)).toBeLessThan(0.002); expect(Math.abs(mean(w))).toBeLessThan(0.01); }
     expect(bright(flash)).toBeGreaterThan(bright(he) * 1.8); expect(length(he)).toBeGreaterThan(length(flash) * 1.4); expect(length(smoke)).toBeGreaterThan(1.4); expect(rms(he, 0, RATE * 0.1)).toBeGreaterThan(rms(he, RATE * 0.8, RATE * 0.9) * 4);
+  });
+  it('let fire take hold with a rush that is far softer than a blast', () => {
+    const [rush, pop, he] = [flare(new Rng(3)), blast('pop', new Rng(3)), blast('he', new Rng(3))] as const; for (const w of [rush, pop]) { expect(w.every(Number.isFinite)).toBe(true); expect(peak(w)).toBeLessThanOrEqual(1); expect(peak(w)).toBeGreaterThan(0.3); expect(Math.abs(w[0]!)).toBeLessThan(0.02); expect(Math.abs(w[w.length - 1]!)).toBeLessThan(0.002); expect(Math.abs(mean(w))).toBeLessThan(0.01); }
+    expect(length(rush)).toBeGreaterThan(length(pop) * 2); expect(rms(rush, RATE * 0.8, RATE), 'it goes on').toBeGreaterThan(rms(rush, 0, RATE * 0.3) * 0.08); expect(rms(rush, 0, RATE * 0.02) / peak(rush), 'it swells').toBeLessThan(rms(he, 0, RATE * 0.02) / peak(he));
   });
   it('keep a string in tune', () => { for (const f of [146.8, 196, 293.7]) { const w = pluck(f, 1, 0.5, new Rng(2)); let best = 0, lag = 0; const o = RATE * 0.2; for (let k = Math.floor(RATE / (f * 1.3)); k < RATE / (f * 0.77); k++) { let s = 0; for (let i = 0; i < 4000; i++) s += w[o + i]! * w[o + i + k]!; if (s > best) { best = s; lag = k; } } expect(Math.abs(RATE / lag / f - 1)).toBeLessThan(0.015); } });
 });

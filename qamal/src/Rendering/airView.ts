@@ -8,6 +8,7 @@ import type { Airborne, Shell } from '../Game/airborne.ts';
 import { GRENADES } from '../Game/kit.ts';
 import { Cloud } from '../Game/smoke.ts';
 import type { Stage } from '../Game/session.ts';
+import { MeshKit } from '../Models/meshKit.ts';
 import { weaponModel } from '../Models/weapons/index.ts';
 import { clamp, damp, DEG, lerp, ma, v3, type V3 } from '../Physics/vec.ts';
 import { weapon } from '../Weapons/defs.ts';
@@ -53,11 +54,13 @@ export class AirView {
   private get air(): Airborne { return this.stage.game.air; }
   /** Call for every picture: `alpha` is its place between the last two ticks, `dt` the time since the last one. */
   update(cam: V3, alpha: number, dt: number): void { this.shells(cam, alpha, dt); this.clouds(cam); }
+  /** Where the bottles that fly burn, as they were drawn last. */
+  get rags(): { p: V3; k: number }[] { const l: { p: V3; k: number }[] = []; for (const [s, f] of this.flying) if (s.w.id === 'molotov') { const m = f.mesh.matrixWorld.elements; l.push({ p: v3(m[12], m[13], m[14]), k: 2.2 * Math.hypot(m[0]!, m[1]!, m[2]!) }); } return l; }
   /** How much of the light of a place comes to the eye. */
   veil(cam: V3): ((p: V3) => number) | undefined { const { air } = this; return air.clouds.length ? (p) => Math.exp(-air.murk(cam, p)) : undefined; }
 
   // ---------------------------------------------------------------- grenades
-  private shape(id: string): THREE.BufferGeometry { let s = this.shapes.get(id); if (!s) this.shapes.set(id, (s = kitGeometry(weaponModel(id, 1).parts.get('body')!.kit, this.layer))); return s; }
+  private shape(id: string): THREE.BufferGeometry { let s = this.shapes.get(id); if (!s) this.shapes.set(id, (s = kitGeometry(thrown(id), this.layer))); return s; }
   private shells(cam: V3, alpha: number, dt: number): void {
     const now = this.air.shells; for (const [s, f] of this.flying) if (!now.includes(s)) { f.mesh.visible = false; this.flying.delete(s); this.idle.push(f); }
     for (const s of now) {
@@ -90,3 +93,5 @@ export class AirView {
   dispose(): void { this.rested(); for (const h of this.hanging.values()) this.take(h); this.hanging.clear(); for (const m of this.kept) m.dispose(); for (const f of [...this.flying.values(), ...this.idle]) { this.g.scene.remove(f.mesh); f.mat.dispose(); } this.flying.clear(); this.idle = []; for (const s of this.shapes.values()) s.dispose(); this.box.dispose(); this.grain.dispose(); }
 }
 const P = new Xf(), Q = new Xf(), W = new Xf();
+/** What is left of a grenade once it is on its way: neither ring nor spoon, but the rag of a bottle. */
+function thrown(id: string): MeshKit { const all = new MeshKit(), { parts } = weaponModel(id, 1); for (const n of ['body', 'rag']) { const p = parts.get(n); if (p) all.append(p.kit); } return all; }

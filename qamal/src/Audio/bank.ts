@@ -3,10 +3,10 @@ import type { CaseKind } from '../Effects/cases.ts';
 import { hashString, Rng } from '../Engine/random.ts';
 import { SURFACES, type SurfaceName } from '../Physics/surfaces.ts';
 import { weapon } from '../Weapons/defs.ts';
-import { beep, blast, brass, clink, dryClick, handling, HANDLING, hurt, pluck, RATE, ringing, shatter, shot, step, strike, thud, tick, type HandlingSound, type Wave } from './synth.ts';
+import { beep, blast, brass, clink, dryClick, flare, handling, HANDLING, hurt, pluck, RATE, ringing, shatter, shot, step, strike, thud, tick, type HandlingSound, type Wave } from './synth.ts';
 
 /** Several recordings of one sound keep repetition from being noticed. */
-const COUNT: Record<string, number> = { shot: 3, step: 5, strike: 4, hand: 2, brass: 4, shatter: 2, thud: 2, clink: 3, blast: 2 };
+const COUNT: Record<string, number> = { shot: 3, step: 5, strike: 4, hand: 2, brass: 4, shatter: 2, thud: 2, clink: 3, blast: 2, flare: 2 };
 export const variants = (key: string): number => COUNT[key.split(':')[0]!] ?? 1;
 
 /** Strings of the dombra struck one after another: pitch (Hz), start (s), length (s), loudness. */
@@ -24,7 +24,8 @@ export function compose(key: string, n: number): Wave {
     case 'shatter': return shatter(r);
     case 'thud': return thud(r);
     case 'clink': return clink(a === 'hard', r);
-    case 'blast': return blast(a === 'he' ? 'he' : a === 'flash' ? 'flash' : a === 'resonator' ? 'bomb' : 'smoke', r);
+    case 'blast': return blast(a === 'he' ? 'he' : a === 'flash' ? 'flash' : a === 'resonator' ? 'bomb' : a === 'incendiary' ? 'pop' : 'smoke', r);
+    case 'flare': return flare(r);
     case 'beep': return beep(r);
     case 'go': return strum(r, 0.5, [D * 2, 0, 0.35, 0.9], [D * 3, 0.09, 0.6, 1]);
     case 'planted': return strum(r, 0.6, [D, 0, 0.6, 1], [D * 1.189, 0.16, 0.6, 1], [D, 0.32, 1.1, 1], [D / 2, 0.33, 1.3, 0.8]);
@@ -43,6 +44,6 @@ export function compose(key: string, n: number): Wave {
 }
 /** What a session will need soon: made before it begins, so nothing has to be computed at the first shot. */
 export const STARTERS = (loadout: readonly string[]): string[] => [
-  ...loadout.filter((id) => weapon(id).slot < 3).map((id) => `shot:${id}`), 'dry', 'hurt', 'hit:body', 'hit:head', 'kill:body', 'kill:head', 'spawn', 'died', 'press', 'hover', 'shatter', 'thud', 'beep', 'go', 'planted', 'round:ours', 'round:theirs', 'blast:resonator', ...loadout.filter((id) => weapon(id).grenade).map((id) => `blast:${id}`), 'clink:hard', 'clink:soft', 'ringing',
+  ...loadout.filter((id) => weapon(id).slot < 3).map((id) => `shot:${id}`), 'dry', 'hurt', 'hit:body', 'hit:head', 'kill:body', 'kill:head', 'spawn', 'died', 'press', 'hover', 'shatter', 'thud', 'beep', 'go', 'planted', 'round:ours', 'round:theirs', 'blast:resonator', 'flare', 'blast:incendiary', ...loadout.filter((id) => weapon(id).grenade && id !== 'molotov').map((id) => `blast:${id}`), 'clink:hard', 'clink:soft', 'ringing',
   ...SURFACES.flatMap((s) => [`step:${s}`, `strike:${s}`]), ...HANDLING.map((h) => `hand:${h}`), ...['pistol', 'magnum', 'rifle', 'long', 'shell'].flatMap((k) => [`brass:${k}:hard`, `brass:${k}:soft`]),
 ];

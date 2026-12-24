@@ -103,6 +103,25 @@ export function glare(p: V3, light: RGB, r: Rng, much: number, floor: number, ad
   for (let i = some(6); i > 0; i--) { const d = around(UP, 1, r), s = r.range(20, 70); add({ p: v3(c.x + d.x * 5, c.y + d.y * 5, c.z + d.z * 5), v: v3(d.x * s, d.y * s, d.z * s + 14), size: r.range(5, 9), grow: r.range(14, 26), life: r.range(0.7, 1.5), color: times([0.72, 0.72, 0.72], light), alpha: r.range(0.14, 0.26), drag: 3, gravity: -0.03, spin: r.range(-1, 1), rise: 0.06 }); }
 }
 
+/** A bottle breaks and its fire leaps up: splinters, a flare, burning drops. */
+export function smash(p: V3, light: RGB, r: Rng, much: number, floor: number, add: Add): void {
+  const UP = v3(0, 0, 1), some = (k: number): number => Math.max(2, Math.round(k * much)), c = v3(p.x, p.y, Math.max(p.z, floor) + 6);
+  add({ kind: KIND.GLOW, p: c, size: 46, grow: 190, life: 0.22, color: [12, 5.4, 1.3], alpha: 0, rise: 0 });
+  for (let i = some(9); i > 0; i--) { const d = around(UP, 1, r), s = r.range(40, 170); add({ p: v3(c.x + d.x * 8, c.y + d.y * 8, c.z + d.z * 8), v: v3(d.x * s, d.y * s, d.z * s * 0.8 + 50), size: r.range(9, 17), grow: r.range(50, 90), life: r.range(0.22, 0.5), color: times([1, 0.36, 0.06], [1, 1, 1], r.range(4, 9)), alpha: 0, drag: 4, spin: r.range(-3, 3), rise: 0 }); }
+  for (let i = some(14); i > 0; i--) { const d = around(UP, 0.97, r), s = r.range(90, 380); add({ kind: KIND.CHIP, p: v3(c.x + d.x * 3, c.y + d.y * 3, c.z + d.z * 3), v: v3(d.x * s, d.y * s, d.z * s), size: r.range(0.25, 0.8), life: r.range(0.7, 1.6), color: times([0.34, 0.66, 0.3], light, r.range(0.6, 1.5)), alpha: 1, gravity: 1, drag: 0.6, spin: r.range(-18, 18), rise: 0, floor }); }
+  for (let i = some(16); i > 0; i--) { const d = around(UP, 1, r), s = r.range(120, 420); add({ kind: KIND.STREAK, p: c, v: v3(d.x * s, d.y * s, d.z * s + 60), size: r.range(0.3, 0.7), life: r.range(0.3, 0.7), color: times([1, 0.42, 0.08], [1, 1, 1], r.range(9, 20)), alpha: 0, gravity: 0.9, drag: 1.4, trail: 0.03, rise: 0, floor }); }
+}
+/** What a fire on the ground sends up from one spot: mostly an ember, now and then thin smoke. */
+export function embers(p: V3, light: RGB, r: Rng, much: number, floor: number, add: Add): void {
+  const x = p.x + r.range(-12, 12), y = p.y + r.range(-12, 12), z = Math.max(floor, p.z) + 2;
+  if (r.next() < 0.74) add({ kind: KIND.STREAK, p: v3(x, y, z + r.range(8, 34)), v: v3(r.range(-26, 26), r.range(-26, 26), r.range(60, 170)), size: r.range(0.14, 0.34), life: r.range(0.5, 1.5) * (0.6 + 0.4 * much), color: times([1, 0.36, 0.05], [1, 1, 1], r.range(8, 20)), alpha: 0, gravity: -0.04, drag: 0.8, trail: 0.022, rise: 0.05 });
+  else add({ p: v3(x, y, z + r.range(34, 52)), v: v3(r.range(-14, 14), r.range(-14, 14), r.range(44, 84)), size: r.range(12, 20), grow: r.range(20, 36), life: r.range(1.2, 2.4), color: times([0.13, 0.12, 0.115], light, r.range(0.8, 1.2)), alpha: r.range(0.1, 0.24), drag: 0.7, gravity: -0.02, spin: r.range(-0.8, 0.8), rise: 0.22 });
+}
+/** The little flame of a burning rag. */
+export function wick(p: V3, _light: RGB, r: Rng, _much: number, _floor: number, add: Add): void {
+  const k = r.next(); add({ kind: KIND.GLOW, p: v3(p.x + r.range(-0.3, 0.3), p.y + r.range(-0.3, 0.3), p.z + r.range(0, 0.7)), v: v3(r.range(-3, 3), r.range(-3, 3), r.range(14, 26)), size: r.range(0.9, 1.7), life: r.range(0.09, 0.2), color: k > 0.7 ? [9, 5.2, 1.4] : [6.4, 2, 0.3], alpha: 0.2, rise: 0.1 });
+}
+
 /** Flash and smoke of a shot, at the muzzle. */
 export function muzzleFire(p: V3, dir: V3, vel: V3, power: number, smoke: number, light: RGB, r: Rng, much: number, add: Add): void {
   if (power > 0) {

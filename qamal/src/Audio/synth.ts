@@ -132,8 +132,9 @@ function roar(r: Rng): Wave {
   hiss(o, 0.06, 5.1, r, 'low', (t) => 90 + 700 * Math.exp(-t / 0.7), 0.6, (t) => (0.5 + 0.5 * sway(t)) * (1 - Math.exp(-t / 0.05)) * Math.exp(-t / 1.15)); hiss(o, 0.4, 4.2, r, 'band', 1700, 0.8, (t) => 0.42 * g(t) * (1 - Math.exp(-t / 0.3)) * Math.exp(-t / 0.9)); return finish(o, 1, 0.3);
 }
 /** A grenade goes off: a boom with stones that come down, a crack, or smoke that streams out. The bomb is another matter. */
-export function blast(kind: 'he' | 'flash' | 'smoke' | 'bomb', r: Rng): Wave {
+export function blast(kind: 'he' | 'flash' | 'smoke' | 'pop' | 'bomb', r: Rng): Wave {
   if (kind === 'bomb') return roar(r);
+  if (kind === 'pop') { const o = blank(0.7); tap(o, 0.001, 1, r, 1900); thump(o, 0, 0.2, 300, 96, 0.02, (t) => 1.1 * Math.exp(-t / 0.04)); hiss(o, 0, 0.6, r, 'band', (t) => 1500 + 3200 * Math.exp(-t / 0.08), 0.7, (t) => 0.9 * Math.exp(-t / 0.12)); return finish(o, 0.75, 0.1); }
   if (kind === 'smoke') { const o = blank(3.2); thump(o, 0, 0.16, 330, 110, 0.02, (t) => 0.9 * Math.exp(-t / 0.03)); tap(o, 0.001, 0.6, r, 2100); hiss(o, 0.02, 3.1, r, 'band', (t) => 2600 + 2200 * Math.exp(-t / 0.5), 0.7, (t) => 0.75 * (1 - Math.exp(-t / 0.05)) * Math.exp(-t / 1.05)); return finish(o, 0.7, 0.3); }
   const he = kind === 'he', o = blank(he ? 2.4 : 1.3);
   hiss(o, 0, 0.03, r, 'high', he ? 1700 : 2900, 0.7, (t) => (he ? 1.2 : 2.6) * Math.exp(-t / (he ? 0.003 : 0.006))); // the front
@@ -141,6 +142,11 @@ export function blast(kind: 'he' | 'flash' | 'smoke' | 'bomb', r: Rng): Wave {
   thump(o, 0, he ? 1 : 0.3, he ? 140 : 260, he ? 33 : 90, he ? 0.05 : 0.02, (t) => (he ? 2.4 : 0.9) * Math.exp(-t / (he ? 0.21 : 0.05))); for (let i = 0; i < o.length; i++) o[i] = Math.tanh(o[i]! * 1.5);
   if (he) { const g = grains(r, 0.014, 3); hiss(o, 0.03, 2.3, r, 'low', (t) => 150 + 900 * Math.exp(-t / 0.35), 0.6, (t) => 0.4 * (1 - Math.exp(-t / 0.03)) * Math.exp(-t / 0.42)); hiss(o, 0.22, 1.9, r, 'band', 2300, 0.8, (t) => 0.34 * g(t) * (1 - Math.exp(-t / 0.12)) * Math.exp(-t / 0.42)); } else hiss(o, 0.02, 1.2, r, 'band', 3400, 0.6, (t) => 0.3 * Math.exp(-t / 0.18));
   return finish(o, he ? 1 : 0.95, 0.12);
+}
+/** Fire takes hold: a soft blow, and a rush of air that goes over into crackling. */
+export function flare(r: Rng): Wave {
+  const o = blank(2.3); thump(o, 0, 0.6, 92, 40, 0.07, (t) => 1.5 * (1 - Math.exp(-t / 0.012)) * Math.exp(-t / 0.13)); hiss(o, 0, 1.6, r, 'low', (t) => 240 + 2100 * Math.exp(-t / 0.17), 0.7, (t) => 2 * (1 - Math.exp(-t / 0.035)) * Math.exp(-t / 0.3)); hiss(o, 0.02, 2.2, r, 'band', (t) => 620 + 1100 * Math.exp(-t / 0.3), 0.6, (t) => 0.7 * (1 - Math.exp(-t / 0.06)) * Math.exp(-t / 0.9));
+  for (let t = 0.12; t < 2; t += r.range(0.02, 0.11)) tap(o, t, r.next() ** 2 * 1.4 * Math.exp(-t / 2), r, r.range(1300, 4800)); return finish(o, 0.85, 0.25);
 }
 /** Ears that have heard too much. */
 export function ringing(r: Rng): Wave { const o = blank(3.4), f = r.range(4050, 4250); for (const [k, a] of [[1, 0.6], [1.006, 0.5], [1.51, 0.2]] as const) for (let i = 0; i < o.length; i++) { const t = i / RATE; o[i]! += Math.sin(TAU * f * k * t) * a * (1 - Math.exp(-t / 0.06)) * Math.exp(-t / 0.95); } return finish(o, 0.6, 0.4); }
