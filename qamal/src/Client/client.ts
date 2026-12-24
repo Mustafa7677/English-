@@ -24,6 +24,7 @@ import { isWeapon, weapon, WEAPONS } from '../Weapons/defs.ts';
 import type { MaterialArrays } from '../Textures/synth.ts';
 import type { Assets, Town } from './assets.ts';
 import { Crowd } from './crowd.ts';
+import type { Parade } from './parade.ts';
 import { Effects } from './effects.ts';
 import { FirstPerson } from './firstPerson.ts';
 import { shockOf } from './quake.ts';
@@ -131,8 +132,8 @@ export class Client implements Stage {
   /** Time goes on with nobody at the keys, and nothing is drawn. */
   pass(dt: number): void { for (let n = this.ticker.advance(dt); n > 0; n--) { this.controls.take(); this.game.tick({ buttons: 0, pressed: 0, select: null, yaw: this.controls.yaw, pitch: this.controls.pitch }); this.dummies.tick(); this.crowd.tick(); } this.sound.frame(dt); }
   /** The town from any place, without the player, and whoever plays in it. */
-  scenery(cam: Partial<CameraState>, dt: number, mid = 0): void {
-    this.pass(dt); Object.assign(this.first.cam, { roll: 0, fov: CAM.fovVertical }, cam); this.crowd.draw(this.first.cam, this.ticker.alpha, dt, this.g.aspect); this.fx.frame(dt); this.dummies.update(this.first.cam, this.ticker.alpha); this.step = dt; this.hang(this.first.cam); this.g.post.fx.flash = 0; this.g.render(this.first.cam, dt, false, mid);
+  scenery(cam: Partial<CameraState>, dt: number, mid = 0, guests: Pick<Parade, 'draw'> | null = null): void {
+    this.pass(dt); Object.assign(this.first.cam, { roll: 0, fov: CAM.fovVertical }, cam); this.crowd.draw(this.first.cam, this.ticker.alpha, dt, this.g.aspect); guests?.draw(this.arena.map.meta.id, this.first.cam, dt); this.fx.frame(dt); this.dummies.update(this.first.cam, this.ticker.alpha); this.step = dt; this.hang(this.first.cam); this.g.post.fx.flash = 0; this.g.render(this.first.cam, dt, false, mid);
   }
   /** Gives everything back to the graphics card. */
   dispose(): void { this.paused = true; this.sound.close(); for (const x of this.small) x.dispose(); this.crowd.dispose(); this.first.rig.dispose(); this.g.dispose(); this.g.r.forceContextLoss(); }

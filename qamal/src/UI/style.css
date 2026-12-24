@@ -1,4 +1,4 @@
-/* Colours of the walls of Sarai: baked brick and clay, the two glazes, plaster; pomegranate and saffron only to warn and to praise. */
+/* What everything on the screen shares: the typeface, sizes, colours. */
 @font-face { font-family: Fira Sans Condensed; font-weight: 500; font-display: block; src: url(./fonts/fira-latin-500.woff2) format('woff2'); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
 @font-face { font-family: Fira Sans Condensed; font-weight: 700; font-display: block; src: url(./fonts/fira-latin-700.woff2) format('woff2'); unicode-range: U+0-FF, U+131, U+152-153, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
 @font-face { font-family: Fira Sans Condensed; font-weight: 500; font-display: block; src: url(./fonts/fira-cyrillic-500.woff2) format('woff2'); unicode-range: U+301, U+400-45F, U+490-491, U+4B0-4B1, U+2116; }
@@ -7,114 +7,25 @@
 @font-face { font-family: Fira Sans Condensed; font-weight: 700; font-display: block; src: url(./fonts/fira-cyrillic-ext-700.woff2) format('woff2'); unicode-range: U+460-48F, U+492-4AF, U+4B2-52F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F; }
 
 :root {
-  --brick: #c69c6d; --clay: #d6b387; --lapis: #15265c; --lapis-light: #2f4f9f; --firuza: #1fb3ab; --firuza-dark: #0f7f80; --ganch: #f6eddd; --anar: #a81f2b; --safran: #f5b731;
-  /* one course of brick; everything is laid out in courses. Text grows in steps of 5:4 */
-  --u: 8px; --t: max(14px, calc(var(--u) * 1.75)); --t2: calc(var(--t) * 1.25); --t3: calc(var(--t) * 1.5625); --t5: calc(var(--t) * 2.44); 
+  /* the unit of all sizes: a small phone and a large screen show the same picture. Text grows in steps of 5:4 */
+  --u: max(5px, min(100vw / 160, 100dvh / 90)); --t: max(14px, calc(var(--u) * 1.9)); --t2: calc(var(--t) * 1.25); --t3: calc(var(--t) * 1.5625); --t5: calc(var(--t) * 2.44); 
   /* the display: ink, the two sides, what is good and what is not */
   --ink: #0d1014; --glass: rgba(11, 14, 19, .72); --slate: #1b2129; --line: rgba(255, 255, 255, .12); --text: #eef1f4; --dim: #a3aeba; --gold: #f0b93a; --sky: #3fb8e0; --go: #4cc27a; --cash: #7ed491; --danger: #e5484d; --cross: #7dffb4;
   --h1: calc(var(--u) * 2 + 10px); --h2: calc(var(--u) * 1.1 + 7.5px); --h3: calc(var(--u) * .7 + 7.5px);
   --horns: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 20'%3E%3Cg fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M22 19V9M22 12C22 5 15 1.500 10.500 4.500c-4 2.700-2.500 8.500 1.500 8 2.700-.4 3-3.600 1-4.200M22 12c0-7 7-10.500 11.500-7.500 4 2.700 2.500 8.500-1.500 8-2.700-.4-3-3.600-1-4.200'/%3E%3Cpath d='M-1 19H45M0 13.500l3 3.500M44 13.500l-3 3.500'/%3E%3C/g%3E%3C/svg%3E");
-  /* strips that a notch, rounded corners or the bar of an app may cover; the wall moves aside and down by whole bricks */
-  --edge-l: env(safe-area-inset-left, 0px); --edge-r: env(safe-area-inset-right, 0px); --edge-t: env(safe-area-inset-top, 0px); --edge-b: env(safe-area-inset-bottom, 0px); --aside: 0px; --down: 0px;
+  /* strips that a notch, rounded corners or the bar of an app may cover */
+  --edge-l: env(safe-area-inset-left, 0px); --edge-r: env(safe-area-inset-right, 0px); --edge-t: env(safe-area-inset-top, 0px); --edge-b: env(safe-area-inset-bottom, 0px);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--lapis); color: var(--lapis); font: 500 var(--t)/1.4 Fira Sans Condensed, system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; touch-action: none; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--text); font: 500 var(--t)/1.4 Fira Sans Condensed, system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; touch-action: none; }
 canvas { display: block; }
-#view, .wall { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; }
-.wall { pointer-events: none; }
+#view { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; }
 [hidden] { display: none !important; }
 p, h1, h2, h3, dl, dd, dt, ol, ul { margin: 0; padding: 0; }
 button, input { font: inherit; color: inherit; } input { scroll-margin: calc(var(--u) * 2) 0; }
 button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; touch-action: manipulation; }
-:focus-visible { outline: max(2px, calc(var(--u) * .3)) solid var(--lapis); outline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.playing, .playing * { cursor: none; }
+.playing:not(.loose), .playing:not(.loose) * { cursor: none; }
 
-/* ---------------------------------------------------------------- menus */
-.menu { position: fixed; left: calc(var(--u) * 5 - 6px + var(--aside)); padding: 6px; top: calc(var(--u) * 21 - 6px + var(--down)); bottom: calc(var(--u) * 5 + var(--edge-b)); width: calc(var(--u) * 56); display: flex; flex-direction: column; gap: calc(var(--u) * 2.5); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--lapis) transparent; touch-action: pan-y; }
-.col { flex: none; display: flex; flex-direction: column; gap: inherit; } .col:last-child { flex: 1 0 auto; } .col > * { flex: none; }
-.ways { display: flex; flex-direction: column; gap: max(8px, calc(var(--u) * 1.4)); } .ways .go { min-height: max(44px, calc(var(--u) * 6.4)); }
-.menu h2 { font-size: var(--t3); font-weight: 700; line-height: 1.15; }
-.title { display: flex; justify-content: space-between; align-items: center; gap: calc(var(--u) * 2); }
-.back { flex: none; min-height: max(36px, calc(var(--u) * 4.5)); font-size: var(--t2); font-weight: 700; border-bottom: calc(var(--u) * .5) solid var(--lapis); }
-.back:hover { border-color: var(--firuza-dark); }
-.go.stay { position: sticky; bottom: 0; } .broad .pick { display: none; } .broad .go.stay { box-shadow: inset 0 max(1px, calc(var(--u) * .2)) #a9ebe2, 0 max(2px, calc(var(--u) * .4)) 0 var(--firuza-dark), 0 6px 0 5px var(--clay); }
-.lead { max-width: 34em; text-wrap: pretty; } .lead:empty { display: none; }
-.why { max-width: 40em; font-size: 0.8em; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; opacity: 0.85; }
-.go { position: relative; display: flex; align-items: center; min-height: max(44px, calc(var(--u) * 7)); padding: 0 calc(var(--u) * 3); background: var(--firuza); font-size: var(--t3); font-weight: 700; box-shadow: inset 0 max(1px, calc(var(--u) * .2)) #a9ebe2, 0 max(2px, calc(var(--u) * .4)) 0 var(--firuza-dark); }
-.go:hover { background: #35c6bd; }
-.go:focus-visible { outline-offset: calc(var(--u) * -1); }
-.go:active { translate: 0 max(1px, calc(var(--u) * .25)); box-shadow: inset 0 max(1px, calc(var(--u) * .2)) #a9ebe2, 0 1px 0 var(--firuza-dark); }
-.rows { display: flex; flex-direction: column; align-items: stretch; }
-.row { position: relative; display: flex; align-items: baseline; gap: calc(var(--u) * 2); min-height: max(40px, calc(var(--u) * 5)); padding: calc(var(--u) * .9) 0; font-size: var(--t2); font-weight: 700; transition: translate .12s ease-out; }
-.rows.pair { flex-direction: row; flex-wrap: wrap; justify-content: space-between; gap: 0 calc(var(--u) * 3); }
-.row small { font-size: var(--t); font-weight: 500; } .row:not(.tall) { white-space: nowrap; } .row:not(.tall) small { white-space: normal; } .row.tall { flex-wrap: wrap; row-gap: 0; }
-.row::before { content: ''; position: absolute; left: calc(var(--u) * -3); top: 1.05em; width: calc(var(--u) * 2); height: var(--u); background: var(--lapis); scale: 0 1; transform-origin: 0 50%; transition: scale .12s ease-out; }
-.row:hover, .row:focus-visible { translate: calc(var(--u) * 3) 0; }
-.row:hover::before, .row:focus-visible::before { scale: 1; }
-.keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--u) * .6) calc(var(--u) * 3); font-size: max(13px, calc(var(--u) * 1.6)); }
-.keys div { display: flex; justify-content: space-between; align-items: baseline; gap: 1em; }
-.keys dd { white-space: nowrap; font-weight: 700; text-align: right; }
-.mouse { display: inline-block; vertical-align: middle; } .mouse svg { display: block; height: 1.35em; fill: currentColor; stroke: currentColor; } .mouse path { stroke: none; } .mouse.right { scale: -1 1; }
-.tongues { display: flex; gap: calc(var(--u) * 3); margin-top: auto; } .tongues .full { margin-left: auto; }
-.tongues button, .choice button { min-height: max(32px, calc(var(--u) * 4)); border-bottom: calc(var(--u) * .5) solid transparent; }
-.tongues button:hover, .choice button:hover { border-color: var(--lapis-light); }
-.tongues [aria-pressed=true], .choice [aria-pressed=true] { font-weight: 700; border-color: var(--firuza-dark); }
-
-.laying { display: flex; flex-direction: column; gap: var(--u); }
-.laying b { font-size: var(--t5); line-height: 1; font-variant-numeric: tabular-nums; }
-
-.settings { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--u) * 26); align-items: center; gap: calc(var(--u) * 1.6) calc(var(--u) * 2); }
-.settings .wide { grid-column: 1 / -1; } .settings + .rows { margin-top: calc(var(--u) * -2); }
-.choice { display: flex; flex-wrap: wrap; gap: 0 calc(var(--u) * 2.4); }
-.slide { display: grid; grid-template-columns: minmax(0, 1fr) 3em; align-items: center; gap: var(--u); }
-.slide output { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
-/* the level is a course of ten bricks */
-input[type=range] { --share: 50%; appearance: none; width: 100%; height: max(28px, calc(var(--u) * 3)); margin: 0; background: linear-gradient(90deg, transparent calc(100% - var(--u) * .3), var(--clay) 0) 0 50% / 10% calc(var(--u) * 1.4) repeat-x, linear-gradient(90deg, var(--firuza-dark) var(--share), #b58c5f 0) 0 50% / 100% calc(var(--u) * 1.4) no-repeat; cursor: ew-resize; touch-action: none; }
-input[type=range]::-webkit-slider-thumb { appearance: none; width: calc(var(--u) * 1.2); height: calc(var(--u) * 2.8); border: 0; border-radius: 0; background: var(--lapis); }
-input[type=range]::-moz-range-thumb { width: calc(var(--u) * 1.2); height: calc(var(--u) * 2.8); border: 0; border-radius: 0; background: var(--lapis); }
-input[type=checkbox] { appearance: none; width: calc(var(--u) * 5); height: max(20px, calc(var(--u) * 2.4)); margin: 0; background: linear-gradient(90deg, var(--lapis) 50%, #b58c5f 0); cursor: pointer; }
-input[type=checkbox]:checked { background: linear-gradient(90deg, var(--firuza-dark) 50%, var(--lapis) 0); }
-
-/* ---------------------------------------------------------------- friends: words are written on plaster, the code of a room is laid of glazed bricks */
-.field { width: 100%; min-width: 0; height: max(40px, calc(var(--u) * 5)); padding: 0 calc(var(--u) * 1.6); border: 0; border-radius: 0; background: var(--ganch); font-size: max(16px, var(--t2)); font-weight: 700; box-shadow: inset 0 calc(var(--u) * -.5) 0 var(--lapis); -webkit-user-select: text; user-select: text; touch-action: manipulation; }
-.digits { letter-spacing: .3em; font-variant-numeric: tabular-nums; }
-.tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: max(2px, calc(var(--u) * .4)); }
-.tiles button, .code b { display: grid; place-items: center; background: var(--lapis); color: var(--ganch); font-size: var(--t3); font-weight: 700; font-variant-numeric: tabular-nums; box-shadow: inset 0 max(1px, calc(var(--u) * .2)) #8fa8dc; }
-.tiles button { min-height: max(40px, calc(var(--u) * 5)); } .tiles button:active { background: var(--lapis-light); } .tiles .wipe { grid-column: span 2; } .wipe svg { height: 1em; }
-.menu .code { display: flex; gap: max(2px, calc(var(--u) * .4)); font-size: var(--t3); } .code b { width: 1.75em; height: 2em; }
-.menu h3 { font-size: var(--t2); font-weight: 700; line-height: 1.2; }
-.who { list-style: none; } .who li { display: flex; justify-content: space-between; gap: 1em; } .who .me b { color: #0b5f60; }
-
-/* ---------------------------------------------------------------- rack: the weapons hang on the wall, all at one scale */
-.rack { position: fixed; left: calc(var(--u) * 79 + var(--aside)); right: calc(var(--u) * 4 + var(--edge-r)); top: calc(var(--u) * 4 + var(--edge-t)); bottom: calc(var(--u) * 4 + var(--edge-b)); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)) minmax(0, .8fr); gap: calc(var(--u) * 1.2) calc(var(--u) * 2); }
-.gun { position: relative; grid-column: span 2; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-height: 0; }
-.gun.small { grid-column: span 1; }
-.gun canvas { position: absolute; left: 50%; top: 40%; translate: -50% -50%; filter: drop-shadow(0 calc(var(--u) * .5) 0 rgba(74, 44, 20, .28)); transition: translate .12s ease-out; }
-.gun:hover canvas, .gun:focus-visible canvas { translate: -50% calc(-50% - var(--u) * .6); }
-.gun span { position: relative; padding: 0 calc(var(--u) * 1.2); background: var(--clay); font-weight: 700; white-space: nowrap; }
-.gun[aria-pressed=true] span { background: var(--firuza); box-shadow: inset 0 max(1px, calc(var(--u) * .2)) #a9ebe2; }
-.facts { display: grid; grid-template-columns: auto auto; justify-content: start; gap: calc(var(--u) * .5) calc(var(--u) * 3); }
-.facts div { display: contents; }
-.facts dd { font-weight: 700; font-variant-numeric: tabular-nums; }
-
-/* towns: bricks have fallen out of the wall, and behind each opening lies another town */
-.rack.towns { grid-template: none / repeat(var(--cols, 2), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: calc(var(--u) * 2) calc(var(--u) * 3); }
-.town { position: relative; min-height: 0; }
-.hole { position: absolute; inset: 0 0 calc(var(--u) * 2); background: var(--lapis); } .hole img { display: block; width: 100%; height: 100%; object-fit: cover; transition: scale .3s ease-out; }
-.town:hover img, .town:focus-visible img { scale: 1.04; } .town:focus-visible { outline-offset: 0; }
-.town .name { position: absolute; left: 0; bottom: 0; padding: calc(var(--u) * .4) calc(var(--u) * 2); background: var(--clay); font-size: var(--t2); font-weight: 700; }
-.town[aria-pressed=true] .name { background: var(--firuza); box-shadow: inset 0 max(1px, calc(var(--u) * .2)) #a9ebe2; }
-
-@media (max-aspect-ratio: 1/1) {
-  .rack { left: calc(var(--u) * 3 + var(--edge-l)); right: calc(var(--u) * 3 + var(--edge-r)); top: 56vh; } .menu:has(+ .rack:not([hidden])) { bottom: 46vh; }
-}
-@media (max-height: 420px) { .menu { gap: calc(var(--u) * 1.6); } }
-/* low and wide: the second sheet of words stands beside the name */
-.broad .menu { top: calc(var(--u) * 4 - 6px + var(--down)); bottom: calc(var(--u) * 4 + var(--edge-b)); width: auto; padding: 0; flex-direction: row; gap: calc(var(--u) * 6 - 12px); overflow: visible; }
-.broad .col { flex: none; width: calc(var(--u) * 57 + 12px); padding: 6px; gap: calc(var(--u) * 1.3); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--lapis) transparent; touch-action: pan-y; } .broad .col:first-child { margin-top: calc(var(--u) * 17); } .broad .settings { row-gap: calc(var(--u) * .7); } .broad .row { padding-block: calc(var(--u) * .5); } .broad .spare { display: none; }
-/* the name has given way to the words */
-.bare .menu { top: calc(var(--u) * 4 - 6px + var(--down)); } .bare .col:first-child { margin-top: 0; }
-/* the names of the pistols need two rows */
-@media (max-width: 800px) and (min-aspect-ratio: 1/1) { .rack { grid-template-rows: repeat(5, minmax(0, 1fr)) repeat(2, minmax(0, .8fr)); gap: calc(var(--u) * .8) calc(var(--u) * 2); } .gun.small { grid-column: span 2; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }

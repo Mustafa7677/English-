@@ -1,4 +1,4 @@
-/** The page on which the player moves the buttons for fingers and changes their size. The buttons themselves are the page; a slab of the wall lies among them and says how large they are. */
+/** The page on which the player moves the buttons for fingers and changes their size. The buttons themselves are the page; a small panel lies among them and says how large they are. */
 import { ALL, clash, clearest, inside, mend, ONE, PARTS, pick, shapeOf, toSpot, type Layout, type Part } from '../Input/layout.ts';
 import { area, el, finger, press } from './dom.ts';
 import { percent, say, type TextKey } from './text.ts';

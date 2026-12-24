@@ -1,4 +1,5 @@
 import './UI/style.css';
+import './UI/menu.css';
 import './UI/hud.css';
 import './UI/stall.css';
 import './UI/pad.css';

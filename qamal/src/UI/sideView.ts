@@ -1,10 +1,10 @@
-/** A weapon as a drawing in two glazes, made from the very model that is held in the game. */
+/** A weapon as a drawing in steel and wood, made from the very model that is held in the game. */
 import type { PartKit } from '../Models/weapons/parts.ts';
 
 export interface Picture { w: number; h: number; /** Weapon space of the lower left corner, and pixels per unit. */ x0: number; z0: number; k: number; /** RGBA. */ data: Uint8ClampedArray<ArrayBuffer> }
 
 /** From the shade to the light. */
-const METAL = [[13, 26, 68], [25, 45, 105], [44, 76, 150], [96, 133, 190], [178, 203, 226]], WOOD = [[70, 34, 20], [112, 58, 30], [156, 88, 42], [196, 128, 68], [232, 182, 120]];
+const METAL = [[38, 43, 51], [66, 74, 85], [100, 111, 125], [146, 158, 172], [208, 217, 226]], WOOD = [[66, 40, 26], [104, 65, 40], [142, 92, 56], [178, 126, 80], [214, 170, 120]];
 const WARM = new Set(['gunwood', 'leather', 'wood', 'nylon']);
 /** Parts that are only seen while the hands work. */
 const HIDDEN = new Set(['shell', 'flash', 'round']);
@@ -15,13 +15,16 @@ const FOLD = 0.22;
 /** Samples along each side of a pixel. */
 const FINE = 2;
 
-/** Longest weapon with some air around it, in units, and the smallest scale of a drawing. */
-const LONGEST = 52, LEAST = 1;
-/** CSS pixels per unit at which the longest weapon fits into its half of the rack in a window of this size; `u` is a course of the wall. While an upright phone shows its keyboard, the window is wider than high and yet has no room beside the menu. */
-export const scaleIn = (width: number, height: number, u: number): number => Math.max(LEAST, Math.min(u * 0.8, (width > height ? width - 85 * u : width - 10 * u) / 2 / LONGEST));
+/** A weapon of this length, in units, fills this share of the width of its tile. Shorter ones are drawn shorter, but less so than they are, or a pistol would be a dot. The smallest scale of a drawing. */
+const LONG = 52, SHARE = 0.9, EVEN = 0.45, LEAST = 1;
+/** CSS pixels per unit for a weapon of this length in a tile of this width. */
+export const scaleIn = (tile: number, length: number): number => Math.max(LEAST, (tile * SHARE * (length / LONG) ** EVEN) / length);
+const seen = (g: PartKit) => [...g.parts].filter(([n]) => !HIDDEN.has(n)).map(([, p]) => p.kit);
+/** From the butt to the muzzle, in units. */
+export function lengthOf(g: PartKit): number { let a = Infinity, b = -Infinity; for (const { pos } of seen(g)) for (let i = 0; i < pos.length; i += 3) { a = Math.min(a, pos[i]!); b = Math.max(b, pos[i]!); } return b - a; }
 
 export function sideView(g: PartKit, k: number): Picture {
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; const kits = [...g.parts].filter(([n]) => !HIDDEN.has(n)).map(([, p]) => p.kit);
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; const kits = seen(g);
   for (const { pos } of kits) for (let i = 0; i < pos.length; i += 3) { x0 = Math.min(x0, pos[i]!); x1 = Math.max(x1, pos[i]!); z0 = Math.min(z0, pos[i + 2]!); z1 = Math.max(z1, pos[i + 2]!); }
   const rim = 1.5 / k; x0 -= rim; z0 -= rim; const w = Math.ceil((x1 + rim - x0) * k), h = Math.ceil((z1 + rim - z0) * k), W = w * FINE, H = h * FINE, s = k * FINE, near = new Float32Array(W * H).fill(Infinity), tone = new Uint8Array(W * H);
   for (const { pos, nor, idx, mats } of kits) for (let t = 0; t < idx.length; t += 3) {
