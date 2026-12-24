@@ -73,7 +73,7 @@ export class Menu {
   show(page: Page): void {
     this.look = () => {}; if (page === 'main' || page === 'pause' || page === 'room') this.home = page; const was = this.page, back = was && was !== 'trouble' && was !== this.home ? was : null; this.speak(); this.turn(page); this.root.hidden = page === 'buttons'; if (page === 'buttons') return;
     this.fill(page, page === 'settings' ? this.settings() : page === 'sign' ? this.sign() : page === 'rack' ? this.weapons() : page === 'maps' ? this.maps() : page === 'bots' || page === 'rules' ? this.match(page === 'rules') : page === 'friend' ? this.friend() : page === 'room' ? this.room() : page === 'pause' ? this.pause() : page === 'side' ? this.choose() : this.first(), page === 'pause' ? null : this.top(page));
-    if (page === 'rack') this.fit(); this.look(); if (this.sorry) { this.tell(say(this.sorry)); this.sorry = null; }
+    this.fit(); this.look(); if (this.sorry) { this.tell(say(this.sorry)); this.sorry = null; }
     // back from a page: to the button that led there; else to what is chosen or leads on. A finger needs no place to start from
     const { root } = this, up = back !== null && (page === this.home || this.up(back) === page), at = up ? root.querySelector<HTMLElement>(`.page [data-to=${back}]`) ?? root.querySelector<HTMLElement>(`[data-to=${back}]`) : root.querySelector<HTMLElement>('[data-start]') ?? root.querySelector<HTMLElement>('.go') ?? root.querySelector<HTMLElement>('.page button'); if (up || !this.touch) at?.focus({ preventScroll: true });
   }
@@ -81,8 +81,8 @@ export class Menu {
   private speak(): void { document.documentElement.lang = this.s.language; setLanguage(this.s.language); }
   /** Says something for a moment, over whatever page there is. */
   private tell(text: string): void { clearTimeout(this.quiet); this.word.textContent = text; this.root.append(this.word); this.quiet = window.setTimeout(() => this.word.remove(), STAYS); }
-  /** The screen has another shape. A field in which somebody types stays in sight when the keyboard takes its part of the screen. */
-  fit(): void { const tile = this.root.querySelector<HTMLElement>('.gun'); if (tile?.clientWidth) this.gallery.fit(tile.clientWidth); const at = document.activeElement; if (at instanceof HTMLInputElement && at.matches('[type=text], [type=password], :not([type])')) at.scrollIntoView({ block: 'nearest' }); }
+  /** The page is new, or the screen has another shape. In a row of towns that is wider than the screen the chosen one comes to the middle; a field in which somebody types stays in sight when the keyboard takes its part. */
+  fit(): void { const tile = this.root.querySelector<HTMLElement>('.gun'); if (tile?.clientWidth) this.gallery.fit(tile.clientWidth); const town = this.root.querySelector('.town[aria-pressed=true]'), row = town?.parentElement; if (row) { const a = town!.getBoundingClientRect(), b = row.getBoundingClientRect(); row.scrollLeft += a.left + a.width / 2 - b.left - b.width / 2; } const at = document.activeElement; if (at instanceof HTMLInputElement && at.matches('[type=text], [type=password], :not([type])')) at.scrollIntoView({ block: 'nearest' }); }
   hide(): void { this.turn(null); this.root.hidden = true; }
   /** `why`: the reason in the words of the machine, so that a picture of the screen tells enough to repair it. */
   trouble(key: TextKey, why = ''): void { this.turn('trouble'); this.speak(); this.root.hidden = false; const p = el('p', 'lead', say(key)); p.setAttribute('role', 'alert'); this.fill('trouble', [el('section', 'panel', p, button('go', () => this.d.reload(), say('reload')), why ? el('p', 'why', why) : null, this.tongues(() => this.trouble(key, why)))], null); }
