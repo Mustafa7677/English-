@@ -64,21 +64,23 @@ export function sell(f: Fighter, id: Ware): boolean {
 
 export interface Taste { /** Likes the long rifle, if there is money for it. */ sniper?: boolean; /** What a round of saving has to leave. */ keep?: number; /** Any whole number: people do not all begin with the same. */ n?: number }
 /** Guns from the best to the cheapest. */
-const DOWN: Readonly<Record<number, readonly Ware[]>> = { [TEAM.ATT]: ['qasqyr', 'tarlan', 'saryshaian', 'ara', 'susar'], [TEAM.DEF]: ['sunqar', 'tarpan', 'saryshaian', 'ara', 'susar'] };
+const DOWN: Readonly<Record<number, readonly Ware[]>> = { [TEAM.ATT]: ['qasqyr', 'tarlan', 'saryshaian', 'ara', 'aibalta'], [TEAM.DEF]: ['sunqar', 'tarpan', 'saryshaian', 'ayu', 'susar'] };
+/** Better pistols: the handy one and the heavy one. */
+const HAND: Readonly<Record<number, readonly [Ware, Ware]>> = { [TEAM.ATT]: ['aibalta', 'aibalta'], [TEAM.DEF]: ['susar', 'aibalta'] };
 const FIRE: Readonly<Record<number, Ware>> = { [TEAM.ATT]: 'molotov', [TEAM.DEF]: 'incendiary' };
 /** What 800 are good for: a vest, a better pistol, grenades, or the tools. */
-const FIRST: Readonly<Record<number, readonly (readonly Ware[])[]>> = { [TEAM.ATT]: [['vest'], ['susar', 'flash'], ['smoke', 'flash', 'flash'], ['vest'], ['aibalta']], [TEAM.DEF]: [['vest'], ['tools', 'smoke'], ['susar', 'he'], ['vest'], ['tools', 'flash', 'flash']] };
+const FIRST: Readonly<Record<number, readonly (readonly Ware[])[]>> = { [TEAM.ATT]: [['vest'], ['he', 'smoke', 'flash'], ['smoke', 'flash', 'flash'], ['vest'], ['aibalta']], [TEAM.DEF]: [['vest'], ['tools', 'smoke'], ['susar', 'he'], ['vest'], ['tools', 'flash', 'flash']] };
 /** What somebody with these pockets should take in such a round, in this order. */
 export function basket(p: Pockets, plan: Plan, o: Taste = {}): Ware[] {
   const q: Pockets = { ...p, guns: [...p.guns], nades: { ...p.nades } }, out: Ware[] = [], n = o.n ?? 0, rifle = RIFLE[q.team]!;
   const get = (id: Ware, keep = 0): boolean => { if (refuse(q, id) || q.money - priceOf(q, id) < keep) return false; q.money -= priceOf(q, id); if (id === 'tools') q.tools = true; else if (id === 'vest') q.armor = 100; else if (id === 'helmet') { q.armor = 100; q.helmet = true; } else if (weapon(id).grenade) q.nades[id] = (q.nades[id] ?? 0) + 1; else q.guns[weapon(id).slot - 1] = id; out.push(id); return true; };
   const armor = (keep = 0): void => { if (!get('helmet', keep)) get('vest', keep); }, bare = q.armor < 60;
   if (plan === 'pistol') { for (const id of FIRST[q.team]![n % 5]!) get(id); return out; }
-  if (plan === 'eco') { const keep = o.keep ?? needOf(q.team) - consolation(2); if (!q.guns[0] && (q.guns[1] === null || startKit(q.team).includes(q.guns[1]))) get('susar', keep); if (!q.nades.flash) get('flash', keep + 300); return out; }
+  if (plan === 'eco') { const keep = o.keep ?? needOf(q.team) - consolation(2); if (!q.guns[0] && (q.guns[1] === null || startKit(q.team).includes(q.guns[1]))) get(HAND[q.team]![0], keep); if (!q.nades.flash) get('flash', keep + 300); return out; }
   // ---- a gun, with something left for a vest
   const spare = bare ? MONEY.vest : 0, poor = q.guns[0] !== null && ![rifle, 'naizagai', 'bura'].includes(q.guns[0]);
   if (o.sniper && q.guns[0] !== 'naizagai' && q.money >= weapon('naizagai').price + spare + (q.guns[0] && !poor ? 2500 : 0)) get('naizagai'); else if (!q.guns[0]) { if (plan === 'full' && n % 4 === 3 && q.money > needOf(q.team) + 1500 && q.team === TEAM.DEF) get('tarpan'); else for (const id of DOWN[q.team]!) if (get(id, spare)) break; } else if (poor && q.money >= needOf(q.team) + 600) get(rifle);
   // ---- then what keeps one alive, and what helps the others
   if (bare || !q.helmet) armor(); if (q.guns[0] || plan === 'full') { if (n % 2 === 0) get('tools', 200); get('smoke'); get('flash'); get('tools'); get(n % 2 ? 'he' : FIRE[q.team]!); get('flash'); get(n % 2 ? FIRE[q.team]! : 'he'); } else { get('flash'); get('tools'); }
-  if (q.armor < 100) get('vest', 1500); if (q.guns[1] === null || (startKit(q.team).includes(q.guns[1]) && q.money > 4000)) get(n % 2 ? 'susar' : 'aibalta'); return out;
+  if (q.armor < 100) get('vest', 1500); if (q.guns[1] === null || (startKit(q.team).includes(q.guns[1]) && q.money > 4000)) get(HAND[q.team]![n % 2 ? 0 : 1]!); return out;
 }

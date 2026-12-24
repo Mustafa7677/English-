@@ -19,7 +19,7 @@ describe('five against five', () => {
     const p = five(), { m } = p, at = { ...m.player.pos }; p.wait(1.5); p.log.length = 0; p.yaw = 10; p.wait(0.5, B.FWD | B.FIRE); expect(dist(m.player.pos, at)).toBeLessThan(1); expect(m.me.yaw).toBe(10); expect(p.of('fire')).toHaveLength(0); p.tick(B.INSPECT); expect(p.of('inspect')).toHaveLength(1); m.tick({ buttons: 0, pressed: 0, yaw: 0, pitch: 0, select: 3 }); expect(inHand(m.arms).w.id).toBe('qanjar');
   });
   it('need not wait when all people have said that they are ready', () => { const p = five(); p.wait(2); expect(p.s.left).toBeCloseTo(BOMB.ready - 2, 1); p.m.me.ready = true; p.tick(0, 2); expect(p.s.left).toBeLessThanOrEqual(BOMB.prompt); p.wait(BOMB.prompt + 0.1); expect(p.s.stage).toBe('hunt'); round(p, DEFEND); expect(p.m.me.ready, 'for one round only').toBe(false); expect(p.s.left).toBeGreaterThan(BOMB.ready - 0.5); });
-  it('have only the rounds that they carry', () => { const p = five().go(), c = inHand(p.m.arms); expect([c.mag, c.reserve]).toEqual([18, 72]); c.mag = 3; p.tick(B.RELOAD).wait(3.5); expect([c.mag, c.reserve]).toEqual([18, 57]); });
+  it('have only the rounds that they carry', () => { const p = five().go(), c = inHand(p.m.arms); expect([c.mag, c.reserve]).toEqual([20, 60]); c.mag = 3; p.tick(B.RELOAD).wait(3.5); expect([c.mag, c.reserve]).toEqual([20, 43]); });
 });
 
 describe('the stall in a round', () => {

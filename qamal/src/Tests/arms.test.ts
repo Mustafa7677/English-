@@ -59,12 +59,12 @@ describe('ammunition', () => {
   it('runs out, then the weapon reloads by itself', () => {
     const r = new Range('qasqyr').ready().wait(3.2, B.FIRE), f = r.of('fire');
     expect(f).toHaveLength(30); expect(f[28]!.last).toBe(false); expect(f[29]!.last).toBe(true); expect(r.gun.mag).toBe(0);
-    expect(r.of('reload')[0]).toMatchObject({ empty: true, dur: 3.2 });
+    expect(r.of('reload')[0]).toMatchObject({ empty: true, dur: weapon('qasqyr').time.reloadEmpty });
     r.wait(3.4); expect(r.gun.mag).toBe(30); expect(r.gun.reserve).toBe(60); expect(r.s.phase).toBe('ready');
   });
   it('tops up a started magazine and only takes what is missing', () => {
     const r = new Range('qasqyr').ready().wait(0.95, B.FIRE), shot = r.of('fire').length; r.tick(B.RELOAD).wait(2.6);
-    expect(shot).toBeGreaterThan(8); expect(r.of('reload')[0]).toMatchObject({ empty: false, dur: 2.45 });
+    expect(shot).toBeGreaterThan(8); expect(r.of('reload')[0]).toMatchObject({ empty: false, dur: weapon('qasqyr').time.reload });
     expect(r.gun.mag).toBe(30); expect(r.gun.reserve).toBe(90 - shot);
   });
   it('cannot shoot while reloading and does not reload a full magazine', () => {

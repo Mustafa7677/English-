@@ -95,8 +95,8 @@ describe('bots and grenades', () => {
   it('change to the gun when somebody comes into view', () => { let won = 0; for (let s = 1; s <= 10; s++) { const { m, bot, log } = meet(2, 260, 90, s); equip(bot.arms, 'he'); m.brains.get(bot)!.wake(); run(m, 0.6); expect(inHand(bot.arms).w.grenade, `seed ${s}`).toBeUndefined(); run(m, 5, () => bot.kills > 0); won += bot.kills; expect(log.filter((e) => e.type === 'burst')).toHaveLength(0); } expect(won).toBeGreaterThan(7); });
 
   it('use them now and then in a match, to some effect', () => {
-    const { m, log } = make({ bots: 9, level: 2 }, 6); m.me.dead = 1e9; let blind = 0; const was = new Map<Fighter, number>(); run(m, 120, () => { for (const f of m.people) { if (f.blind > (was.get(f) ?? 0) + 0.5) blind++; was.set(f, f.blind); } return false; });
+    let blind = 0; const log: GameEvent[] = []; for (const seed of [6, 2]) { const x = make({ bots: 9, level: 2 }, seed), was = new Map<Fighter, number>(); x.m.me.dead = 1e9; run(x.m, 120, () => { for (const f of x.m.people) { if (f.blind > (was.get(f) ?? 0) + 0.5) blind++; was.set(f, f.blind); } return false; }); log.push(...x.log); }
     const bursts = log.filter((e) => e.type === 'burst').length, kills = log.filter((e) => e.type === 'kill'), by = kills.filter((k) => k.type === 'kill' && k.w?.grenade), own = by.filter((k) => k.type === 'kill' && k.by === k.who).length, text = `bursts ${bursts}, kills ${kills.length}, by grenades ${by.length}, own ${own}, blinded ${blind}`;
-    expect(bursts, text).toBeGreaterThan(10); expect(bursts, text).toBeLessThan(150); expect(kills.length, text).toBeGreaterThan(20); expect(by.length / kills.length, text).toBeLessThan(0.35); expect(own, text).toBeLessThan(3); expect(blind, text).toBeGreaterThan(1);
+    expect(bursts, text).toBeGreaterThan(20); expect(bursts, text).toBeLessThan(300); expect(kills.length, text).toBeGreaterThan(40); expect(by.length / kills.length, text).toBeLessThan(0.35); expect(own, text).toBeLessThan(5); expect(blind, text).toBeGreaterThan(2);
   });
 });

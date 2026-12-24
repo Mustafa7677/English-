@@ -18,7 +18,7 @@ const OPEN = v3(-350, -1300, 0), far = v3(-350, -900, 0);
 
 describe('things on the ground', () => {
   it('are left by those who fall: the best gun, a grenade and the tools, on ground that can be reached', () => {
-    const { p, foe } = start(); arm(foe, 'sunqar', 'flash', 'smoke'); foe.tools = true; foe.arms.items[0]!.mag = 7; p.put(foe, OPEN).tick(0, 3).fell(foe).tick(); const l = p.m.loot.things; expect(names(l)).toHaveLength(3); expect(names(l)).toEqual(expect.arrayContaining(['sunqar', 'tools'])); expect(l.find((t) => t.w?.id === 'sunqar')).toMatchObject({ mag: 7, reserve: 90 }); for (const t of l) { expect(dist(t.p, OPEN)).toBeLessThan(80); expect(p.m.nav!.find(t.p, 40)).not.toBeNull(); } expect(new Set(l.map((t) => t.id)).size).toBe(3); expect(p.of('loot')).toHaveLength(3);
+    const { p, foe } = start(); arm(foe, 'sunqar', 'flash', 'smoke'); foe.tools = true; foe.arms.items[0]!.mag = 7; p.put(foe, OPEN).tick(0, 3).fell(foe).tick(); const l = p.m.loot.things; expect(names(l)).toHaveLength(3); expect(names(l)).toEqual(expect.arrayContaining(['sunqar', 'tools'])); expect(l.find((t) => t.w?.id === 'sunqar')).toMatchObject({ mag: 7, reserve: 120 }); for (const t of l) { expect(dist(t.p, OPEN)).toBeLessThan(80); expect(p.m.nav!.find(t.p, 40)).not.toBeNull(); } expect(new Set(l.map((t) => t.id)).size).toBe(3); expect(p.of('loot')).toHaveLength(3);
     const q = start(); q.p.put(q.foe, OPEN).tick(0, 3).fell(q.foe).tick(); expect(names(q.p.m.loot.things), 'a pistol, if there is nothing better').toEqual(['torgai']);
   });
   it('are taken by walking over them, but only into an empty place', () => {
