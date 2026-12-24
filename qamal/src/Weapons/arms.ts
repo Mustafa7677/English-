@@ -62,8 +62,8 @@ export function newArms(defs: readonly WeaponDef[]): ArmsState {
 }
 export const carried = (w: WeaponDef): Carried => ({ w, mag: w.grenade ? w.max : w.mag, reserve: w.reserve });
 export const inHand = (s: ArmsState): Carried => s.items[s.active]!;
-/** Can it be taken in hand? A grenade only while one is left. */
-export const usable = (i: Carried): boolean => !i.w.grenade || i.mag > 0;
+/** Can it be taken in hand? A grenade only while one is left, a stun gun only with its charge. */
+export const usable = (i: Carried): boolean => !(i.w.grenade || once(i.w)) || i.mag > 0;
 export const speedOf = (s: ArmsState): number => { const w = inHand(s).w; return s.zoom > 0 ? w.speedScoped : w.speed; };
 /** Place of a weapon among the rest: guns, the blade, then grenades in the order of their keys. */
 const RANK = ['he', 'flash', 'smoke', 'molotov', 'incendiary', 'decoy'], rank = (w: WeaponDef): number => (w.grenade ? KIND + RANK.indexOf(w.id) : codeOf(w));
@@ -101,7 +101,7 @@ const begin = (s: ArmsState, p: ArmsPhase, dur: number): void => { s.phase = p; 
 /** Something else than what is in the hands is asked for. */
 function choose(s: ArmsState, select: number, c: ArmsContext): void {
   const n = s.items.length, now = inHand(s).w.grenade ? s.active : -1; let i = -1;
-  if (select >= KIND) i = s.items.findIndex((x) => x.w.n === select - KIND && usable(x)); else if (select !== SLOT.UTILITY) { i = s.items.findIndex((x) => codeOf(x.w) === select); if (i === s.active) i = s.items.findIndex((x, k) => k !== i && x.w.slot === select); } else for (let k = 1; k <= n && i < 0; k++) { const j = (now + k + n) % n; if (s.items[j]!.w.grenade && s.items[j]!.mag > 0) i = j; }
+  if (select >= KIND) i = s.items.findIndex((x) => x.w.n === select - KIND && usable(x)); else if (select !== SLOT.UTILITY) { i = s.items.findIndex((x) => codeOf(x.w) === select && usable(x)); if (i === s.active) i = s.items.findIndex((x, k) => k !== i && x.w.slot === select && usable(x)); } else for (let k = 1; k <= n && i < 0; k++) { const j = (now + k + n) % n; if (s.items[j]!.w.grenade && s.items[j]!.mag > 0) i = j; }
   if (i < 0 || i === s.active) return; if (s.phase === 'throw' && !s.loaded) s.then = i; else take(s, i, c);
 }
 /** Takes something else and remembers what the hands go back to. */

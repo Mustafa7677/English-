@@ -15,10 +15,11 @@ describe.each(MAP_IDS)('bots with the bomb in %s', (town) => {
 
   it('defuse it when nobody hinders them', () => { for (const id of ['A', 'B'] as const) { const f = new Field(town, 0, 4, 7).plant(id), { s } = f; f.until(() => s.stage === 'over', BOMB.fuse + 1); expect([s.winner, s.cause], id).toEqual([2, 'defused']); } });
 
+  // money carries over, so the rounds of one match hang together and a single match says little: up to ten of them, until each side has won one round in eight
   it('have rounds that either side can win', () => {
-    const won = [0, 0], why = new Map<string, number>(); let long = 0, sum = 0; for (const seed of [11, 12]) { const f = new Field(town, 4, 4, seed), { s } = f; for (let r = 0; r < 6; r++) { sum += f.until(() => s.stage === 'over', 200); won[s.winner - 1]!++; why.set(s.cause!, (why.get(s.cause!) ?? 0) + 1); f.until(() => s.stage === 'ready', 20); f.until(() => s.stage === 'hunt', 20); long++; } }
-    const text = `${won.join(' : ')}, ${[...why].map(([k, n]) => `${k} ${n}`).join(', ')}, ${(sum / long).toFixed(0)} s each`; expect(won[0], text).toBeGreaterThan(1); expect(won[1], text).toBeGreaterThan(1); expect(sum / long, text).toBeGreaterThan(18);
-  });
+    const MATCHES = 10, ENOUGH = (MATCHES * 6) / 8, won = [0, 0], why = new Map<string, number>(); let long = 0, sum = 0; for (let seed = 11; seed < 11 + MATCHES && Math.min(...won) < ENOUGH; seed++) { const f = new Field(town, 4, 4, seed), { s } = f; for (let r = 0; r < 6; r++) { sum += f.until(() => s.stage === 'over', 200); won[s.winner - 1]!++; why.set(s.cause!, (why.get(s.cause!) ?? 0) + 1); f.until(() => s.stage === 'ready', 20); f.until(() => s.stage === 'hunt', 20); long++; } }
+    const text = `${won.join(' : ')}, ${[...why].map(([k, n]) => `${k} ${n}`).join(', ')}, ${(sum / long).toFixed(0)} s each`; expect(won[0], text).toBeGreaterThan(ENOUGH); expect(won[1], text).toBeGreaterThan(ENOUGH); expect(sum / long, text).toBeGreaterThan(18);
+  }, 240_000);
 });
 
 describe('bots with the bomb', () => {

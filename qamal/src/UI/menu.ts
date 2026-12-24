@@ -16,7 +16,7 @@ import { sideOf } from './lines.ts';
 import { benchesOf, type Bench, type Guest } from './lobby.ts';
 import { sign, type SignName } from './signs.ts';
 import { steer, type Way } from './steer.ts';
-import { language, percent, say, setLanguage, type TextKey } from './text.ts';
+import { language, number, percent, say, setLanguage, type TextKey } from './text.ts';
 
 export type Page = 'main' | 'side' | 'pause' | 'settings' | 'sign' | 'buttons' | 'rack' | 'maps' | 'bots' | 'friend' | 'rules' | 'room';
 /** Pages that are reached from another one than the first. */
@@ -222,4 +222,3 @@ export class Menu {
 }
 /** A mouse with the button that is meant. */
 function mouse(side: 'leftButton' | 'rightButton'): HTMLElement { const e = el('span', side === 'leftButton' ? 'mouse' : 'mouse right'); e.setAttribute('role', 'img'); e.setAttribute('aria-label', say(side)); e.title = say(side); e.innerHTML = '<svg viewBox="0 0 16 22"><path d="M7.4 1.1A6.6 6.6 0 001.4 7.6V9h6z"/><rect x="1.4" y="1" width="13.2" height="20" rx="6.6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>'; return e; }
-const number = (v: number, digits: number): string => v.toLocaleString(language() === 'en' ? 'en-US' : 'ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits });

@@ -1,63 +1,86 @@
-/** The stall as a page over the game: five columns of things, bought with a tap, a click or two digits. */
+/** The stall as a page over the game: five columns of things, bought with a tap, a click or two digits, for oneself or for somebody of the own side. */
+import { HU_MM } from '../Config/index.ts';
 import type { Fighter } from '../Game/fighter.ts';
 import type { Match } from '../Game/match.ts';
-import type { Ware } from '../Game/shop.ts';
+import type { Loadout, Ware } from '../Game/shop.ts';
 import { isWeapon, weapon } from '../Weapons/defs.ts';
 import { button, el, press, put } from './dom.ts';
+import { nameOf } from './lines.ts';
 import { shape, sign } from './signs.ts';
-import { Digits, stallOf, tap, type Stall as View, type Tile } from './stallMath.ts';
-import { nameFor, say, type TextKey } from './text.ts';
+import { Digits, mainOf, matesOf, needy, stallOf, tap, type Stall as View, type Tile } from './stallMath.ts';
+import { nameFor, number, say, type TextKey } from './text.ts';
 
-const PLANS: Readonly<Record<NonNullable<View['plan']>, TextKey>> = { pistol: 'pistol', eco: 'eco', force: 'force', full: 'fullBuy', last: 'last' };
+const PLANS: Readonly<Record<NonNullable<View['plan']>, TextKey>> = { pistol: 'pistol', eco: 'eco', force: 'force', full: 'fullBuy', last: 'last' }, WHY: Partial<Record<NonNullable<Tile['why']>, TextKey>> = { money: 'whyMoney', full: 'whyFull', own: 'whyOwn' };
 /** Seconds between two looks at what has changed, and when the time that is left turns red. */
 const EVERY = 0.1, SHORT = 8;
 /** What something from the stall is called. */
 export const wareName = (id: Ware): string => (isWeapon(id) ? nameFor(weapon(id)) : say(id as 'vest' | 'helmet' | 'tools'));
 export const cash = (n: number): string => `$${n}`;
-export interface StallDeeds { buy(id: Ware): boolean; sell(id: Ware): boolean; /** The player needs no more time. */ ready(): void; close(): void; signal(kind: 'press'): void }
+export interface StallDeeds { buy(id: Ware): boolean; sell(id: Ware): boolean; /** Buys a gun for somebody of the own side. */ gift(o: Fighter, id: Ware): boolean; /** What the player wants to have in the stall. */ loadout(): Loadout; /** The player needs no more time. */ ready(): void; close(): void; signal(kind: 'press'): void }
 interface Shown { root: HTMLElement; main: HTMLButtonElement; undo: HTMLButtonElement; price: HTMLElement; many: HTMLElement }
+interface Chip { root: HTMLButtonElement; name: HTMLElement; money: HTMLElement; gun: HTMLElement }
+/** Things that are taken all at once, with the key for them. */
+type Lot = 'kit' | 'again'; const KEYS: Readonly<Record<Lot, string>> = { kit: 'F3', again: 'F4' };
 
 export class Stall {
-  readonly root = el('section', 'stall'); private deeds: StallDeeds; private touch: boolean; private digits = new Digits(); private view: View | null = null; /** What the page has been built for. */ private built = ''; private next = 0;
-  private money = el('b', 'cash'); private plan = el('span', 'plan'); private left = el('b', 'left'); private word = el('span'); private cost = el('b', 'cash'); private kit = el('button', 'kit', this.word, this.cost); private go = el('button', 'ready'); private shut = el('button', 'shut', sign('back')); private shelves = el('div', 'shelves'); private tiles = new Map<Ware, Shown>(); private heads: HTMLElement[] = [];
+  readonly root = el('section', 'stall'); private deeds: StallDeeds; private touch: boolean; private digits = new Digits(); private view: View | null = null; /** What the page has been built for. */ private built = ''; private next = 0; private m: Match | null = null; /** Who is to have what is bought; null for the player. */ private mate: Fighter | null = null;
+  private money = el('b', 'cash'); private plan = el('span', 'plan'); private least = el('span', 'least'); private left = el('b', 'left'); private lots: Record<Lot, { root: HTMLButtonElement; word: HTMLElement; cost: HTMLElement }>; private forWord = el('span'); private give: HTMLButtonElement; private mates = el('div', 'mates'); private chips = new Map<Fighter, Chip>(); private go = el('button', 'ready'); private shut = el('button', 'shut', sign('back')); private shelves = el('div', 'shelves'); private tiles = new Map<Ware, Shown>(); private heads: HTMLElement[] = [];
   constructor(deeds: StallDeeds, touch: boolean) {
-    this.deeds = deeds; this.touch = touch; this.root.hidden = true; this.root.setAttribute('role', 'dialog'); for (const [b, act] of [[this.kit, () => this.take()], [this.go, () => deeds.ready()], [this.shut, () => deeds.close()]] as const) { b.type = 'button'; press(b, () => { deeds.signal('press'); act(); }); }
-    this.root.append(el('header', '', this.shut, el('div', 'purse', this.money, this.plan), this.left, this.kit, this.go), this.shelves);
+    this.deeds = deeds; this.touch = touch; this.root.hidden = true; this.root.setAttribute('role', 'dialog'); const key = (k: string): HTMLElement | null => (touch ? null : el('kbd', '', k));
+    const lot = (w: Lot): Stall['lots'][Lot] => { const word = el('span'), cost = el('b', 'cash'); return { root: el('button', w, key(KEYS[w]), w === 'again' ? sign('again') : null, word, cost), word, cost }; }; this.lots = { kit: lot('kit'), again: lot('again') }; this.give = el('button', 'give', key('G'), sign('people'), this.forWord);
+    for (const [b, act] of [[this.lots.kit.root, () => this.take('kit')], [this.lots.again.root, () => this.take('again')], [this.give, () => this.turnTo(this.mate ? null : this.first())], [this.go, () => deeds.ready()], [this.shut, () => deeds.close()]] as const) { b.type = 'button'; press(b, () => { deeds.signal('press'); act(); }); }
+    this.root.append(el('header', '', this.shut, el('div', 'purse', this.money, this.plan, this.least), this.left, this.give, this.mates, this.lots.again.root, this.lots.kit.root, this.go), this.shelves);
   }
   get open(): boolean { return !this.root.hidden; }
-  show(m: Match, f: Fighter): void { this.digits.back(); this.root.hidden = false; this.frame(m, f, 0); }
-  hide(): void { this.root.hidden = true; this.view = null; this.next = 0; }
+  show(m: Match, f: Fighter): void { this.digits.back(); this.mate = null; this.root.hidden = false; this.frame(m, f, 0); }
+  hide(): void { this.root.hidden = true; this.view = this.m = this.mate = null; this.next = 0; }
   /** Another language was chosen. */
-  relabel(): void { this.built = ''; }
+  relabel(): void { this.built = ''; this.chips.clear(); }
 
   /** Call for every picture while it is open; `t` is any clock in seconds. */
   frame(m: Match, f: Fighter, t: number): void {
-    if (!this.open || (t && t < this.next)) return; this.next = t + EVERY; const v = (this.view = stallOf(m, f)); if (!v) return; const key = v.columns.map((c) => c.tiles.map((x) => x.id).join()).join(); if (key !== this.built) { this.built = key; this.build(v); }
-    put(this.money, cash(v.money)); put(this.plan, v.plan ? say(PLANS[v.plan]) : ''); put(this.left, v.left === null ? '' : say('stallLeft', Math.ceil(v.left))); this.left.classList.toggle('short', v.left !== null && v.left < SHORT); this.kit.hidden = !v.kit.list.length; put(this.cost, cash(v.kit.cost)); this.go.hidden = !['ready', 'warm'].includes(m.siege!.stage) || f.ready;
+    if (!this.open || (t && t < this.next)) return; this.next = t + EVERY; this.m = m; const all = m.warm ? [] : matesOf(m, f); if (this.mate && !all.includes(this.mate)) this.mate = null; const v = (this.view = stallOf(m, f, this.deeds.loadout(), this.mate)); if (!v) return; const key = v.columns.map((c) => c.tiles.map((x) => x.id).join()).join(); if (key !== this.built) { this.built = key; this.build(v); }
+    put(this.money, cash(v.money)); put(this.plan, v.plan ? say(PLANS[v.plan]) : ''); put(this.least, v.next === null ? '' : say('stallNext', cash(v.next))); put(this.left, v.left === null ? '' : say('stallLeft', Math.ceil(v.left))); this.left.classList.toggle('short', v.left !== null && v.left < SHORT);
+    for (const w of ['kit', 'again'] as const) { const o = this.lots[w], b = v[w]; o.root.hidden = !!this.mate || !b.list.length || (w === 'again' && b.list.join() === v.kit.list.join()); put(o.cost, cash(b.cost)); } this.go.hidden = !!this.mate || !['ready', 'warm'].includes(m.siege!.stage) || f.ready;
+    this.give.hidden = !all.length; this.give.setAttribute('aria-pressed', String(!!this.mate)); this.mates.hidden = !this.mate; if (this.mate) this.crowd(m, all);
     for (const c of v.columns) for (const x of c.tiles) this.paint(this.tiles.get(x.id)!, x); this.heads.forEach((h, i) => h.classList.toggle('on', this.digits.column === i + 1));
   }
   private build(v: View): void {
-    this.tiles.clear(); this.heads = []; this.root.setAttribute('aria-label', say('stall')); this.shut.setAttribute('aria-label', say('stallClose')); put(this.word, say('stallKit')); put(this.go, say('stallReady'));
+    this.tiles.clear(); this.heads = []; this.root.setAttribute('aria-label', say('stall')); this.shut.setAttribute('aria-label', say('stallClose')); put(this.lots.kit.word, say('stallKit')); put(this.lots.again.word, say('stallAgain')); this.lots.again.root.title = say('stallAgain'); this.give.title = say('stallMate'); put(this.forWord, say('stallMate')); this.give.setAttribute('aria-label', say('stallMate')); put(this.go, say('stallReady'));
     this.shelves.replaceChildren(...v.columns.map((c, i) => { const h = el('h3', '', this.touch ? null : el('kbd', '', String(i + 1)), say(c.id)); this.heads.push(h); return el('section', 'shelf', h, ...c.tiles.map((x) => this.tile(x))); }));
   }
   private tile(x: Tile): HTMLElement {
-    const price = el('span', 'cash'), many = el('i', 'many'), name = wareName(x.id), main = el('button', 'main', shape(x.id), el('b', '', name), price), undo = button('undo', () => {}, sign('undo')), root = el('div', 'ware', main, many, undo, this.touch ? null : el('kbd', '', String(x.key))); main.type = 'button'; main.dataset.id = x.id; undo.setAttribute('aria-label', `${say('giveBack')}: ${name}`);
+    const price = el('span', 'cash'), many = el('i', 'many'), name = wareName(x.id), fast = x.speed === null ? null : number((x.speed * HU_MM) / 1000, 1), pace = fast === null ? null : el('small', 'pace', sign('run'), fast), main = el('button', 'main', shape(x.id), el('b', '', name), price), undo = button('undo', () => {}, sign('undo')), root = el('div', 'ware', main, pace, many, undo, this.touch ? null : el('kbd', '', String(x.key))); main.type = 'button'; main.dataset.id = x.id; undo.setAttribute('aria-label', `${say('giveBack')}: ${name}`); if (fast !== null) pace!.setAttribute('aria-label', say('stallPace', fast));
     press(main, () => this.tap(x.id)); press(undo, () => this.back(x.id)); main.addEventListener('contextmenu', (e) => { e.preventDefault(); this.back(x.id); }); this.tiles.set(x.id, { root, main, undo, price, many }); return root;
   }
   private paint(o: Shown, x: Tile): void {
-    const has = x.why === 'have'; o.root.className = `ware${x.many ? ' has' : ''}${x.why === 'money' ? ' dear' : ''}${x.why === 'full' ? ' none' : ''}`; if (!has) put(o.price, cash(x.price)); else if (!o.price.firstElementChild) o.price.replaceChildren(sign('check')); if (has) o.main.setAttribute('aria-description', say('whyHave')); else o.main.removeAttribute('aria-description'); put(o.many, x.many > 1 ? `×${x.many}` : ''); o.undo.hidden = !x.back; o.main.setAttribute('aria-disabled', String(!tap(x))); o.main.title = x.why === 'money' ? say('whyMoney') : x.why === 'full' ? say('whyFull') : '';
+    const has = x.why === 'have', why = x.why && WHY[x.why]; o.root.className = `ware${x.many ? ' has' : ''}${x.why === 'money' ? ' dear' : ''}${x.why === 'full' || x.why === 'own' ? ' none' : ''}`; if (!has) put(o.price, cash(x.price)); else if (!o.price.firstElementChild) o.price.replaceChildren(sign('check')); if (has) o.main.setAttribute('aria-description', say('whyHave')); else o.main.removeAttribute('aria-description'); put(o.many, x.many > 1 ? `×${x.many}` : ''); o.undo.hidden = !x.back; o.main.setAttribute('aria-disabled', String(!tap(x))); o.main.title = why ? say(why) : '';
   }
+
+  // ---------------------------------------------------------------- for somebody else
+  private first(): Fighter | null { return this.m && needy(this.m, this.m.me); }
+  private turnTo(o: Fighter | null): void { this.mate = o; this.next = 0; }
+  /** The own side: who they are, what they can pay themselves, and what they hold. */
+  private crowd(m: Match, l: readonly Fighter[]): void {
+    if (l.length !== this.chips.size || l.some((o) => !this.chips.has(o))) { this.chips.clear(); this.mates.replaceChildren(...l.map((o) => { const name = el('b', '', nameOf(o)), money = el('span', 'cash'), gun = el('i', 'gun'), root = el('button', 'mate', name, money, gun); root.type = 'button'; press(root, () => { this.deeds.signal('press'); this.turnTo(o); }); this.chips.set(o, { root, name, money, gun }); return root; })); }
+    for (const [o, c] of this.chips) { const id = mainOf(m, o) ?? ''; c.root.setAttribute('aria-pressed', String(o === this.mate)); put(c.money, cash(o.money)); if (c.gun.dataset.id !== id) { c.gun.dataset.id = id; c.gun.replaceChildren(...(id ? [shape(id)] : [])); } }
+  }
+
+  // ---------------------------------------------------------------- deeds
   private of(id: Ware): Tile | undefined { return this.view?.columns.flatMap((c) => c.tiles).find((t) => t.id === id); }
   /** What is not possible: the thing that was meant shakes its head. */
   private no(id: Ware): void { this.tiles.get(id)?.root.animate([{ translate: '0' }, { translate: '-4px' }, { translate: '4px' }, { translate: '0' }], 160); }
-  private tap(id: Ware): void { const t = this.of(id), what = t && tap(t); if (!what || !(what === 'buy' ? this.deeds.buy(id) : this.deeds.sell(id))) this.no(id); this.next = 0; }
+  private tap(id: Ware): void { const t = this.of(id), what = t && tap(t); if (!what || !(this.mate ? this.deeds.gift(this.mate, id) : what === 'buy' ? this.deeds.buy(id) : this.deeds.sell(id))) this.no(id); this.next = 0; }
   private back(id: Ware): void { if (!this.of(id)?.back || !this.deeds.sell(id)) this.no(id); this.next = 0; }
-  /** Everything at once that suits the plan. */
-  private take(): void { for (const id of this.view?.kit.list ?? []) this.deeds.buy(id); this.next = 0; }
+  /** Everything at once that suits the plan, or that was bought last time. */
+  private take(w: Lot): void { if (!this.mate) for (const id of this.view?.[w].list ?? []) this.deeds.buy(id); this.next = 0; }
+  /** The same while it is shut. */
+  quick(m: Match, w: Lot): void { this.deeds.signal('press'); for (const id of stallOf(m, m.me, this.deeds.loadout())?.[w].list ?? []) this.deeds.buy(id); }
 
   /** Keys while it is open; true when it has used one. Those with which one walks go on to the game. */
   key(code: string): boolean {
-    if (!this.open) return false; this.next = 0; if (code === 'KeyB') { this.deeds.close(); return true; } if (code === 'Escape' || code === 'Backspace') { if (!this.digits.back()) this.deeds.close(); return true; }
+    if (!this.open) return false; this.next = 0; if (code === 'KeyB') { this.deeds.close(); return true; } if (code === 'Escape' || code === 'Backspace') { if (!this.digits.back()) { if (this.mate) this.mate = null; else this.deeds.close(); } return true; }
+    for (const w of ['kit', 'again'] as const) if (code === KEYS[w]) { this.deeds.signal('press'); this.take(w); return true; } if (code === 'KeyG') { const l = this.give.hidden || !this.m ? [] : matesOf(this.m, this.m.me); if (l.length) { this.deeds.signal('press'); this.turnTo(this.mate ? l[(l.indexOf(this.mate) + 1) % l.length]! : this.first()); } return true; }
     if (code === 'Enter' || code === 'NumpadEnter') { if (this.go.hidden) this.deeds.close(); else this.deeds.ready(); return true; } if (!/^(Digit|Numpad)\d$/.test(code) || !this.view) return false;
     const id = this.digits.press(code, this.view); this.deeds.signal('press'); if (id) this.tap(id); return true;
   }

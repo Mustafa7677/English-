@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { DT, MONEY } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import { newFighter, type Fighter } from '../Game/fighter.ts';
-import { basket, buy, pocketsOf, priceOf, refuse, sell, sellable, SHELVES, startKit, waresFor } from '../Game/shop.ts';
+import { again, basket, buy, costOf, exchange, mendLoadout, OWN, PLACES, pocketsOf, priceOf, refuse, sell, sellable, SHELVES, startKit, storeFor, USUAL, waresFor, type Loadout, type Own, type Shelf } from '../Game/shop.ts';
 import { ATTACK, DEFEND, lookOf } from '../Game/siege.ts';
 import { carried, inHand, insert, newArms, remove, stepArms, type ArmsEvent, type ArmsState } from '../Weapons/arms.ts';
-import { isWeapon, weapon } from '../Weapons/defs.ts';
+import { isWeapon, weapon, WEAPONS } from '../Weapons/defs.ts';
 
 const who = (team = ATTACK, money: number = MONEY.start): Fighter => Object.assign(newFighter({ id: 1, name: 'А', team, look: lookOf(team), kind: 'bot' }, startKit(team)), { money });
 const ids = (a: ArmsState): string[] => a.items.map((x) => x.w.id), count = (f: Fighter, id: string): number => f.arms.items.find((x) => x.w.id === id)?.mag ?? 0;
@@ -33,10 +33,56 @@ describe('the stall', () => {
     const f = who(DEFEND, 5000), price = (id: string): number => priceOf(pocketsOf(f), id); expect([price('vest'), price('helmet')]).toEqual([650, 1000]); expect(buy(f, 'vest')).toBe(true); expect([f.armor, f.helmet, f.money]).toEqual([100, false, 4350]); expect(refuse(pocketsOf(f), 'vest')).toBe('have'); expect(price('helmet')).toBe(350); expect(buy(f, 'helmet')).toBe(true); expect([f.armor, f.helmet, f.money]).toEqual([100, true, 4000]); expect(refuse(pocketsOf(f), 'helmet')).toBe('have'); f.armor = 40; expect(price('helmet')).toBe(650); expect(buy(f, 'vest')).toBe(true); expect([f.armor, f.helmet, f.money]).toEqual([100, true, 3350]);
     expect(buy(f, 'tools')).toBe(true); expect([f.tools, f.money]).toEqual([true, 2950]); expect(buy(f, 'tools')).toBe(false); expect(refuse(pocketsOf(who(ATTACK)), 'tools')).toBe('side');
   });
+  it('has five kinds of grenades for each side, one of which is only for show and costs next to nothing', () => { for (const t of [ATTACK, DEFEND]) { const l = waresFor(t).at(-1)!.wares; expect(l).toHaveLength(5); expect(l).toContain('decoy'); expect(priceOf(pocketsOf(who(t)), 'decoy')).toBe(50); } });
   it('sells grenades one by one, two flashes and four in all at most, and leaves the hands alone', () => {
     const f = who(ATTACK, 5000); idle(f.arms, 1); expect(buy(f, 'flash')).toBe(true); expect(count(f, 'flash')).toBe(1); expect(inHand(f.arms).w.id).toBe('tulki'); expect(f.arms.phase).toBe('ready'); expect(buy(f, 'flash')).toBe(true); expect(count(f, 'flash')).toBe(2); expect(refuse(pocketsOf(f), 'flash')).toBe('have'); expect(buy(f, 'smoke')).toBe(true); expect(refuse(pocketsOf(f), 'smoke')).toBe('have'); expect(buy(f, 'he')).toBe(true); expect(refuse(pocketsOf(f), 'molotov')).toBe('full'); expect(f.money).toBe(5000 - 200 * 2 - 300 - 300); expect(ids(f.arms)).toEqual(['tulki', 'qanjar', 'he', 'flash', 'smoke']);
   });
   it('knows what the poor cannot pay', () => { const p = pocketsOf(who(DEFEND, 640)); expect(refuse(p, 'vest')).toBe('money'); expect(refuse(p, 'aibalta')).toBe('money'); expect(refuse(p, 'susar')).toBeNull(); });
+});
+
+describe('the stun gun', () => {
+  it('lies beside the vest for both sides and is carried beside the blade, not in its place and not in the hands', () => {
+    for (const t of [ATTACK, DEFEND]) { const f = who(t, 1000), own = startKit(t)[0]!; idle(f.arms, 1); expect(waresFor(t)[0]!.wares).toContain('jasyn'); expect(refuse(pocketsOf(f), 'jasyn')).toBeNull(); expect(buy(f, 'jasyn')).toBe(true); expect(f.money).toBe(800); expect(ids(f.arms)).toEqual([own, 'qanjar', 'jasyn']); expect(inHand(f.arms).w.id).toBe(own); expect(f.arms.phase, 'nothing has changed for the hands').toBe('ready'); expect(refuse(pocketsOf(f), 'jasyn')).toBe('have'); }
+  });
+  it('goes back for the same money as long as it is charged, and leaves guns that were bought alone', () => {
+    const f = who(DEFEND, 5000); for (const id of ['sunqar', 'susar', 'jasyn']) expect(buy(f, id), id).toBe(true); expect(sellable(f)).toEqual(expect.arrayContaining(['sunqar', 'susar', 'jasyn'])); f.arms.items.find((x) => x.w.id === 'jasyn')!.mag = 0; expect(sell(f, 'jasyn')).toBe(false); f.arms.items.find((x) => x.w.id === 'jasyn')!.mag = 1; expect(sell(f, 'jasyn')).toBe(true); expect(ids(f.arms)).toEqual(['sunqar', 'susar', 'qanjar']); expect(sell(f, 'sunqar')).toBe(true); expect(sell(f, 'susar')).toBe(true);
+  });
+});
+
+describe('the loadout', () => {
+  const on = (id: Own, team: number, l?: Loadout): readonly string[] => waresFor(team, l).find((s) => s.id === id)!.wares, stored = (id: Own, team: number, l?: Loadout): readonly string[] => storeFor(team, l).find((s) => s.id === id)!.wares, whole = (s: readonly Shelf[]): string[] => s.flatMap((x) => [...x.wares]);
+  it('has room for five things on each shelf, and the rest waits in the storeroom', () => {
+    for (const t of [ATTACK, DEFEND]) { for (const id of OWN) { const a = on(id, t), b = stored(id, t); expect(a.length, id).toBeGreaterThan(3); expect(a.length, id).toBeLessThanOrEqual(PLACES); if (b.length) expect(a, id).toHaveLength(PLACES); expect(new Set([...a, ...b]).size, id).toBe(a.length + b.length); } const all = [...whole(waresFor(t)), ...whole(storeFor(t))]; for (const w of WEAPONS.filter((x) => x.slot <= 2 && (!x.team || x.team === t))) expect(all, `${w.id} for side ${t}`).toContain(w.id); }
+  });
+  it('begins with a gun of every kind, and the same digit leads both sides to the same kind', () => {
+    for (const t of [ATTACK, DEFEND]) { const mid = on('mid', t).map(weapon); for (const c of ['smg', 'shotgun'] as const) expect(mid.some((w) => w.class === c && w.team === t), `${c} of side ${t}`).toBe(true); expect(mid.some((w) => w.class === 'lmg')).toBe(true); } for (const id of OWN) { const a = on(id, ATTACK).map(weapon), d = on(id, DEFEND).map(weapon); expect(a.map((w) => w.class), id).toEqual(d.map((w) => w.class)); } expect([on('rifles', ATTACK)[1], on('rifles', DEFEND)[1]]).toEqual(['qasqyr', 'sunqar']);
+  });
+  it('changes when two things change places, and only for that side', () => {
+    const [here] = on('mid', ATTACK), there = stored('mid', ATTACK)[0]!, l = exchange(USUAL, ATTACK, 'mid', here!, there); expect(on('mid', ATTACK, l)[0]).toBe(there); expect(stored('mid', ATTACK, l)).toContain(here); expect(on('mid', DEFEND, l)).toEqual(on('mid', DEFEND)); expect(on('mid', ATTACK), 'the usual one is as it was').toContain(here);
+    const [a, b] = on('rifles', DEFEND), k = exchange(l, DEFEND, 'rifles', a!, b!); expect(on('rifles', DEFEND, k).slice(0, 2), 'so the digits change').toEqual([b, a]); expect(exchange(k, DEFEND, 'rifles', a!, b!)).toEqual(l); for (const [x, y] of [['ara', 'sunqar'], ['ara', 'laser'], ['tulki', 'ara'], ['ara', 'ara']] as const) expect(exchange(USUAL, ATTACK, 'mid', x, y), `${x} ${y}`).toEqual(USUAL);
+  });
+  it('is made whole again from whatever was stored', () => {
+    for (const bad of [undefined, null, 5, 'x', [], {}, { 1: 5 }, { 1: { mid: 'ara' } }, { 1: { mid: [1, null, {}, 'toString'] }, 3: { mid: ['ara'] } }]) expect(mendLoadout(bad), JSON.stringify(bad)).toEqual(USUAL);
+    const l = mendLoadout({ [ATTACK]: { mid: ['bura', 'sunqar', 'bura', 'laser', 'ayu'] } }); expect(l[ATTACK]!.mid.slice(0, 2)).toEqual(['bura', 'ayu']); expect([...l[ATTACK]!.mid].sort()).toEqual([...USUAL[ATTACK]!.mid].sort()); expect(l[DEFEND]).toEqual(USUAL[DEFEND]); const own = exchange(USUAL, DEFEND, 'mid', on('mid', DEFEND)[1]!, stored('mid', DEFEND)[1]!); expect(own).not.toEqual(USUAL); expect(mendLoadout(JSON.parse(JSON.stringify(own)))).toEqual(own);
+  });
+  it('does not keep anything from others, who have loadouts of their own', () => { for (const t of [ATTACK, DEFEND]) for (const id of whole(storeFor(t))) expect(refuse(pocketsOf(who(t, 9000)), id), id).toBeNull(); });
+  it('binds the basket, which takes the next best when the usual rifle is not there', () => {
+    const rng = new Rng(5), mixed = (): Loadout => { let l = USUAL; for (const t of [ATTACK, DEFEND]) for (const id of OWN) for (let i = 0; i < 9; i++) l = exchange(l, t, id, rng.pick(l[t]![id]), rng.pick(l[t]![id])); return l; };
+    for (let i = 0; i < 40; i++) { const only = mixed(); for (const t of [ATTACK, DEFEND]) { const all = whole(waresFor(t, only)); for (const plan of ['pistol', 'eco', 'force', 'full', 'last'] as const) for (const money of [800, 2400, 4100, 5900, 16000]) { const f = who(t, money); for (const id of basket(pocketsOf(f), plan, { n: i, only, sniper: i % 3 === 0 })) { expect(all, `${id} of side ${t}`).toContain(id); expect(buy(f, id), id).toBe(true); } if (plan === 'full' && money > 5000) expect(f.arms.items[0]!.w.slot, 'a gun').toBe(1); } } }
+    const last = stored('rifles', ATTACK)[0]!, l = exchange(USUAL, ATTACK, 'rifles', 'qasqyr', last), b = basket(pocketsOf(who(ATTACK, 9000)), 'full', { only: l }); expect(b).not.toContain('qasqyr'); expect(b.some((id) => isWeapon(id) && weapon(id).class === 'rifle'), String(b)).toBe(true);
+  });
+});
+
+describe('the same as last time', () => {
+  it('is what is missing of it now, as long as the money lasts', () => {
+    const last = ['qasqyr', 'helmet', 'smoke', 'flash', 'flash'], full = pocketsOf(who(ATTACK, 9000)); expect(again(full, last)).toEqual(last); expect(costOf(full, last)).toBe(2700 + 1000 + 300 + 400); expect(again(pocketsOf(who(ATTACK, 3000)), last), 'what is too dear is left out').toEqual(['qasqyr', 'smoke']);
+    const f = who(ATTACK, 9000); buy(f, 'qasqyr'); buy(f, 'flash'); f.helmet = true; expect(again(pocketsOf(f), last)).toEqual(['helmet', 'smoke', 'flash']); f.armor = 100; expect(again(pocketsOf(f), last)).toEqual(['smoke', 'flash']); expect(again(full, [])).toEqual([]);
+  });
+  it('leaves the gun alone that somebody has found meanwhile', () => { const f = who(ATTACK, 9000); insert(f.arms, carried(weapon('sunqar')), true); expect(again(pocketsOf(f), ['qasqyr', 'aibalta', 'smoke'])).toEqual(['aibalta', 'smoke']); });
+  it('is what the other side has in its place after everybody has changed sides', () => {
+    const p = pocketsOf(who(DEFEND, 16000)); expect(again(p, ['qasqyr', 'aibalta', 'helmet', 'molotov', 'decoy'])).toEqual(['sunqar', 'aibalta', 'helmet', 'incendiary', 'decoy']); expect(again(pocketsOf(who(ATTACK, 16000)), ['sunqar', 'tools', 'incendiary']), 'there are no tools for attackers').toEqual(['qasqyr', 'molotov']);
+    for (const w of WEAPONS) { if (!w.team || (w.slot > 2 && !w.grenade) || startKit(w.team).includes(w.id)) continue; const [other] = again(pocketsOf(who(3 - w.team, 16000)), [w.id]); expect(other, w.id).toBeDefined(); expect(weapon(other!), w.id).toMatchObject({ class: w.class, slot: w.slot, team: 3 - w.team }); }
+  });
 });
 
 describe('what somebody would take', () => {

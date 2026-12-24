@@ -39,4 +39,12 @@ describe('things on the ground', () => {
   it('do not include somebody who has fallen out of the world', () => { const { p, foe } = start(); arm(foe, 'sunqar'); p.put(foe, v3(OPEN.x, OPEN.y, p.m.map.bounds.z0 - 40)); p.fell(foe).tick(); expect(p.m.loot.things).toHaveLength(0); });
 });
 
+describe('the stun gun', () => {
+  const p0 = (): Pilot => { const p = new Pilot({ bots: 9, goal: 13 }); p.m.me.money = 9000; expect(p.m.buy(p.m.me, 'jasyn')).toBe(true); return p; };
+  it('does not throw the blade away when it is bought, and is not left behind by who falls', () => { const p = p0(), { me } = p.m; expect(p.m.loot.things).toHaveLength(0); expect(ids(me)).toEqual(['tulki', 'qanjar', 'jasyn']); p.go().put(me, OPEN).tick(0, 3).fell(me).tick(); expect(names(p.m.loot.things)).not.toContain('jasyn'); });
+  it('waits for the next round as long as it is charged, and is gone once it has fired', () => {
+    const p = p0(), { me } = p.m; p.go().fell(...p.side(DEFEND)).wait(BOMB.shown + 0.2); expect(p.s.stage).toBe('ready'); expect(ids(me)).toContain('jasyn'); me.arms.items.find((x) => x.w.id === 'jasyn')!.mag = 0; expect(p.m.buy(me, 'jasyn'), 'the empty one makes room').toBe(true); expect(ids(me).filter((x) => x === 'jasyn')).toHaveLength(1); p.go(); me.arms.items.find((x) => x.w.id === 'jasyn')!.mag = 0; p.fell(...p.side(DEFEND)).wait(BOMB.shown + 0.2); expect(ids(me)).toEqual(['tulki', 'qanjar']);
+  });
+});
+
 describe('a gun for which another is bought', () => { it('is laid down, too', () => { const p = new Pilot({ bots: 9, goal: 13 }), { me } = p.m; me.money = 9000; p.m.buy(me, 'tarlan'); p.m.buy(me, 'qasqyr'); expect(names(p.m.loot.things)).toEqual(['tarlan']); expect(ids(me)).toEqual(['qasqyr', 'tulki', 'qanjar']); p.tick(0, 3); expect(ids(me), 'and stays there').toEqual(['qasqyr', 'tulki', 'qanjar']); }); });
