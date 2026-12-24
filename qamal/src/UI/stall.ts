@@ -33,7 +33,7 @@ export class Stall {
   /** Call for every picture while it is open; `t` is any clock in seconds. */
   frame(m: Match, f: Fighter, t: number): void {
     if (!this.open || (t && t < this.next)) return; this.next = t + EVERY; const v = (this.view = stallOf(m, f)); if (!v) return; const key = v.columns.map((c) => c.tiles.map((x) => x.id).join()).join(); if (key !== this.built) { this.built = key; this.build(v); }
-    put(this.money, cash(v.money)); put(this.plan, v.plan ? say(PLANS[v.plan]) : ''); put(this.left, say('stallLeft', Math.ceil(v.left))); this.left.classList.toggle('short', v.left < SHORT); this.kit.hidden = !v.kit.list.length; put(this.cost, cash(v.kit.cost)); this.go.hidden = m.siege!.stage !== 'ready' || f.ready;
+    put(this.money, cash(v.money)); put(this.plan, v.plan ? say(PLANS[v.plan]) : ''); put(this.left, v.left === null ? '' : say('stallLeft', Math.ceil(v.left))); this.left.classList.toggle('short', v.left !== null && v.left < SHORT); this.kit.hidden = !v.kit.list.length; put(this.cost, cash(v.kit.cost)); this.go.hidden = !['ready', 'warm'].includes(m.siege!.stage) || f.ready;
     for (const c of v.columns) for (const x of c.tiles) this.paint(this.tiles.get(x.id)!, x); this.heads.forEach((h, i) => h.classList.toggle('on', this.digits.column === i + 1));
   }
   private build(v: View): void {

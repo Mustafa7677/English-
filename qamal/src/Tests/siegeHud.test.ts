@@ -5,10 +5,13 @@ import { B } from '../Input/buttons.ts';
 import { v3 } from '../Physics/vec.ts';
 import { atRim } from '../UI/hudMath.ts';
 import { endOf } from '../UI/matchMath.ts';
-import { apart, blipsOf, breakOf, callOf, clock, plateOf, pointersOf, type Plate } from '../UI/siegeMath.ts';
+import { apart, askOf, blipsOf, breakOf, callOf, clock, plateOf, pointersOf, type Plate } from '../UI/siegeMath.ts';
 import { language, say, setLanguage } from '../UI/text.ts';
 import { weapon } from '../Weapons/defs.ts';
 import { Pilot } from './pilot.ts';
+
+/** Everybody warms up before the match. */
+const early = (): Pilot => new Pilot({ bots: 9, goal: 13, warm: true });
 
 describe('the plate of a round with the bomb', () => {
   it('shows time as on a clock, and a second that has begun counts whole', () => { expect([100, 99.2, 60, 59.01, 9.5, 0.2, 0, -3].map(clock)).toEqual(['1:40', '1:40', '1:00', '1:00', '0:10', '0:01', '0:00', '0:00']); });
@@ -21,6 +24,10 @@ describe('the plate of a round with the bomb', () => {
     p.s.bomb.by = p.m.people.find((f) => f.team === ATTACK)!; turn(p.m.me); expect(look().halves[0].tags[0]).toMatchObject({ me: true, bomb: false }); expect(look().halves[1].tags.some((t) => t.bomb || t.hp !== null), 'the other side keeps that for itself').toBe(false); p.m.me.tools = true; expect(look().halves[0].tags[0]!.tools).toBe(true);
   });
   it('says where the bomb ticks, and for how long', () => { const p = new Pilot().planted('B'), a = plateOf(p.m, p.s); expect(a.site).toBe('B'); expect(a.time).toBe(clock(BOMB.fuse)); });
+  it('names the round, the site where the bomb ticks, the warm-up, and a timeout with the time that is left of it', () => {
+    const word = (p: Pilot): unknown[] => { const a = plateOf(p.m, p.s); return [a.word, a.of, a.time, a.calm]; }, p = new Pilot().go(); expect(word(p)).toEqual(['round', 1, clock(BOMB.round), false]); expect(word(new Pilot().planted('B')).slice(0, 2)).toEqual(['bombAt', 'B']); expect(word(early())).toEqual(['warmUp', '', clock(BOMB.alone), true]);
+    const q = new Pilot(); expect(word(q)).toEqual(['round', 1, clock(BOMB.ready), true]); q.wait(2); q.m.me.asks = true; q.wait(5); expect(word(q)).toEqual(['timeout', '', clock(q.s.rest!.left), true]); expect(q.s.rest!.left).toBeLessThan(BOMB.rest - 4); q.s.stage = 'half'; q.s.rest = null; expect(word(q)[3]).toBe(true); q.s.stage = 'over'; expect(word(q)[3]).toBe(false);
+  });
   it('warns in the last seconds', () => { const p = new Pilot().go(), short = (left: number): boolean => { p.s.left = left; return plateOf(p.m, p.s).short; }; expect([60, 10.5, 9.9, 1].map(short)).toEqual([false, false, true, true]); p.s.stage = 'ready'; expect(short(3), 'not before a round').toBe(false); });
 });
 
@@ -38,6 +45,10 @@ describe('what is called out', () => {
     const p = new Pilot({ goal: 13, bots: 9 }), { s, m } = p, at = (round: number, stage: 'half' | 'over' = 'half'): ReturnType<typeof breakOf> => { s.round = round; s.stage = stage; s.left = 11.2; return breakOf(s, m); };
     expect(at(12, 'over')).toBeNull(); expect(at(12)).toEqual({ head: 'sidesChange', sum: MONEY.start, left: 12, waits: false }); expect(at(24)).toEqual({ head: 'extraTime', sum: MONEY.last, left: 12, waits: false }); expect(at(27)).toMatchObject({ head: 'sidesChange', sum: MONEY.last }); expect(at(30)).toMatchObject({ head: 'extraTime' }); m.me.ready = true; expect(at(12)!.waits, 'bots need no time').toBe(false); m.people[0]!.kind = 'far'; expect(at(12)!.waits).toBe(true); m.people[0]!.ready = true; expect(at(12)!.waits).toBe(false); m.me.ready = m.people[0]!.ready = false; expect(at(12)!.waits, 'they could say so themselves').toBe(false);
   });
+  it('that the match begins now, and what is to be done in it', () => { const { m, s } = early(); expect(callOf('start', s, m, false)).toMatchObject({ head: 'startsNow', line: 'plantTask', team: ATTACK, note: null }); turn(m.me); expect(callOf('start', s, m, false)).toMatchObject({ head: 'startsNow', line: 'guardTask', team: DEFEND }); });
+  it('which side has taken a timeout, and how many it has left', () => {
+    const p = new Pilot(), { m, s } = p; p.wait(1); m.me.asks = true; p.tick(); expect(callOf('rest', s, m, false)).toMatchObject({ head: 'attRest', line: 'restsLeft', n: BOMB.rests - 1, team: ATTACK }); s.rests = [2, 0]; s.rest = { side: DEFEND, left: 20 }; expect(callOf('rest', s, m, false)).toMatchObject({ head: 'defRest', line: 'lastRest', team: DEFEND });
+  });
   it('nothing about the bomb once a round is over', () => { const p = new Pilot().planted('A'); for (const stage of ['over', 'half'] as const) { p.s.stage = stage; expect(pointersOf(p.m, p.s, p.m.me, true)).toEqual([]); expect(blipsOf(p.m, p.s, p.m.me, true).filter((x) => x.kind === 'bomb')).toEqual([]); } });
   it('that the bomb ticks, and what is to be done now', () => { const p = new Pilot().planted('A'), { s, m } = p; expect(callOf('planted', s, m, false)).toMatchObject({ head: 'plantedAt', site: 'A', line: 'keepIt', team: ATTACK }); expect(callOf('planted', s, m, false), 'and who has planted it').toMatchObject({ note: 'youPlanted', whose: m.me.name }); turn(m.me); expect(callOf('planted', s, m, false).line).toBe('defuseIt'); const q = new Pilot().go(), mate = q.side(ATTACK).find((f) => f !== q.m.me)!; q.s.bomb.by = mate; q.put(mate, q.at('B')).tick(); q.m.asleep = false; q.m.command = (f) => ({ buttons: f === mate ? B.USE : 0, pressed: 0, yaw: 90, pitch: 0, select: null }); q.wait(BOMB.plant + 0.2); expect(q.s.stage).toBe('ticking'); expect(callOf('planted', q.s, q.m, false)).toMatchObject({ note: 'hePlanted', whose: mate.name }); });
   it('which side has won a round and why', () => {
@@ -45,6 +56,21 @@ describe('what is called out', () => {
     expect(says(ATTACK, 'fallen')).toEqual(['attWin', 'defFell', ATTACK]); expect(says(DEFEND, 'fallen')).toEqual(['defWin', 'attFell', DEFEND]); expect(says(DEFEND, 'time')).toEqual(['defWin', 'timeUp', DEFEND]); expect(says(ATTACK, 'blown')).toEqual(['attWin', 'hasBlown', ATTACK]); expect(says(DEFEND, 'defused')).toEqual(['defWin', 'hasDefused', DEFEND]);
   });
   it('who was the best of the round, and what for', () => { const p = new Pilot().go(), { s, m } = p, f = m.people[0]!; s.best = { who: f.id, feat: 'falls', n: 3 }; expect(callOf('over', s, m, false).best).toEqual({ name: f.name, me: false, feat: 'bestFalls', n: 3 }); s.best = { who: m.me.id, feat: 'planted', n: 0 }; expect(callOf('over', s, m, false).best).toMatchObject({ me: true, feat: 'bestPlanted' }); s.best = null; expect(callOf('over', s, m, false).best).toBeNull(); s.best = { who: 5, feat: 'falls', n: 1 }; expect(callOf('over', s, m, false).best, 'somebody who has left').toBeNull(); });
+});
+
+describe('what the player is asked', () => {
+  it('in the warm-up and in a timeout, whether they are ready', () => {
+    const p = early(), { m, s } = p; expect(askOf(s, m)).toEqual({ what: 'ready', note: 'warmTask', who: '', done: false, aside: false }); m.me.ready = true; expect(askOf(s, m)).toEqual({ what: 'ready', note: null, who: '', done: true, aside: false }); m.people[0]!.kind = 'far'; expect(askOf(s, m)!.note, 'somebody else is not').toBe('waitReady'); m.people[0]!.ready = true; expect(askOf(s, m)!.note).toBeNull();
+    const q = new Pilot(); q.wait(1); expect(askOf(q.s, q.m), 'before a round nobody has to answer').toBeNull(); q.m.me.asks = true; q.tick(); expect(askOf(q.s, q.m)).toEqual({ what: 'ready', note: null, who: '', done: false, aside: false }); q.wait(BOMB.rest + 0.2); expect(askOf(q.s, q.m)).toBeNull(); q.go(); expect(askOf(q.s, q.m)).toBeNull();
+  });
+  it('not when the match begins in a moment anyway, nor with both hands at the bomb', () => {
+    const p = early(), { m, s } = p; s.left = BOMB.prompt; expect(askOf(s, m)).toBeNull(); s.left = BOMB.prompt + 0.1; expect(askOf(s, m)).not.toBeNull(); const q = new Pilot({ bots: 9 }).go(), mate = q.side(ATTACK).find((f) => f !== q.m.me)!; mate.kind = 'far'; mate.asks = true; expect(askOf(q.s, q.m)).not.toBeNull(); q.m.me.works = true; expect(askOf(q.s, q.m)).toBeNull();
+  });
+  it('in the break too, beside the table that is open then', () => { const p = new Pilot().go(); p.s.stage = 'half'; expect(askOf(p.s, p.m)).toMatchObject({ what: 'ready', done: false, aside: true }); });
+  it('whether they agree when somebody of their side wants a timeout', () => {
+    const p = new Pilot({ bots: 9 }).go(), { m, s } = p, mate = p.side(ATTACK).find((f) => f !== m.me)!, foe = p.side(DEFEND)[0]!; mate.asks = foe.asks = true; expect(askOf(s, m), 'bots do not ask').toBeNull(); mate.kind = foe.kind = 'far'; expect(askOf(s, m)).toEqual({ what: 'rest', note: 'wantsRest', who: mate.name, done: false, aside: false });
+    s.rests = [0, 3]; expect(askOf(s, m), 'they have none left').toBeNull(); s.rests = [1, 0]; m.me.asks = true; expect(askOf(s, m), 'they have agreed').toBeNull(); m.me.asks = false; mate.asks = false; expect(askOf(s, m), 'what the others want is not their business').toBeNull(); mate.asks = true; m.me.dead = Infinity; expect(askOf(s, m), 'whoever is out may agree as well').not.toBeNull(); m.phase = 'end'; expect(askOf(s, m)).toBeNull();
+  });
 });
 
 describe('what the picture and the small map point out', () => {
@@ -56,6 +82,7 @@ describe('what the picture and the small map point out', () => {
     expect([bomb(false), blip(false)]).toEqual([true, true]); turn(p.m.me); expect([bomb(false), blip(false)]).toEqual([false, false]); expect([bomb(true), blip(true)]).toEqual([true, true]);
   });
   it('nothing of the bomb as long as nobody has been given it', () => { const p = new Pilot(); p.s.bomb.by = null; expect(p.s.stage).toBe('ready'); expect(pointersOf(p.m, p.s, p.m.me, true).map((q) => q.kind)).toEqual(['site', 'site']); expect(blipsOf(p.m, p.s, p.m.me, true).map((q) => q.kind)).toEqual(['site', 'site']); });
+  it('nothing of the bomb in the warm-up, but where the sites are', () => { const { m, s } = early(); for (const sees of [false, true]) { expect(pointersOf(m, s, m.me, sees).map((q) => [q.kind, q.id])).toEqual([['site', 'A'], ['site', 'B']]); expect(blipsOf(m, s, m.me, sees).map((q) => q.kind)).toEqual(['site', 'site']); } });
   it('while it ticks only the bomb, for everybody', () => { const p = new Pilot().planted('A'); p.m.me.player.pos.x -= 300; for (const team of [ATTACK, DEFEND]) { p.m.me.team = team; const l = pointersOf(p.m, p.s, p.m.me, false); expect(l).toHaveLength(1); expect(l[0]).toMatchObject({ kind: 'bomb', id: 'A' }); expect(Math.hypot(l[0]!.p.x - p.s.bomb.p.x, l[0]!.p.y - p.s.bomb.p.y)).toBeLessThan(1); expect(blipsOf(p.m, p.s, p.m.me, false).filter((q) => q.kind === 'bomb')).toHaveLength(1); } });
   it('not the bomb at which somebody stands already, it would only be hidden by its sign', () => { const p = new Pilot().planted('A'), b = p.s.bomb.p, away = (d: number): number => { Object.assign(p.m.me.player.pos, { x: b.x - d, y: b.y, z: b.z }); return pointersOf(p.m, p.s, p.m.me, true).length; }; expect([away(30), away(100), away(200), away(900)]).toEqual([0, 0, 1, 1]); });
   it('signs that would cover each other move apart, the others stay', () => {
@@ -77,7 +104,7 @@ describe('words', () => {
     for (const l of ['ru', 'en'] as const) { setLanguage(l); expect(say('youPlanted', 'Алия')).not.toContain('Алия'); } setLanguage(was);
   });
   it('all that is called out exists in three languages', () => {
-    const was = language(), keys = ['youAttack', 'youDefend', 'nowAttack', 'nowDefend', 'youCarry', 'plantTask', 'guardTask', 'plantedAt', 'keepIt', 'defuseIt', 'attWin', 'defWin', 'attFell', 'defFell', 'timeUp', 'hasBlown', 'hasDefused', 'bombedYou', 'pistolRound', 'lastOfHalf', 'matchPoint'] as const;
+    const was = language(), keys = ['youAttack', 'youDefend', 'nowAttack', 'nowDefend', 'youCarry', 'plantTask', 'guardTask', 'plantedAt', 'keepIt', 'defuseIt', 'attWin', 'defWin', 'attFell', 'defFell', 'timeUp', 'hasBlown', 'hasDefused', 'bombedYou', 'pistolRound', 'lastOfHalf', 'matchPoint', 'startsNow', 'attRest', 'defRest', 'restsLeft', 'lastRest', 'warmUp', 'timeout', 'warmTask', 'warmWait', 'wantsRest', 'waitReady'] as const;
     for (const l of ['kk', 'ru', 'en'] as const) { setLanguage(l); const all = keys.map((k) => say(k, 'A')); expect(new Set(all).size).toBe(keys.length); for (const w of all) expect(w).not.toMatch(/[{}]/); } setLanguage(was);
   });
 });

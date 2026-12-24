@@ -12,7 +12,7 @@ import { Radar } from './radar.ts';
 import { SiegeHud } from './siegeHud.ts';
 import { shape, sign, type SignName } from './signs.ts';
 import { cash, Stall, type StallDeeds } from './stall.ts';
-import { nameFor, say } from './text.ts';
+import { nameFor, say, type TextKey } from './text.ts';
 
 /** Seconds for which it is told how to throw, and how often. */
 const LESSON = 6, LESSONS = 2;
@@ -30,7 +30,7 @@ export class Hud {
   /** Shows pictures per second. */ private speed = el('span', 'rate'); private rate = new Rate(); private place = el('p'); private hp = gauge('hp', 'health'); private armor = gauge('armor', 'vest'); private tools = sign('pliers'); private health = el('div', 'health', this.hp.root, this.armor.root, this.tools); private name = el('span', 'name'); private mag = el('b'); private spare = el('span', 'rest'); private ammo = el('div', 'ammo', this.name, this.mag, this.spare); private belt = el('ol', 'belt'); private score = el('dl', 'score plain');
   private purse = el('div', 'purse'); private money = el('b', 'cash'); private sums = el('ol', 'sums'); private till = new Till(); private asks: HTMLButtonElement; private askWord = el('span'); private askLeft = el('b');
   private aim = el('div', 'cross', ...bits(4), el('b')); private struck = el('div', 'struck', ...bits(4)); private dealt = el('span', 'dealt'); private hint = el('p', 'hint'); private tips = el('p', 'tips'); private news = el('p', 'news'); private lens = el('div', 'lens');
-  private was = { hp: -1, armor: '', mag: '', w: '', belt: '', place: '', aim: '', hint: '', line: '', money: '' }; private t = 0; /** What the score plate says, and when to look at it again: in a room others count for themselves. */ private tally = ''; private countAt = 0; private beltUntil = 0; private newsUntil = 0; private tipUntil = -1; private lessons = LESSONS;
+  private was = { hp: -1, armor: '', mag: '', w: '', belt: '', place: '', aim: '', hint: '', line: '', money: '' }; private t = 0; /** What the score plate says, and when to look at it again: in a room others count for themselves. */ private tally = ''; private countAt = 0; private beltUntil = 0; private advice: TextKey = 'rackHint'; private newsUntil = 0; private tipUntil = -1; private lessons = LESSONS;
 
   constructor(c: Client, radar: RadarImage, fingers: boolean, deeds: HudDeeds) {
     this.c = c; this.fingers = fingers; this.deeds = deeds; this.root.classList.toggle('fingers', fingers); this.near.classList.toggle('fingers', fingers); this.radar = new Radar(radar); this.lens.innerHTML = LENS; for (const e of [this.aim, this.struck, this.dealt]) e.setAttribute('aria-hidden', 'true');
@@ -42,9 +42,12 @@ export class Hud {
   /** The small map of another town. */
   chart(r: RadarImage): void { const n = new Radar(r); this.radar.canvas.replaceWith(n.canvas); this.radar = n; this.was.place = this.place.textContent = ''; }
   /** Writes all words anew, after another language was chosen. */
-  relabel(): void { this.was = { hp: -1, armor: '', mag: '', w: '', belt: '', place: '', aim: '', hint: '', line: '', money: '' }; this.match.clear(); this.siege.relabel(); this.stall.relabel(); put(this.askWord, say('stall')); this.news.hidden = true; this.tally = ''; this.count(); }
+  relabel(): void { this.was = { hp: -1, armor: '', mag: '', w: '', belt: '', place: '', aim: '', hint: '', line: '', money: '' }; this.match.clear(); this.siege.relabel(); this.stall.relabel(); put(this.askWord, say('stall')); put(this.tips, say(this.advice)); this.news.hidden = true; this.tally = ''; this.count(); }
   /** Shows for a while which keys lead out of the game, or what the two thumbs do. */
-  tip(): void { this.tips.textContent = say(this.fingers ? 'touchHelp' : this.c.match ? (this.c.match.siege ? 'siegeHint' : this.c.match.issued ? 'issuedHint' : 'matchHint') : 'rackHint'); this.tipUntil = this.t + 8; }
+  tip(): void { this.advise(this.fingers ? 'touchHelp' : this.c.match ? (this.c.match.siege ? 'siegeHint' : this.c.match.issued ? 'issuedHint' : 'matchHint') : 'rackHint', 8); }
+  /** The place under the score is taken, so a question has to wait where there is no other room for it. */
+  get speaks(): boolean { return !this.tips.hidden || this.siege.speaks; }
+  private advise(key: TextKey, time: number): void { this.advice = key; this.tips.textContent = say(key); this.tipUntil = this.t + time; }
 
   on(e: GameEvent): void {
     const m = this.c.match, siege = !!m?.siege; if (m) this.match.on(e, m); if (e.type === 'bomb' || e.type === 'siege' || e.type === 'radio' || e.type === 'kill' || e.type === 'spawn') this.siege.on(e);
@@ -53,7 +56,7 @@ export class Hud {
       case 'shot': case 'kill': case 'revive': case 'round': this.count(); break;
       // with the bomb the picture itself has to tell whether somebody was hit
       case 'hit': { this.count(); if (siege) break; const head = e.group === 'head'; this.struck.classList.toggle('head', head); this.dealt.classList.toggle('head', head); this.dealt.textContent = String(Math.round(e.damage)); const s = e.killed ? 1.5 : 1, long = e.killed ? 420 : 240; this.struck.querySelectorAll<HTMLElement>('i').forEach((i) => i.animate([{ transform: `translateX(${0.9 * s}em)`, opacity: 1 }, { transform: `translateX(${0.7 * s}em)`, opacity: 1, offset: 0.6 }, { transform: `translateX(${0.7 * s}em)`, opacity: 0 }], { duration: long, fill: 'forwards' })); this.struck.animate([{ opacity: 1 }, { opacity: 1 }], long); this.dealt.animate([{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }], 900); break; }
-      case 'draw': this.beltUntil = this.t + 1.8; if (e.w.grenade && this.lessons > 0) { this.lessons--; this.tips.textContent = say(this.fingers ? 'touchThrow' : 'keyThrow'); this.tipUntil = this.t + LESSON; } break;
+      case 'draw': this.beltUntil = this.t + 1.8; if (e.w.grenade && this.lessons > 0) { this.lessons--; this.advise(this.fingers ? 'touchThrow' : 'keyThrow', LESSON); } break;
       case 'died': if (m) break; this.news.textContent = say(e.w ? 'ownNade' : 'fell'); this.news.hidden = false; this.newsUntil = this.t + 2.4; break;
       default:
     }
@@ -80,7 +83,7 @@ export class Hud {
   /** Money, armor and the stall: only in rounds with the bomb. */
   private trade(): void {
     const m = this.c.match, s = m?.siege; if (!m || !s) { if (this.stall.open) this.deeds.stall(false); for (const e of [this.purse, this.asks, this.armor.root]) if (!e.hidden) e.hidden = true; this.tools.toggleAttribute('hidden', true); return; }
-    const f = m.me, was = this.was, sells = s.sells(f); if (this.stall.open) { if (sells) this.stall.frame(m, f, this.t); else this.deeds.stall(false); } const ask = !sells || this.stall.open; if (this.asks.hidden !== ask) this.asks.hidden = ask; if (sells) put(this.askLeft, Math.ceil(s.trade)); this.purse.hidden = false; this.purse.classList.toggle('open', sells);
+    const f = m.me, was = this.was, sells = s.sells(f); if (this.stall.open) { if (sells) this.stall.frame(m, f, this.t); else this.deeds.stall(false); } /* in the warm-up it would stand between the thumbs all the time; the cart at the top is there for them */ const ask = !sells || this.stall.open || (this.fingers && s.stage === 'warm'); if (this.asks.hidden !== ask) this.asks.hidden = ask; if (sells) put(this.askLeft, s.waits ? '' : Math.ceil(s.trade)); this.purse.hidden = false; this.purse.classList.toggle('open', sells);
     const sums = this.till.push(f.money, this.t), money = `${f.money} ${sums.join()}`; if (money !== was.money) { was.money = money; put(this.money, cash(f.money)); this.sums.replaceChildren(...sums.map((n) => el('li', n > 0 ? 'more' : 'less', `${n > 0 ? '+' : '−'}${cash(Math.abs(n))}`))); }
     const armor = `${Math.ceil(f.armor)} ${f.helmet} ${f.tools}`; if (armor !== was.armor) { was.armor = armor; const n = Math.ceil(f.armor); put(this.armor.n, n); this.armor.bar.style.scale = `${n / 100} 1`; this.armor.root.firstElementChild!.replaceWith(sign(f.helmet && n ? 'helmet' : 'vest')); this.armor.root.classList.toggle('none', !n); this.tools.toggleAttribute('hidden', !f.tools); } this.armor.root.hidden = false;
   }

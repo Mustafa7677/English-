@@ -75,6 +75,8 @@ export class Siege {
   get target(): number { return targetOf(this.round, this.m.rules.goal); }
   /** Nobody can move, buy nothing but before a round, or be hurt. */
   get still(): boolean { return this.stage === 'ready' || this.stage === 'half'; }
+  /** The clock of the warm-up stands: it waits for a second person, and whoever is there does not want to begin without them. */
+  get waits(): boolean { return this.stage === 'warm' && this.m.awaits && !this.eager(); }
   /** The round is decided. */
   get done(): boolean { return this.stage === 'over' || this.stage === 'half'; }
   /** There is no round to save for: everybody begins anew after this one, or it may end the match. */
@@ -135,7 +137,7 @@ export class Siege {
   }
   /** Before the match everybody runs and shoots as they like, with money for everything, and nothing counts. In a room the clock waits for a second person, unless whoever is there wants to begin. */
   private warm(): void {
-    const { m } = this, eager = this.eager(); this.real ||= m.takers.length > 0; for (const f of m.all) if (f.kind !== 'far') f.money = MONEY.most; if (eager || !m.awaits) this.left = Math.max(0, this.left - DT); if (!m.decides) return; if (eager && this.left > BOMB.prompt) this.left = BOMB.prompt; if (this.left <= 0) m.restart();
+    const { m } = this, eager = this.eager(); this.real ||= m.takers.length > 0; for (const f of m.all) if (f.kind !== 'far') f.money = MONEY.most; if (!this.waits) this.left = Math.max(0, this.left - DT); if (!m.decides) return; if (eager && this.left > BOMB.prompt) this.left = BOMB.prompt; if (this.left <= 0) m.restart();
   }
   /** Before a round more than half of the people of a side can stop the clock for a while. True as long as it stands. */
   private paused(): boolean {

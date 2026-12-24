@@ -34,10 +34,10 @@ const LOOKS = [9, 17] as const;
 
 export type Shot = Pick<CameraState, 'x' | 'y' | 'z' | 'yaw' | 'pitch' | 'roll' | 'fov'> & { /** Middle of the picture, -1 at the left edge of the screen to 1 at the right one. */ mid: number };
 const spot = (town: string): readonly [number, number, number, number] => SPOTS[town] ?? SPOTS.sarai!;
-/** Where the camera is `t` seconds after it came, for a window of this shape (width by height). In a wide one the left side is left to the words, in a tall one the lower half. */
-export function shotOf(town: string, aspect: number, t: number): Shot {
+/** Where the camera is `t` seconds after it came, for a window of this shape (width by height). In a wide one the left side is left to the words, in a tall one the lower half; `both`: the words stand on both sides of the two. */
+export function shotOf(town: string, aspect: number, t: number, both = false): Shot {
   const [x, y, z, way] = spot(town), yaw = way + 3 * Math.sin(t * 0.16), d = forwardVec(0, yaw), fov = Math.max(ANGLE, (2 * Math.atan(HALF / aspect / FAR)) / DEG), pitch = (Math.atan(TOP * Math.tan((fov / 2) * DEG)) - Math.atan((TALL - HIGH) / FAR)) / DEG;
-  return { x: x - d.x * FAR, y: y - d.y * FAR, z: z + HIGH, yaw, pitch, roll: 0, fov, mid: aspect > 1.5 ? 0.16 : 0 };
+  return { x: x - d.x * FAR, y: y - d.y * FAR, z: z + HIGH, yaw, pitch, roll: 0, fov, mid: aspect > 1.5 && !both ? 0.16 : 0 };
 }
 /** Where the two stand and which way they face. */
 export function standsOf(town: string): (V3 & { yaw: number })[] { const [x, y, z, way] = spot(town), d = forwardVec(0, way); return STAND.map(([side, turn]) => ({ x: x + d.y * side, y: y - d.x * side, z, yaw: way + 180 + turn })); }
