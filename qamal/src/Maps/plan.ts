@@ -84,10 +84,12 @@ export class Plan {
   private meets(a: Area, [z0, z1]: [number, number]): boolean { const top = a.h === null ? Infinity : a.z1 + a.h; return Math.min(top, z1) > Math.max(a.z0, z0) || a.h === null && z1 === Infinity; }
   /** The opening that a hall makes in the wall at one of its sides, floor and ceiling. */
   private section(a: Area, side: Side): [number, number] { const l = lineOf(a, side), z = [level(a, l.ax, l.ay), level(a, l.bx, l.by)]; return [Math.min(...z), (a.o.flat ? a.z1 : Math.max(...z)) + a.h!]; }
+  /** The same, but no higher than there is room: along its sides a vault comes down to where it springs. */
+  private clear(a: Area, side: Side): [number, number] { const [z0, z1] = this.section(a, side), way = this.along(a); return [z0, z1 - (a.o.arch && way !== (side === 's' || side === 'n' ? 'y' : 'x') ? a.o.rise ?? (way === 'y' ? a.x1 - a.x0 : a.y1 - a.y0) * 0.4 : 0)]; }
   private along(a: Area): 'x' | 'y' { if (a.o.along) return a.o.along; const open = (s: Side): boolean => this.pieces(a, s).some((p) => p.area); return open('s') || open('n') ? 'y' : 'x'; }
   /** The part of a wall along `l` that is open because of a hall behind it, at a distance `from` the start of that wall, above the height `foot`. */
   private mouth(a: Area, side: Side, s0: number, s1: number, foot: number, frame: boolean): Opening {
-    const [z0, z1] = this.section(a, side), across = this.along(a) === (side === 's' || side === 'n' ? 'y' : 'x'), arch = across ? a.o.arch : undefined; return { at: (s0 + s1) / 2, w: s1 - s0, h: z1 - z0, sill: z0 - foot, bare: true, ...(arch ? { arch, rise: a.o.rise ?? (s1 - s0) * 0.4 } : {}), ...(frame && a.o.frame ? { frame: a.o.frame, frameTint: a.o.frameTint } : {}) };
+    const [z0, z1] = this.clear(a, side), across = this.along(a) === (side === 's' || side === 'n' ? 'y' : 'x'), arch = across ? a.o.arch : undefined; return { at: (s0 + s1) / 2, w: s1 - s0, h: z1 - z0, sill: z0 - foot, bare: true, ...(arch ? { arch, rise: a.o.rise ?? (s1 - s0) * 0.4 } : {}), ...(frame && a.o.frame ? { frame: a.o.frame, frameTint: a.o.frameTint } : {}) };
   }
 
   // ---------------------------------------------------------------- building
@@ -132,7 +134,7 @@ export class Plan {
         const l = lineOf(a, s), across = s === 's' || s === 'n' ? 'y' : 'x', slanted = a.dir !== null && a.dir[1] !== across, [f0, c0] = slanted ? [a.z0, a.z1 + h] : this.section(a, s), top = o.arch && way !== across ? c0 - rise : c0, opp: Side = s === 's' ? 'n' : s === 'n' ? 's' : s === 'e' ? 'w' : 'e';
         // seen from within the wall runs the other way round
         const ops: Opening[] = [], back = (q: number): number => l.L - q; let shut = true;
-        for (const p of this.pieces(a, s)) { const q = p.area; if (!q) continue; if (q.h === null) { const z = Math.min(...[p.s0, p.s1].map((e) => level(q, l.ax + l.ux * e + l.nx * 0.001, l.ay + l.uy * e + l.ny * 0.001))), sill = Math.max(0, z - f0); if (sill < 0.5 && p.s1 - p.s0 > l.L - 0.1) shut = false; else if (sill < top - f0) ops.push({ at: back((p.s0 + p.s1) / 2), w: p.s1 - p.s0, h: top - f0 - sill, sill, bare: true }); continue; } const [z0, z1] = this.section(q, opp); if (z1 <= f0 || z0 >= top) continue; if (p.s0 < 0.1 && p.s1 > l.L - 0.1 && z0 <= f0 + 0.1 && z1 >= top - 0.1 && !q.o.arch) { shut = false; continue; } const m = this.mouth(q, opp, back(p.s1), back(p.s0), f0, false), sill = Math.max(0, m.sill!); ops.push({ ...m, sill, h: Math.min(top, z1) - f0 - sill, ...(z1 > top + 0.1 ? { arch: undefined, rise: undefined } : {}) }); }
+        for (const p of this.pieces(a, s)) { const q = p.area; if (!q) continue; if (q.h === null) { const z = Math.min(...[p.s0, p.s1].map((e) => level(q, l.ax + l.ux * e + l.nx * 0.001, l.ay + l.uy * e + l.ny * 0.001))), sill = Math.max(0, z - f0); if (sill < 0.5 && p.s1 - p.s0 > l.L - 0.1) shut = false; else if (sill < top - f0) ops.push({ at: back((p.s0 + p.s1) / 2), w: p.s1 - p.s0, h: top - f0 - sill, sill, bare: true }); continue; } const [z0, z1] = this.clear(q, opp); if (z1 <= f0 || z0 >= top) continue; if (p.s0 < 0.1 && p.s1 > l.L - 0.1 && z0 <= f0 + 0.1 && z1 >= top - 0.1 && !q.o.arch) { shut = false; continue; } const m = this.mouth(q, opp, back(p.s1), back(p.s0), f0, false), sill = Math.max(0, m.sill!); ops.push({ ...m, sill, h: Math.min(top, z1) - f0 - sill, ...(z1 > top + 0.1 ? { arch: undefined, rise: undefined } : {}) }); }
         if (shut) b.wall(l.bx, l.by, l.ax, l.ay, f0, top, { t: 16, out: wall, in: null, top: false, openings: ops, kind: 'inner' });
       }
     });

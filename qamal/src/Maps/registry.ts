@@ -2,6 +2,7 @@
 import { ALMATY_META, buildAlmaty } from './almaty.ts';
 import { buildOtyrar, OTYRAR_META } from './otyrar.ts';
 import { buildSarai, SARAI_META } from './sarai.ts';
+import { buildSyganaq, SYGANAQ_META } from './syganaq.ts';
 import { buildTaraz, TARAZ_META } from './taraz.ts';
 import { buildTortbaq, TORTBAQ_META } from './tortbaq.ts';
 import type { MapData, MapMeta } from './types.ts';
@@ -20,6 +21,8 @@ export const MAPS: Record<string, MapEntry> = {
   almaty: { meta: ALMATY_META, build: buildAlmaty, view: { x: 500, y: 1016, z: 240, yaw: -134, pitch: 3, fov: 62 } },
   // over the crates to the fountain and the gate of the palace
   tortbaq: { meta: TORTBAQ_META, build: buildTortbaq, view: { x: -150, y: -640, z: 130, yaw: 80, pitch: -2, fov: 56 } },
+  // up the street of the bazaar to the dome where the ways cross
+  syganaq: { meta: SYGANAQ_META, build: buildSyganaq, view: { x: 20, y: -1130, z: 110, yaw: 91, pitch: 2, fov: 52 } },
 };
 export const MAP_IDS = Object.keys(MAPS);
 const cache = new Map<string, MapData>();

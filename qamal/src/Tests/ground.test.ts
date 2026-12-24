@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { groundOf, SITE_IDS, type Lane } from '../Bots/ground.ts';
+import { LINK } from '../Bots/navmesh.ts';
 import { Arena } from '../Game/arena.ts';
 import { loadMap, MAP_IDS } from '../Maps/registry.ts';
 import { dist, v3, type V3 } from '../Physics/vec.ts';
@@ -16,6 +17,10 @@ describe.each(MAP_IDS)('what bots know of %s', (id) => {
     for (const s of SITE_IDS) { const l = g.lanes[s]; expect(l.length, s).toBeGreaterThanOrEqual(2); expect(l.length).toBeLessThanOrEqual(3); for (const x of l) { expect(dist(x.way[0]!, g.home.att)).toBeLessThan(80); expect(g.places[s].some((p) => flat(p, x.way.at(-1)!) < 700), `${s} ends at the site`).toBe(true); expect(x.len).toBeLessThan(l[0]!.len * 1.75 + 400); } expect(apart(l[1]!, l[0]!), s).toBeGreaterThan(200); }
   });
   it('can be walked: every point of a way is on the ground and near the last one', () => { for (const s of SITE_IDS) for (const l of [...g.lanes[s], ...g.guards[s]]) l.way.forEach((p, i) => { expect(n.find(p, 60), `${s} ${i}`).not.toBeNull(); if (i) expect(flat(p, l.way[i - 1]!)).toBeLessThan(90); }); });
+  it('has room for the bomb where one simply walks: nobody climbs a crate or a well to plant it', () => {
+    const start = n.find(g.home.att)!, dry = new Set([start.id]), next = [start]; for (let a; (a = next.pop());) for (const l of a.links) if (l.kind !== LINK.JUMP && !dry.has(l.to)) { dry.add(l.to); next.push(n.areas[l.to]!); }
+    for (const s of SITE_IDS) { expect(g.places[s].filter((p) => !dry.has(n.find(p)!.id)).map((p) => `${p.x} ${p.y} ${p.z.toFixed(0)}`), s).toEqual([]); expect(g.places[s].length, s).toBeGreaterThan(2); }
+  });
   it('has places where a group can wait close to a site without being seen from there', () => {
     for (const s of SITE_IDS) for (const l of g.lanes[s]) {
       expect(l.camps.length, s).toBeGreaterThanOrEqual(3); const inside = g.places[s].slice(0, 12), seen = l.camps.filter((c) => inside.some((p) => w.visible(eye(c), eye(p)))); expect(seen.length, `${s}: seen from the site`).toBeLessThanOrEqual(1);

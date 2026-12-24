@@ -71,6 +71,13 @@ describe('a hall in a house', () => {
     // nothing is drawn twice at the same place
     const seen = new Set<string>(); for (const f of map.faces) { const k = f.p.map((q) => [q.x, q.y, q.z].map((x) => x.toFixed(2)).join()).sort().join('|') + `${f.n.x.toFixed(1)},${f.n.y.toFixed(1)},${f.n.z.toFixed(1)}`; expect(seen.has(k), k).toBe(false); seen.add(k); }
   });
+  it('is entered from its long side only as high as its vault springs, from the street and from another room', () => {
+    // the vault runs along x and springs at 90; the street lies in the south of it, a flat room in the north
+    const { map: m, w: s } = town((p) => { p.ground(0, 0, 600, 200, 0, SAND); p.house(-100, -100, 700, 0, 260, PLAIN); p.house(-100, 0, 0, 200, 260, PLAIN); p.house(600, 0, 700, 200, 260, PLAIN); p.house(0, 200, 600, 600, 280, PLAIN); p.hall(200, 200, 400, 320, 0, 140, { arch: 'pointed', rise: 50, along: 'x' }); p.hall(240, 320, 360, 560, 0, 170); });
+    for (const y of [198, 202, 310, 330]) expect(solid(s, 300, y, 60), `${y}`).toBe(false); for (const y of [203, 317]) expect(solid(s, 300, y, 130), `${y}`).toBe(true); expect(solid(s, 300, 260, 130)).toBe(false);
+    const over = (list: Face[], z: number): boolean => list.some((f) => Math.min(...f.p.map((q) => q.x)) < 300 && Math.max(...f.p.map((q) => q.x)) > 300 && Math.min(...f.p.map((q) => q.z)) < z && Math.max(...f.p.map((q) => q.z)) > z);
+    const street = facing(m, v3(0, -1, 0), (q) => q.y === 200), room = facing(m, v3(0, 1, 0), (q) => q.y === 320); for (const list of [street, room]) { expect(over(list, 60)).toBe(false); expect(over(list, 110)).toBe(true); expect(over(list, 135)).toBe(true); }
+  });
   it('may lead down a flight of stairs', () => {
     const down = town((p) => { p.ground(0, 0, 400, 200, 128, SAND); p.ground(0, 500, 400, 700, 0, SAND); p.house(0, 200, 400, 500, 320, PLAIN); p.house(-100, -100, 500, 0, 380, PLAIN); p.house(-100, 700, 500, 800, 260, PLAIN); p.house(-100, 0, 0, 700, 300, PLAIN); p.house(400, 0, 500, 700, 300, PLAIN); p.stairway(140, 200, 260, 500, 0, 128, '-y', 120); });
     const all = reach(down.w, 200, 100, 128); expect(all.some((q) => q.y > 600 && Math.abs(q.z) < 2)).toBe(true); expect(solid(down.w, 200, 490, 60)).toBe(false); expect(solid(down.w, 200, 490, 140)).toBe(true); expect(solid(down.w, 200, 210, 230)).toBe(false); expect(solid(down.w, 200, 210, 100)).toBe(true); expect(solid(down.w, 130, 350, 100)).toBe(true);

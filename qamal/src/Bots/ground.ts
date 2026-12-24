@@ -7,7 +7,7 @@ import { TEAM } from '../Maps/types.ts';
 import { C } from '../Physics/surfaces.ts';
 import { dist, v3, type V3 } from '../Physics/vec.ts';
 import type { CollisionWorld } from '../Physics/world.ts';
-import type { HoldSpot, NavMesh, PathStep } from './navmesh.ts';
+import { LINK, type HoldSpot, type NavMesh, type PathStep } from './navmesh.ts';
 import { quartersOf } from './quarters.ts';
 
 export type SiteId = Site['id'];
@@ -20,12 +20,14 @@ export interface Lane {
   /** Where somebody who comes this way is seen from the site first, and how far along that is. */ gate: V3; gateAt: number; /** Where a group waits before that, the first place nearest to the site. */ camps: V3[]; /** Where it stays at first, about halfway and out of sight of those who hold the town. */ rests: V3[];
 }
 export interface Ground {
-  posts: Post[]; /** Where a bomb can be planted. */ places: Record<SiteId, V3[]>; /** Where each side comes from. */ home: { att: V3; def: V3 }; /** From the home of the attackers to each site. */ far: Record<SiteId, number>;
+  posts: Post[]; /** Where a bomb is planted: nobody climbs anything for that. */ places: Record<SiteId, V3[]>; /** Where each side comes from. */ home: { att: V3; def: V3 }; /** From the home of the attackers to each site. */ far: Record<SiteId, number>;
   /** Where defenders are needed, the most urgent place first; null when both sites are alike. */ need: (SiteId | 'M')[] | null;
   /** The ways of the attackers, the shortest first, and those of the defenders. */ lanes: Record<SiteId, Lane[]>; guards: Record<SiteId, Lane[]>;
   /** Where smoke hides those on a site from the defenders who come. */ veils: Record<SiteId, V3[]>; /** Posts near a site on the side of the defenders, from which it is held. */ stands: Record<SiteId, Post[]>;
 }
 const KNOWN = new WeakMap<NavMesh, Ground>();
+/** The areas that one gets to from a place without climbing onto anything. */
+function afoot(n: NavMesh, from: V3): Set<number> { const a = n.find(from), seen = new Set(a ? [a.id] : []), next = [...seen]; for (let i; (i = next.pop()) !== undefined;) for (const l of n.areas[i]!.links) if (l.kind !== LINK.JUMP && !seen.has(l.to)) { seen.add(l.to); next.push(l.to); } return seen; }
 /** Eyes above the feet of somebody who stands. */
 const EYE = 60, eye = (p: V3): V3 => v3(p.x, p.y, p.z + EYE), flat = (a: V3, b: V3): number => Math.hypot(a.x - b.x, a.y - b.y);
 /** Distance between two points of a way, HU. */
@@ -50,16 +52,16 @@ function waysOf(n: NavMesh, from: V3, to: V3, not: Site): Pick<Lane, 'way' | 'at
 }
 
 export function groundOf(map: MapData, n: NavMesh, w: CollisionWorld): Ground {
-  let g = KNOWN.get(n); if (g) return g; const places = { A: [], B: [] } as Record<SiteId, V3[]>, mid = {} as Record<SiteId, V3>;
+  let g = KNOWN.get(n); if (g) return g; const room = { A: [], B: [] } as Record<SiteId, V3[]>, places = { A: [], B: [] } as Record<SiteId, V3[]>, mid = {} as Record<SiteId, V3>, homeOf = (t: number): V3 => map.spawns.find((s) => s.team === t)?.pos ?? v3(), dry = afoot(n, homeOf(TEAM.ATT));
   for (const s of map.sites) {
     const c = v3((s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, s.z0), all = n.areas.filter((a) => !a.crouch).map((a) => ({ p: n.center(a), size: Math.min(a.x1 - a.x0, a.y1 - a.y0) })).filter(({ p }) => p.x > s.x0 + 14 && p.x < s.x1 - 14 && p.y > s.y0 + 14 && p.y < s.y1 - 14 && p.z > s.z0 - 8 && p.z < s.z1), wide = all.filter((x) => x.size >= 40);
-    places[s.id] = (wide.length ? wide : all).map((x) => x.p); mid[s.id] = [...places[s.id]].sort((p, q) => flat(p, c) - flat(q, c))[0] ?? c;
+    room[s.id] = (wide.length ? wide : all).map((x) => x.p); const low = room[s.id].filter((p) => dry.has(n.find(p)?.id ?? -1)); places[s.id] = low.length ? low : room[s.id]; mid[s.id] = [...room[s.id]].sort((p, q) => flat(p, c) - flat(q, c))[0] ?? c;
   }
-  const homeOf = (t: number): V3 => map.spawns.find((s) => s.team === t)?.pos ?? v3(), home = { att: homeOf(TEAM.ATT), def: homeOf(TEAM.DEF) }, from = [mid.A, mid.B, home.att, home.def].map((p) => n.distances(p)), at = (i: number, p: V3): number => { const a = n.find(p); return a ? from[i]![a.id]! : Infinity; };
+  const home = { att: homeOf(TEAM.ATT), def: homeOf(TEAM.DEF) }, from = [mid.A, mid.B, home.att, home.def].map((p) => n.distances(p)), at = (i: number, p: V3): number => { const a = n.find(p); return a ? from[i]![a.id]! : Infinity; };
   const early = (p: V3): number => at(3, p) - at(2, p), gap = early(mid.A) - early(mid.B), weak: SiteId = gap > 0 ? 'A' : 'B', other = otherSite(weak);
   const posts = quartersOf(map, n, w).posts.map((spot) => { const p = v3(spot.x, spot.y, spot.z); return { spot, p, a: at(0, p), b: at(1, p), att: at(2, p), def: at(3, p), risk: 0, sees: 0 }; }).filter((q) => Number.isFinite(q.a + q.b + q.att + q.def));
   const lanes = {} as Ground['lanes'], guards = {} as Ground['guards'], veils = {} as Ground['veils']; for (const id of SITE_IDS) {
-    const all = places[id], some = (most: number): V3[] => all.filter((_, i) => i % Math.max(1, Math.ceil(all.length / most)) === 0).map(eye), samples = some(12), more = some(40), key = id === 'A' ? 'a' : 'b', watch = posts.filter((q) => q[key] < 850 && q.def < q.att).map((q) => eye(q.p)), theirs = posts.filter((q) => q.def < q.att).map((q) => eye(q.p)), on = (p: V3): boolean => map.sites.some((s) => p.x > s.x0 - 16 && p.x < s.x1 + 16 && p.y > s.y0 - 16 && p.y < s.y1 + 16 && p.z > s.z0 - 8 && p.z < s.z1), finish = (l: Pick<Lane, 'way' | 'at' | 'len'>[]): Lane[] => l.map((r) => laneOf(n, w, r, samples, more, watch, theirs, on)).filter((x, i, o) => o.slice(0, i).every((q) => dist(q.gate, x.gate) > 300)); /* two that come out at the same corner are one */
+    const all = room[id], some = (most: number): V3[] => all.filter((_, i) => i % Math.max(1, Math.ceil(all.length / most)) === 0).map(eye), samples = some(12), more = some(40), key = id === 'A' ? 'a' : 'b', watch = posts.filter((q) => q[key] < 850 && q.def < q.att).map((q) => eye(q.p)), theirs = posts.filter((q) => q.def < q.att).map((q) => eye(q.p)), on = (p: V3): boolean => map.sites.some((s) => p.x > s.x0 - 16 && p.x < s.x1 + 16 && p.y > s.y0 - 16 && p.y < s.y1 + 16 && p.z > s.z0 - 8 && p.z < s.z1), finish = (l: Pick<Lane, 'way' | 'at' | 'len'>[]): Lane[] => l.map((r) => laneOf(n, w, r, samples, more, watch, theirs, on)).filter((x, i, o) => o.slice(0, i).every((q) => dist(q.gate, x.gate) > 300)); /* two that come out at the same corner are one */
     const not = map.sites.find((s) => s.id !== id)!; lanes[id] = finish(waysOf(n, home.att, mid[id], not)); guards[id] = finish(waysOf(n, home.def, mid[id], not)); veils[id] = guards[id].slice(0, 2).map((l) => veilOf(l, all)).filter((p, i, o) => o.findIndex((q) => dist(p, q) < 260) === i);
   }
   const stands = {} as Ground['stands']; for (const id of SITE_IDS) { const k = id === 'A' ? 'a' : 'b', near = posts.filter((q) => q[k] < 950).sort((p, q) => p.def - p.att - (q.def - q.att)), own = near.filter((q) => q.def < q.att * 1.05); stands[id] = own.length >= 8 ? own : near.slice(0, 8); /* where the attackers are nearer, at least the farthest places from them */ }

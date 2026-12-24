@@ -4,7 +4,7 @@
  */
 import { Rng } from '../Engine/random.ts';
 import { catenary, circle2, rounded, type MeshKit, type P2, type RGB } from '../Models/meshKit.ts';
-import { v3 } from '../Physics/vec.ts';
+import { v3, type V3 } from '../Physics/vec.ts';
 import type { LightDef } from './types.ts';
 
 export interface PropSolid { x: number; y: number; z0: number; z1: number; w?: number; d?: number; r?: number; yaw?: number; mat?: string; contents?: number }
@@ -15,7 +15,7 @@ export interface PropDef {
   solids?: (variant: number) => PropSolid[];
   lights?: (variant: number) => LightDef[];
   /** A round pool, and the rims that water runs over: their radius, their height, and the height that it falls to. */
-  pool?: { r: number; z: number; depth: number; tint: RGB; falls: [r: number, z: number, low: number][] };
+  pool?: { r: number; z: number; depth: number; tint: RGB; /** Of each kind another colour. */ tints?: RGB[]; falls: [r: number, z: number, low: number][] };
   /** Foliage sway amount. */
   sway?: number;
   /** Distance after which it is not drawn at all. */
@@ -489,6 +489,108 @@ export const PROPS: Record<string, PropDef> = {
     // a basin one can look into and throw something into
     solids: () => [cyl(82, 0, 10), ...Array.from({ length: 12 }, (_, i): PropSolid => { const a = (i * Math.PI) / 6; return { ...box(12, 43.9, 10, 27, Math.cos(a) * 76, Math.sin(a) * 76), yaw: i * 30 }; }), cyl(14, 10, 50), cyl(32, 48, 57), cyl(6, 57, 90)],
     pool: { r: 69.6, z: 22.5, depth: 12.5, tint: [0.1, 0.4, 0.44], falls: [[16.2, 77.4, 56], [33.2, 56.2, 22.5]] },
+  },
+
+  // ------------------------------------------------------------ the caravan, the tanners, the weavers, the smiths
+  camel: {
+    // a two-humped camel that has lain down with its load
+    mat: 'fabric', size: [180, 70, 84],
+    build: (k, l, v) => k.at(-24, 0, 0, () => {
+      const n = l ? 8 : 16, hair: RGB = ([[0.92, 0.63, 0.37], [0.78, 0.5, 0.28], [1.12, 0.86, 0.6]] as RGB[])[v % 3]!, dark: RGB = [hair[0] * 0.52, hair[1] * 0.48, hair[2] * 0.46];
+      const ring = (x: number, w: number, z0: number, z1: number): V3[] => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return v3(x, w * Math.cos(a), (z0 + z1) / 2 + ((z1 - z0) / 2) * Math.sin(a)); });
+      k.with({ mat: 'fabric', tint: hair, uv: 1.3 }, () => {
+        k.loft([ring(-60, 5, 14, 27), ring(-54, 14, 8, 36), ring(-40, 19, 4, 41), ring(-14, 22, 3, 42), ring(12, 22, 3, 42), ring(32, 19, 4, 41), ring(46, 14, 8, 37), ring(54, 7, 14, 30)], { caps: true });
+        for (const x of [-22, 16]) k.loft([0, 1, 2, 3].map((i) => { const z = [36, 47, 56, 61][i]!, r = [15, 12, 8, 2.5][i]!; return Array.from({ length: n }, (_, j) => { const a = (j / n) * Math.PI * 2; return v3(x + i * 0.9 + r * Math.cos(a), r * 0.8 * Math.sin(a), z); }); }), { caps: true });
+        k.sweep([v3(44, 0, 26), v3(60, 0, 21), v3(74, 0, 29), v3(81, 0, 46), v3(85, 0, 62), v3(89, 0, 74)], (t) => 11.5 - t * 5.4, l ? 7 : 12);
+        k.loft([ring(82, 3, 72, 79), ring(86, 6, 68, 82), ring(94, 6, 67, 81), ring(103, 4.6, 66, 77), ring(110, 4, 66, 75), ring(113, 2.2, 68, 73)], { caps: true });
+        for (const s of [-1, 1]) {
+          k.ball(-40, s * 17, 17, 18, 8, 15, l ? 7 : 12, l ? 5 : 8); k.sweep([v3(-26, s * 21, 9), v3(-44, s * 22, 5), v3(-58, s * 20, 4)], (t) => 5 - t * 1.6, 6);
+          k.sweep([v3(38, s * 13, 20), v3(54, s * 14, 7), v3(34, s * 17, 4.4)], (t) => 6.2 - t * 2, 6); k.ball(31, s * 17, 3.4, 6, 4.6, 3.2, 8, 5);
+          if (!l) k.at(86, s * 5, 81, () => k.rot('x', s * -24, () => k.lathe([[0, 0], [1.8, 1], [1.5, 3.6], [0, 5.6]], 6)));
+        }
+      });
+      k.with({ mat: 'fabric', tint: dark, uv: 1.3 }, () => {
+        for (const x of [-22, 16]) k.ball(x + 2.6, 0, 59, 6, 5, 4.6, l ? 6 : 10, l ? 4 : 6); k.ball(88, 0, 82, 5, 5, 3.4, 8, 5);
+        k.sweep([v3(56, 0, 11), v3(70, 0, 17), v3(77, 0, 33), v3(82, 0, 54)], (t) => 4.6 - t * 1.6, 6); k.sweep([v3(-60, 0, 24), v3(-66, 0, 15), v3(-65, 0, 6)], (t) => 1.6 + t * 1.6, 6);
+        if (!l) for (const s of [-1, 1]) { k.ball(97, s * 5.2, 77, 1.5, 0.8, 1.5, 6, 4); k.ball(111, s * 2.2, 72.4, 1, 0.7, 0.8, 6, 4); }
+      });
+      // a cloth over the back, a saddle between the humps, and the load
+      const cloth: RGB = ([[1.2, 1, 1], [0.45, 0.9, 1.15], [1.4, 1.05, 0.5]] as RGB[])[(v >> 1) % 3]!, m = l ? 6 : 12, arc = (x: number, i: number): V3 => { const a = ((-14 + (208 * i) / m) * Math.PI) / 180; return v3(x, 23.4 * Math.cos(a), 22.5 + 20.6 * Math.sin(a)); };
+      k.with({ mat: 'carpet', tint: cloth, uv: 1.2 }, () => { for (let i = 0; i < m; i++) k.poly([arc(-12, i), arc(8, i), arc(8, i + 1), arc(-12, i + 1)]); k.ball(-2, 0, 45, 11, 12, 6, l ? 7 : 12, l ? 4 : 7); });
+      if (v % 4 !== 3) {
+        k.with({ mat: 'fabric', tint: [0.62, 0.52, 0.37] }, () => { for (const s of [-1, 1]) { k.ball(-16, s * 27, 24, 15, 7.4, 13, l ? 7 : 12, l ? 5 : 8); k.ball(13, s * 27, 23, 14, 7, 12, l ? 7 : 12, l ? 5 : 8); } });
+        if (!l) k.with({ mat: 'fabric', tint: [0.36, 0.27, 0.16] }, () => { for (const x of [-16, 13]) k.sweep([v3(x, -34.8, 24), v3(x, -28, 37), v3(x, -12, 45), v3(x, 12, 45), v3(x, 28, 37), v3(x, 34.8, 24)], 0.8, 5); });
+      }
+      // halter with a red tassel
+      if (!l) k.with({ mat: 'fabric', tint: [0.7, 0.12, 0.09] }, () => { k.sweep([v3(100, -5.6, 72), v3(101, 0, 80.4), v3(100, 5.6, 72), v3(99, 0, 65.4)], 0.6, 5, true); k.sweep([v3(99, 0, 65), v3(92, 0, 56), v3(76, 0, 13)], 0.45, 5); k.ball(98, 0, 63, 1.8, 1.8, 3, 6, 5); });
+    }),
+    solids: () => [box(104, 42, 0, 41, -27), cyl(11, 41, 58, -44), cyl(11, 41, 58, -6), box(26, 15, 8, 40, 42), box(14, 13, 34, 72, 59), box(28, 11, 66, 82, 75)],
+  },
+  vat: {
+    // a tanner's vat of clay and stone with something coloured in it
+    mat: 'adobe', size: [68, 68, 34],
+    build: (k, l, v) => {
+      const s = l ? 12 : 26; k.with({ mat: 'adobe', tint: [1.34, 1.16, 0.96] }, () => k.lathe([[34, 0], [34, 28], [32.6, 33], [30, 34], [28, 33], [27, 30], [27, 8], [0, 8]], s, { crease: 40 }));
+      // what is dyed in it has dyed the vat as well
+      k.with({ mat: 'plaster', tint: ([[0.62, 0.1, 0.06], [0.05, 0.13, 0.5], [0.92, 0.5, 0.05], [0.24, 0.13, 0.07]] as RGB[])[v % 4]! }, () => k.lathe([[26.9, 30.5], [26.6, 8.4], [0, 8.3]], s, { crease: 40 }));
+      k.with({ mat: 'adobe', tint: ([[0.9, 0.42, 0.3], [0.5, 0.56, 0.66], [1.1, 0.78, 0.36], [0.62, 0.5, 0.4]] as RGB[])[v % 4]! }, () => { for (const [a, w] of [[0.4, 0.5], [2.1, 0.8], [4.4, 0.6]] as const) for (let i = 0; i < 4; i++) { const p = a + (i / 4) * w, q = a + ((i + 1) / 4) * w, r = 34.3; k.poly([v3(Math.cos(p) * r, Math.sin(p) * r, 28 - (i % 2 ? 9 : 14)), v3(Math.cos(q) * r, Math.sin(q) * r, 28 - (i % 2 ? 14 : 9)), v3(Math.cos(q) * 33, Math.sin(q) * 33, 32.8), v3(Math.cos(p) * 33, Math.sin(p) * 33, 32.8)]); } });
+    },
+    solids: () => [cyl(33, 0, 8), ...Array.from({ length: 10 }, (_, i): PropSolid => { const a = (i * Math.PI) / 5; return { ...box(7, 21.4, 8, 34, Math.cos(a) * 30.4, Math.sin(a) * 30.4), yaw: i * 36 }; })],
+    pool: { r: 27, z: 27, depth: 19, tint: [0.42, 0.13, 0.08], tints: [[0.42, 0.13, 0.08], [0.06, 0.13, 0.34], [0.5, 0.3, 0.06], [0.16, 0.11, 0.07]], falls: [] },
+  },
+  hide_rack: {
+    mat: 'beam', size: [84, 12, 92],
+    build: (k, l, v) => {
+      const w = wood(v), skinTint: RGB = ([[0.92, 0.6, 0.36], [0.6, 0.36, 0.22], [1.24, 1.02, 0.76], [0.74, 0.28, 0.16]] as RGB[])[v % 4]!;
+      k.with({ mat: 'beam', tint: w }, () => { for (const x of [-38, 38]) { k.box(x - 2, -2, 0, x + 2, 2, 92, 0.5); k.box(x - 2, -6, 0, x + 2, 6, 3, 0.5); } for (const z of [9, 84]) k.box(-42, -1.8, z, 42, 1.8, z + 3.6, 0.4); });
+      const half: [number, number][] = [[0, 81], [6, 76], [15, 75], [25, 81], [31, 78], [27, 66], [23, 52], [25, 36], [31, 21], [25, 15], [15, 23], [6, 18], [0, 15]], hide: P2[] = [...half.map(([x, z]): P2 => [x, z]), ...half.slice(1, -1).reverse().map(([x, z]): P2 => [-x, z])].reverse();
+      k.with({ mat: 'fabric', tint: skinTint, uv: 0.7 }, () => k.extrude(hide, -0.5, 0.5));
+      if (!l) k.with({ mat: 'fabric', tint: [0.42, 0.32, 0.2] }, () => { for (const [x, z, a, c] of [[31, 78, 37, 84], [31, 21, 37, 12], [25, 81, 26, 85], [25, 15, 26, 11], [23, 52, 37, 52], [26, 66, 37, 68], [26, 36, 37, 36]] as const) for (const s of [-1, 1]) k.sweep([v3(s * x, 0, z), v3(s * a, 0, c)], 0.35, 4); });
+    },
+    // a hide hides somebody, but it stops nothing
+    solids: () => [box(4, 5, 0, 92, -38, 0, 'beam'), box(4, 5, 0, 92, 38, 0, 'beam'), box(72, 2, 10, 86, 0, 0, 'fabric')],
+  },
+  loom: {
+    mat: 'beam', size: [92, 44, 88],
+    build: (k, l, v) => {
+      const w = wood(v), rug: RGB = ([[1, 1, 1], [0.45, 0.85, 1.15], [1.25, 1, 0.5]] as RGB[])[v % 3]!, done = 34 + (v % 3) * 9;
+      k.with({ mat: 'beam', tint: w }, () => { for (const x of [-43, 43]) { k.box(x - 2.4, 6, 0, x + 2.4, 12, 88, 0.6); k.box(x - 2.4, -6, 0, x + 2.4, 20, 4, 0.6); } for (const z of [8, 78]) k.at(0, 9, z, () => k.rot('y', 90, () => k.cyl(3.6, -46, 46, l ? 7 : 12, 0.5))); k.box(-41, 3, done + 13, 41, 5, done + 15, 0.3); });
+      k.with({ mat: 'wood', tint: w }, () => { k.box(-38, -21, 15, 38, -10, 17.4, 0.4); for (const x of [-34, 34]) k.box(x - 1.6, -20, 0, x + 1.6, -11, 15, 0.3); });
+      k.with({ mat: 'carpet', tint: rug, uv: 1.1 }, () => k.box(-36, 4.6, 8, 36, 5.8, done, 0));
+      k.with({ mat: 'fabric', tint: [1.24, 1.16, 1] }, () => { const n = l ? 9 : 30; for (let i = 0; i <= n; i++) { const x = -35.5 + (71 * i) / n; k.box(x - (l ? 0.7 : 0.25), 5, done, x + (l ? 0.7 : 0.25), 5.5, 78); } });
+      if (!l) for (let i = 0; i < 7; i++) k.with({ mat: 'fabric', tint: CLOTH[(i + v) % CLOTH.length]! }, () => k.ball(-32 + i * 10.6, 4.4, 82 - (i % 2) * 5, 2.7, 2.7, 3.1, 8, 6));
+    },
+    solids: () => [box(92, 7, 0, 88, 0, 9, 'carpet'), box(76, 11, 0, 17, 0, -15, 'wood')],
+  },
+  forge: {
+    mat: 'brick', size: [104, 66, 118],
+    build: (k, l, v) => k.at(-10, 0, 0, () => {
+      k.with({ mat: 'brick', tint: [1.24, 0.9, 0.66] }, () => { k.box(-40, -26, 0, 40, 28, 30, 1); k.box(-40, -26, 30, 40, -20, 35, 0.6); for (const x of [-40, 34]) k.box(x, -20, 30, x + 6, 28, 35, 0.6); k.box(-40, 22, 30, 40, 30, 74, 0.8); });
+      k.with({ mat: 'adobe', tint: [0.72, 0.6, 0.5] }, () => k.loft([[v3(-40, 0, 74), v3(40, 0, 74), v3(40, 30, 74), v3(-40, 30, 74)], [v3(-14, 14, 104), v3(14, 14, 104), v3(14, 30, 104), v3(-14, 30, 104)], [v3(-12, 16, 118), v3(12, 16, 118), v3(12, 30, 118), v3(-12, 30, 118)]], { caps: true, crease: 20 }));
+      const r = new Rng(v + 5); k.with({ mat: 'dirt', tint: [0.2, 0.18, 0.17] }, () => { for (let i = 0; i < (l ? 6 : 22); i++) k.ball(r.range(-30, 30), r.range(-16, 18), 31 + r.range(0, 2), r.range(4, 8), r.range(4, 7), r.range(2, 4), 6, 4); });
+      k.with({ mat: 'emissive', tint: [1, 0.34, 0.07] }, () => { for (let i = 0; i < (l ? 3 : 11); i++) k.ball(r.range(-13, 13), r.range(-9, 11), 32.6 + r.range(0, 2), r.range(2, 4.4), r.range(2, 4), r.range(1.4, 2.4), 6, 4); });
+      if (!l) { k.with({ mat: 'steel', tint: [0.4, 0.36, 0.33] }, () => { k.box(8, -34, 35.4, 9.6, 6, 36.6, 0.2); k.box(-20, -31, 35.4, -18.4, 2, 36.6, 0.2); }); k.with({ mat: 'fabric', tint: [0.42, 0.27, 0.17] }, () => k.loft([[v3(41, -8, 16), v3(41, 12, 16), v3(41, 12, 20), v3(41, -8, 20)], [v3(60, -12, 10), v3(60, 16, 10), v3(60, 16, 28), v3(60, -12, 28)]], { caps: true, crease: 20 })); }
+    }),
+    solids: () => [box(80, 54, 0, 33, -10, 1), box(80, 9, 33, 74, -10, 26), box(52, 22, 74, 118, -10, 19)],
+    lights: () => [{ pos: v3(-10, -8, 48), color: [1, 0.42, 0.14], power: 22, radius: 320, flicker: 0.35 }],
+  },
+  anvil: {
+    mat: 'beam', size: [38, 24, 36],
+    build: (k, l) => { k.with({ mat: 'beam', tint: [1, 0.9, 0.78] }, () => k.lathe([[0, 0], [11.4, 0], [10.6, 3], [10.4, 19], [9.6, 20], [0, 20]], l ? 8 : 16, { crease: 40 })); k.with({ mat: 'steel', tint: [0.46, 0.44, 0.43] }, () => { k.box(-6, -4.4, 20, 6, 4.4, 22.4, 0.5); k.box(-4, -2.8, 22.4, 4, 2.8, 27, 0.5); k.box(-9, -4, 27, 8, 4, 32, 0.6); k.at(8, 0, 29.8, () => k.rot('y', 90, () => k.lathe([[2.6, 0], [1.9, 5], [0.4, 10], [0, 10.4]], l ? 6 : 12))); }); if (!l) { k.with({ mat: 'wood', tint: wood(1) }, () => k.at(-3, -1, 33.4, () => k.rot('z', 34, () => k.box(-13, -0.9, 0, 4, 0.9, 1.7, 0.4)))); k.with({ mat: 'steel', tint: [0.5, 0.48, 0.46] }, () => k.at(-3, -1, 32, () => k.rot('z', 34, () => k.box(3, -4, 0, 7, 4, 4, 0.5)))); } },
+    solids: () => [cyl(11, 0, 20), box(18, 8, 20, 32, 0, 0, 'steel')],
+  },
+  banner: {
+    // the standard of a khan: a cloth with two tails and a tuft of horsehair
+    mat: 'beam', size: [130, 22, 260],
+    build: (k, l, v) => {
+      k.with({ mat: 'beam', tint: [1.5, 0.62, 0.4] }, () => { k.cyl(2.2, 0, 236, l ? 6 : 10); k.lathe([[0, 0], [9, 0], [9, 5], [5, 9], [2.4, 18]], l ? 6 : 12, { crease: 40 }); });
+      k.with({ mat: 'steel', tint: [1.6, 1.15, 0.45] }, () => { k.at(0, 0, 234, () => k.lathe([[2, 0], [4.4, 1.6], [4.4, 3], [2, 5], [3.6, 8], [3, 11], [1, 13], [2, 15], [0, 25]], l ? 6 : 12, { crease: 50 })); k.at(0, 0, 214, () => k.tube(3.4, 2, 0, 3, l ? 6 : 12)); });
+      k.with({ mat: 'fabric', tint: [0.13, 0.1, 0.09] }, () => k.lathe([[2.6, 232], [6.4, 228], [7.6, 216], [6.2, 200], [3.4, 190], [2.3, 192]], l ? 7 : 14, { crease: 60 }));
+      const n = l ? 4 : 14, at = (u: number, z: number): V3 => v3(2 + u * 62, Math.sin(u * 7 + v) * 4.6 * u, z - u * 9 + Math.sin(u * 5 + z * 0.03) * 1.6), c: RGB = ([[0.12, 0.62, 0.68], [0.74, 0.16, 0.11]] as RGB[])[v % 2]!;
+      const strip = (z0: (u: number) => number, z1: (u: number) => number, tint: RGB): void => { k.with({ mat: 'fabric', tint }, () => { for (let i = 0; i < n; i++) { const u = i / n, w = (i + 1) / n, q = [at(u, z0(u)), at(w, z0(w)), at(w, z1(w)), at(u, z1(u))]; k.poly(q); k.poly([...q].reverse()); } }); }, gap = (u: number): number => Math.max(0, u - 0.62) * 34;
+      strip((u) => 166 + gap(u), (u) => 184, c); strip(() => 146, (u) => 163 - gap(u) * 0.9, c); strip((u) => 163 - gap(u) * 0.9, (u) => 166 + gap(u) * (u > 0.62 ? 0 : 1), [1.1, 0.82, 0.3]);
+    },
+    solids: () => [cyl(4, 0, 230)],
   },
 };
 

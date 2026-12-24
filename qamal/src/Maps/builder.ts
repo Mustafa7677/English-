@@ -440,7 +440,7 @@ export class MapBuilder {
         const a = (yaw * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
         this.lights.push({ ...l, pos: v3(x + (l.pos.x * c - l.pos.y * s) * sc, y + (l.pos.x * s + l.pos.y * c) * sc, z + l.pos.z * sc) });
       }
-      if (def.pool) { const q = def.pool, w = q.r * sc; this.water(x - w, y - w, x + w, y + w, z + q.z * sc, q.depth * sc, q.tint, [0.05, 0.03], true); for (const [r, up, low] of q.falls) this.springs.push({ p: v3(x, y, z + up * sc), r: r * sc, low: z + low * sc }); }
+      if (def.pool) { const q = def.pool, w = q.r * sc; this.water(x - w, y - w, x + w, y + w, z + q.z * sc, q.depth * sc, q.tints?.[variant % q.tints.length] ?? q.tint, [0.05, 0.03], true); for (const [r, up, low] of q.falls) this.springs.push({ p: v3(x, y, z + up * sc), r: r * sc, low: z + low * sc }); }
       return this;
     }, yaw);
   }

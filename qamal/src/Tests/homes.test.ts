@@ -5,7 +5,7 @@ import { v3, type V3 } from '../Physics/vec.ts';
 import { navOf } from './helpers.ts';
 
 /** Seconds a side has at least before anybody can come into view, at a run. The small court is over quickly anyway. */
-const CALM: Record<string, number> = { sarai: 4, otyrar: 4, taraz: 4, almaty: 4, tortbaq: 0.5 }, RUN = 250, eye = (p: V3, up = 62): V3 => v3(p.x, p.y, p.z + up);
+const CALM: Record<string, number> = { sarai: 4, otyrar: 4, taraz: 4, almaty: 4, tortbaq: 0.5, syganaq: 4 }, RUN = 250, eye = (p: V3, up = 62): V3 => v3(p.x, p.y, p.z + up);
 
 describe('a round begins out of sight', () => {
   for (const id of MAP_IDS) it(`${id}: nobody looks from one home into the other, and both sides have time to spread out`, () => {

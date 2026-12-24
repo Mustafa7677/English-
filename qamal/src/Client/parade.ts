@@ -24,6 +24,8 @@ const SPOTS: Record<string, readonly [number, number, number, number]> = {
   tortbaq: [-240, -56, 0.03, 174],
   // past the museum to the snow on the mountains
   almaty: [0, 1016, 224.03, 361],
+  // from the yard of the Horde to its street
+  syganaq: [200, 1620, 32.03, 290],
 };
 /** How far each of them stands beside the middle, and how far they turn away from the camera, HU and degrees. */
 const STAND = [[-20, 22], [22, -26]] as const;

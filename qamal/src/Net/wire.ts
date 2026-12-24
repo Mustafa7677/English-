@@ -15,7 +15,7 @@ import type { HitGroup } from '../Weapons/ballistics.ts';
 import { weapon, WEAPONS } from '../Weapons/defs.ts';
 
 /** Another number means that two pages do not understand each other. */
-const VERSION = 9;
+const VERSION = 10;
 /** Bytes that a room carries for one page, with something to spare for the letters of a name. */
 const ROOM = 4096 - 72;
 /** Most people, hits, falls, grenades and things on the ground in one message; most rounds in a match. */

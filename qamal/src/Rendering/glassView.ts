@@ -19,7 +19,8 @@ void main(){
 export const RINGS = 8;
 const WATER_FS = `${COMMON_GLSL}${DEPTH_GLSL}` + /* glsl */ `
 in vec3 vP; in float vD; uniform vec3 uTint,uE; uniform vec2 uFlow; uniform float uProbe; uniform vec4 uRings[${RINGS}]; layout(location=0) out vec4 o;
-vec2 wave(vec2 p){ vec2 t=uTime*uFlow*.05; vec4 a=texture(uNoise,p/118.+t),b=texture(uNoise,p/47.-t*1.7+.3),c=texture(uNoise,p/21.+t.yx*2.3+.7); return (a.rg-.5)*.6+(b.gb-.5)*.42+(c.br-.5)*.24; }
+// water that hardly flows lies almost still
+vec2 wave(vec2 p){ vec2 t=uTime*uFlow*.05; vec4 a=texture(uNoise,p/118.+t),b=texture(uNoise,p/47.-t*1.7+.3),c=texture(uNoise,p/21.+t.yx*2.3+.7); return ((a.rg-.5)*.6+(b.gb-.5)*.42+(c.br-.5)*.24)*mix(.16,1.,smoothstep(0.,.05,length(uFlow))); }
 // slope of the rings: a few waves around a front that runs outwards
 vec2 rings(vec2 p){ vec2 s=vec2(0.); for(int i=0;i<${RINGS};i++){ vec4 r=uRings[i]; if(r.w<=0.) continue; vec2 d=p-r.xy; float l=length(d)+.01,f=4.+r.z*42.,w=l-f; s+=d/l*sin(w*.7)*r.w*exp(-r.z*1.5)*smoothstep(${Ripples.LIFE.toFixed(2)},1.4,r.z)*exp(-w*w/(16.+r.z*80.))/(1.+f*.02); } return s; }
 void main(){

@@ -132,6 +132,43 @@ export const SPOTS: Record<string, readonly DummySpot[]> = {
     { x: 650, y: 660, z: 0.03, yaw: -130 },
     { x: -650, y: 660, z: 0.03, yaw: -50 },
   ],
+  syganaq: [
+    // the halt of the caravans and the road to the east, in sight of the start
+    { x: 360, y: -1540, z: 0.03, yaw: -14 },
+    { x: 256, y: -1440, z: 0.03, yaw: -22 },
+    { x: 700, y: -1500, z: 0.03, yaw: -90, to: [420, -1500], speed: 95 },
+    { x: 1120, y: -1510, z: 0.03, yaw: 180 },
+    // the lane of the tanners
+    { x: 1400, y: -1180, z: 0.03, yaw: -100 },
+    { x: 1290, y: -860, z: 0.03, yaw: -90, to: [1430, -860], speed: 90 },
+    { x: 1180, y: -540, z: 0.03, yaw: -20 },
+    { x: 1040, y: -120, z: 0.03, yaw: -80 },
+    // the caravanserai and its tower
+    { x: 1050, y: 470, z: 0.03, yaw: -90 },
+    { x: 860, y: 620, z: 0.03, yaw: -60 },
+    { x: 1356, y: 700, z: 112.03, yaw: 195 },
+    // the weavers
+    { x: 560, y: 400, z: 0.03, yaw: -120 },
+    { x: 300, y: 176, z: 0.03, yaw: 180 },
+    // up the bazaar
+    { x: -80, y: -830, z: 0.03, yaw: -90, to: [80, -830], speed: 80 },
+    { x: 0, y: -240, z: 0.03, yaw: -90 },
+    { x: 60, y: 500, z: 32.03, yaw: -110 },
+    // the cistern
+    { x: -540, y: 180, z: -127.97, yaw: 10 },
+    { x: -600, y: 420, z: -127.97, yaw: -60 },
+    // the road to the west and the smiths
+    { x: -760, y: -1140, z: 0.03, yaw: 0 },
+    { x: -1380, y: -920, z: 0.03, yaw: 10 },
+    { x: -1312, y: 140, z: 32.03, yaw: -90 },
+    // the madrasa and its window
+    { x: -1320, y: 640, z: 32.03, yaw: -90, to: [-1060, 640], speed: 130 },
+    { x: -1460, y: 440, z: 32.03, yaw: -30 },
+    { x: -1690, y: 670, z: 144.03, yaw: 0 },
+    // the street of the Horde
+    { x: -700, y: 1200, z: 32.03, yaw: 0 },
+    { x: 240, y: 980, z: 32.03, yaw: -90 },
+  ],
   almaty: [
     // the yard of the post station, in sight of the start
     { x: -1470, y: -190, z: 0.03, yaw: 165 },

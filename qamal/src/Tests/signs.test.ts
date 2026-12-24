@@ -4,7 +4,7 @@ import { MASK } from '../Physics/surfaces.ts';
 import { cross, dot, sub, v3, type V3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
 
-const WORDS: Record<string, string[]> = { sarai: ['ШАЙХАНА', 'БАЗАР'], otyrar: ['МОНША', 'КЕРУЕН САРАЙ'], taraz: ['САРАЙ', 'БАЗАР'], tortbaq: ['ТӨРТБАҚ', 'АЙВАН'], almaty: ['КӨК БАЗАР', 'МҰРАЖАЙ', 'КІТАПХАНА', 'БЕКЕТ'] };
+const WORDS: Record<string, string[]> = { sarai: ['ШАЙХАНА', 'БАЗАР'], otyrar: ['МОНША', 'КЕРУЕН САРАЙ'], taraz: ['САРАЙ', 'БАЗАР'], tortbaq: ['ТӨРТБАҚ', 'АЙВАН'], almaty: ['КӨК БАЗАР', 'МҰРАЖАЙ', 'КІТАПХАНА', 'БЕКЕТ'], syganaq: ['БАЗАР', 'МЕДРЕСЕ', 'КЕРУЕН САРАЙ'] };
 
 /** Share of the way from a to b at which a triangle is met, or 2. */
 function meets(a: V3, d: V3, p: V3, q: V3, r: V3): number {
