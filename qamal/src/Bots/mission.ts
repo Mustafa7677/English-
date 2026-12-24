@@ -11,14 +11,14 @@ import { ATTACK, DEFEND, type Siege } from '../Game/siege.ts';
 import type { V3 } from '../Physics/vec.ts';
 import type { Lane, Post, SiteId } from './ground.ts';
 import type { Zone } from './memory.ts';
-import { eta, HURRY, MEET, planOf, worthy, type Part, type Plan, type Task } from './plan.ts';
+import { eta, HURRY, MEET, planOf, worthy, type Look, type Part, type Plan, type Task } from './plan.ts';
 import type { Kind } from './throws.ts';
 
 /** Something is to be thrown to a place, if that can be done; `key`: only once for this reason. */
 export interface Toss { p: V3; kinds: readonly Kind[]; key: string }
 /** What a bot is to do now. */
 export interface Order {
-  to: V3; /** So near counts as there, HU. */ near: number; /** Where to look from there, degrees. */ gaze: number | null; /** Hold the key there. */ work: boolean; /** How far it may leave its way for somebody whom it hears, HU. */ chase: number;
+  to: V3; /** So near counts as there, HU. */ near: number; /** Where to look from there, degrees. */ gaze: number | null; /** And how far down. */ tilt?: number; /** Hold the key there. */ work: boolean; /** How far it may leave its way for somebody whom it hears, HU. */ chase: number;
   /** Nobody should hear it come. */ quiet?: boolean; /** It stays there, also when somebody far away is in view. */ hold?: boolean; /** Something lies there that it takes. */ take?: Thing; /** A throw that has been rehearsed is made there. */ task?: Task; /** Something is thrown first. */ toss?: Toss; /** Places where somebody may be. */ wary?: readonly V3[];
 }
 
@@ -31,7 +31,7 @@ const WATCH = [350, 1300] as const;
 const flat = (a: V3, b: V3): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 export class Mission {
-  private f: Fighter; private m: Match; private rng: Rng; /** What it is doing, and where. */ private duty = ''; private post: { p: V3; yaw: number } | null = null; /** When it looks for another place to do the same. */ private until = 0; private asked = -1; private last: Order | null = null; private round = ''; private prize: Thing | null = null; private seek = 0; private bold = false; private left: string[] = [];
+  private f: Fighter; private m: Match; private rng: Rng; /** What it is doing, and where. */ private duty = ''; private post: ({ p: V3 } & Look) | null = null; /** When it looks for another place to do the same. */ private until = 0; private asked = -1; private last: Order | null = null; private round = ''; private prize: Thing | null = null; private seek = 0; private bold = false; private left: string[] = [];
   constructor(f: Fighter, m: Match, rng: Rng) { this.f = f; this.m = m; this.rng = rng; }
 
   /** What to do now; null when it may do as it likes. */
@@ -55,8 +55,8 @@ export class Mission {
   }
   /** Out of sight before the site, until all are there. */
   private wait(plan: Plan, part: Part): Order {
-    const p = this.f.player.pos, key = `wait ${Math.round(part.camp.x)} ${Math.round(part.camp.y)}`; if (this.duty !== key || !this.post) { this.duty = key; this.post = { p: part.camp, yaw: plan.outlook(part.camp, plan.ground.home.def) ?? Math.atan2(part.lane.gate.y - part.camp.y, part.lane.gate.x - part.camp.x) * 57.2958 }; plan.taken.set(this.f, part.camp); }
-    const d = flat(p, part.camp), slow = plan.skill.wits > 0.3 && plan.att.style !== 'rush' && plan.passed < 34; return { to: d < 160 ? part.camp : plan.via(part.lane, p, part.camp), near: 26, gaze: this.post.yaw, work: false, chase: plan.att.style === 'spread' ? 520 : 300, quiet: slow && d < 480, wary: plan.att.wary };
+    const p = this.f.player.pos, camp = plan.passed < plan.att.rests ? part.rest : part.camp, key = `wait ${Math.round(camp.x)} ${Math.round(camp.y)}`; if (this.duty !== key || !this.post) { this.duty = key; this.post = { p: camp, ...(plan.outlook(camp, plan.ground.home.def) ?? { yaw: Math.atan2(part.lane.gate.y - camp.y, part.lane.gate.x - camp.x) * 57.2958, pitch: 0 }) }; plan.taken.set(this.f, camp); }
+    const d = flat(p, camp), slow = plan.skill.wits > 0.3 && plan.att.style !== 'rush' && plan.passed < 34; return { to: d < 160 ? camp : plan.via(part.lane, p, camp), near: 26, gaze: this.post.yaw, tilt: this.post.pitch, work: false, chase: plan.att.style === 'spread' ? 520 : 300, quiet: slow && d < 480, wary: plan.att.wary };
   }
   /** In, along the way that has been agreed on, and to a place on the site from which one can hold it. */
   private push(plan: Plan, lane: Lane | null): Order {
@@ -81,13 +81,13 @@ export class Mission {
       const d = flat(p, b.p), o = plan.chosen === f && (!job || own) ? this.straight('defuse', b.p, 40, true) : this.view('cover', plan, [8, 14], 700, 700); return { ...o, ...(d > 420 && d < 1200 && !own && plan.skill.wits > 0.3 ? { toss: { p: b.p, kinds: (plan.chosen === f ? ['smoke', 'flash'] : ['flash']) as readonly Kind[], key: `storm ${this.round}` } } : {}), wary: plan.views.map((v) => v.p) };
     }
     const throwing = this.throws(plan, s); if (throwing) return throwing; const home = plan.def.guardOf(f).home, zone = plan.def.zoneOf(f), come = zone !== home, take = s.stage === 'hunt' && !come && !plan.def.busy(zone) ? this.pick(500) : null; if (take) return take;
-    if (zone === 'M') return { ...this.stand('mid', plan, (q) => (q.def < q.att * 1.1 && q.a > 500 && q.b > 500 ? Math.abs(q.att - q.def) * 0.4 + 200 + plan.mem[DEFEND]!.grave(q.p) * 260 : Infinity), [14, 30], 120), hold: true };
-    const lane = plan.def.laneOf(f, zone); const ahead = (q: Post): boolean => q[on(zone)] < 1700 && q.def < q.att * 1.25 && !!lane && plan.watch(lane).has(q); if (this.bold && !come && plan.passed < 24 && lane && plan.ground.posts.some(ahead)) return { ...this.stand(`look ${zone}`, plan, (q) => (ahead(q) ? Math.abs(q.att / Math.max(1, q.def) - 1) * 500 : Infinity), [18, 24], 90), hold: true, wary: lane.camps }; return { ...this.keep(plan, zone, lane, come), wary: lane ? [lane.gate, ...lane.camps.slice(0, 2)] : [] };
+    if (zone === 'M') return { ...this.stand('mid', plan, (q) => (q.def < q.att && q.a > 500 && q.b > 500 ? q.risk * 500 + (q.sees ? 0 : 500) - Math.min(3, q.sees) * 90 + Math.max(0, q.def - q.att * 0.7) * 0.4 + plan.mem[DEFEND]!.grave(q.p) * 260 : Infinity), [25, 50], 60), hold: true };
+    const lane = plan.def.faces(f, zone); const ahead = (q: Post): boolean => q[on(zone)] < 1700 && q.def < q.att * 1.25 && !!lane && plan.watch(lane).has(q); if (this.bold && !come && plan.passed < 24 && lane && plan.ground.posts.some(ahead)) return { ...this.stand(`look ${zone}`, plan, (q) => (ahead(q) ? Math.abs(q.att / Math.max(1, q.def) - 1) * 500 : Infinity), [18, 24], 90), hold: true, wary: lane.camps }; return { ...this.keep(plan, zone, lane, come), wary: lane ? [lane.gate, ...lane.camps.slice(0, 2)] : [] };
   }
   /** At a site, where one sees the way by which the others come. */
   private keep(plan: Plan, zone: SiteId, lane: Lane | null, come: boolean): Order {
     const k = on(zone), stands = plan.ground.stands[zone], toss = plan.def.tosses.get(this.f), mem = plan.mem[DEFEND]!, { wits } = plan.skill, sees = lane ? plan.watch(lane) : null, off = (q: Post): number => { if (!lane) return 0; const d = flat(q.p, lane.gate); return d < WATCH[0] ? (WATCH[0] - d) * 1.2 : d > WATCH[1] ? (d - WATCH[1]) * 0.8 : 0; };
-    return { ...this.stand(`${come ? 'help' : 'keep'} ${zone} ${plan.def.guardOf(this.f).lane}`, plan, (q) => (stands.includes(q) ? q[k] * 0.2 + Math.max(0, q.def - q.att) * 0.4 + (sees && !sees.has(q) ? 480 : 0) + off(q) + (q.spot.zone === zone ? 0 : 120) + mem.grave(q.p) * 260 * wits : Infinity), come ? [12, 20] : [25, 60], come ? 200 : 60, lane ? lane.gate : plan.ground.home.att), hold: true, ...(toss ? { toss } : {}) };
+    const now = lane !== plan.def.laneOf(this.f, zone), p = this.f.player.pos; return { ...this.stand(`${come ? 'help' : 'keep'} ${zone} ${lane ? plan.ground.lanes[zone].indexOf(lane) : 0}`, plan, (q) => (stands.includes(q) ? q[k] * 0.2 + (now ? flat(q.p, p) * 0.7 : 0) + Math.max(0, q.def + 250 - q.att) * 1.2 + (sees && !sees.has(q) ? 480 : 0) + off(q) + q.risk * 150 + (q.spot.zone === zone ? 0 : 120) + mem.grave(q.p) * 260 * wits : Infinity), come ? [12, 20] : [25, 60], come ? 200 : 60, lane ? lane.gate : plan.ground.home.att), hold: true, ...(toss ? { toss } : {}) };
   }
   /** Too little hope is left, and the gun is worth more. */
   private saves(s: Siege, plan: Plan): boolean { if (s.final || plan.skill.wits < 0.3 || !worthy(this.f)) return false; const own = s.standing(DEFEND), foe = s.standing(ATTACK), save = own === 1 ? foe >= 3 : own === 2 && foe >= 5; if (save) plan.say(this.f, 'save', null); return save; }
@@ -118,9 +118,9 @@ export class Mission {
     const f = this.f, t = this.m.time; if (duty !== this.duty || !this.post || t > this.until) {
       const used = [...plan.taken].filter(([o]) => o !== f && o.dead <= 0 && o.team === f.team).map(([, p]) => p), was = duty === this.duty ? this.post : null; let best: { p: V3; yaw: number } | null = null, low = Infinity;
       for (const q of list()) { if (!Number.isFinite(q.k)) continue; const k = q.k + this.rng.range(0, 420) + (used.some((p) => flat(p, q.p) < 70) ? 2500 : 0) + (was && was.p === q.p ? 600 : 0) + (this.m.air.fires.length && this.m.air.burns(q.p, 50) ? 3000 : 0); if (k < low) { low = k; best = q; } }
-      const p = f.player.pos, to = best ?? { p: { ...p }, yaw: f.yaw }; this.post = { p: to.p, yaw: (from && plan.outlook(to.p, from)) ?? to.yaw }; plan.taken.set(f, to.p); this.duty = duty; this.until = t + eta(flat(to.p, p) * 1.3) + this.rng.range(...hold);
+      const p = f.player.pos, to = best ?? { p: { ...p }, yaw: f.yaw }; this.post = { p: to.p, ...((from && plan.outlook(to.p, from)) ?? { yaw: to.yaw, pitch: 0 }) }; plan.taken.set(f, to.p); this.duty = duty; this.until = t + eta(flat(to.p, p) * 1.3) + this.rng.range(...hold);
     }
-    return { to: this.post.p, near: 26, gaze: this.post.yaw, work: false, chase };
+    return { to: this.post.p, near: 26, gaze: this.post.yaw, tilt: this.post.pitch, work: false, chase };
   }
 }
 const on = (zone: Zone): 'a' | 'b' => (zone === 'A' ? 'a' : 'b');

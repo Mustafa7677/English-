@@ -14,12 +14,15 @@ export interface NavArea {
 }
 export interface HoldSpot { x: number; y: number; z: number; yaw: number; zone: string; /** 0 open .. 1 well covered. */ cover: number; /** Longest useful line of sight, HU. */ range: number }
 
-export interface NavFile { version: number; areas: (number | number[][])[][]; spots: (number | string)[][] }
+/** Throws that have been tried out beforehand, for each way of the attackers and for each place to hold; see throws.ts. */
+export interface Drills { ways: Record<string, number[][]>; places: Record<string, number[][]> }
+export interface NavFile { version: number; areas: (number | number[][])[][]; spots: (number | string)[][]; drills?: Drills }
 export interface PathStep { x: number; y: number; z: number; kind: LinkKind; area: number }
 
 export class NavMesh {
   readonly areas: NavArea[];
   readonly spots: HoldSpot[];
+  drills: Drills | null = null;
   private grid = new Map<number, number[]>();
   private g: Float64Array; private f: Float64Array; private from: Int32Array; private via: Int32Array; private stamp: Int32Array; private closed: Int32Array;
   private epoch = 0;
@@ -41,14 +44,14 @@ export class NavMesh {
       const [x0, y0, x1, y1, z0, z1, z2, z3, c, links] = r as [number, number, number, number, number, number, number, number, number, number[][]];
       return { id, x0, y0, x1, y1, z: [z0, z1, z2, z3], crouch: !!c, links: links.map((l) => ({ to: l[0]!, kind: l[1]! as LinkKind, ax: l[2]!, ay: l[3]!, bx: l[4]!, by: l[5]! })) };
     });
-    return new NavMesh(areas, d.spots.map((s) => ({ x: +s[0]!, y: +s[1]!, z: +s[2]!, yaw: +s[3]!, zone: String(s[4]), cover: +s[5]!, range: +s[6]! })));
+    const n = new NavMesh(areas, d.spots.map((s) => ({ x: +s[0]!, y: +s[1]!, z: +s[2]!, yaw: +s[3]!, zone: String(s[4]), cover: +s[5]!, range: +s[6]! }))); n.drills = d.drills ?? null; return n;
   }
   toFile(): NavFile {
     const r = Math.round, h = (x: number): number => Math.round(x * 10) / 10;
     return {
       version: 1,
       areas: this.areas.map((a) => [a.x0, a.y0, a.x1, a.y1, ...a.z.map(h), a.crouch ? 1 : 0, a.links.map((l) => [l.to, l.kind, l.ax, l.ay, l.bx, l.by])]),
-      spots: this.spots.map((s) => [r(s.x), r(s.y), h(s.z), r(s.yaw), s.zone, h(s.cover), r(s.range)]),
+      spots: this.spots.map((s) => [r(s.x), r(s.y), h(s.z), r(s.yaw), s.zone, h(s.cover), r(s.range)]), ...(this.drills ? { drills: this.drills } : {}),
     };
   }
 
@@ -180,7 +183,7 @@ export class NavMesh {
       let m = 0; for (let i = 1; i < q.length; i++) if (q[i]![0] < q[m]![0]) m = i;
       const [c, id] = q.splice(m, 1)[0]!;
       if (c > d[id]!) continue;
-      const p = this.center(this.areas[id]!);
+      const p = id === A.id ? from : this.center(this.areas[id]!); // the first leg begins where one stands, not in the middle of a large area
       for (const l of this.areas[id]!.links) { const n = this.center(this.areas[l.to]!), nd = c + Math.hypot(n.x - p.x, n.y - p.y, n.z - p.z) + (l.kind ? 80 : 0); if (nd < d[l.to]!) { d[l.to] = nd; q.push([nd, l.to]); } }
     }
     return d;

@@ -21,6 +21,7 @@ import { CollisionWorld } from '../../src/Physics/world.ts';
 import { skyRadiance, sunDirection } from '../../src/Rendering/skyModel.ts';
 import { buildBvh, Tracer } from './bvh.ts';
 import type { Job, Shared } from './constants.ts';
+import { drill } from './drill.ts';
 
 const args = process.argv.slice(2), draft = args.includes('--draft'), ids = args.filter((a) => !a.startsWith('--')), T0 = Date.now();
 const say = (s: string): void => console.log(`${((Date.now() - T0) / 1000).toFixed(1).padStart(6)} s  ${s}`);
@@ -149,6 +150,7 @@ async function bake(id: string): Promise<void> {
   };
   const upper = picture(top, false)!, lower = picture(low, true); say(`radar: ${SZ} px, ${scale.toFixed(2)} HU per pixel${lower ? ', two floors' : ''}`);
 
+  nav.drills = drill(map, nav, world); say('throws tried out');
   const out: RawBake = { hash: mapHash(map), lmW: lay.w, lmH: lay.h, lm, grad, ao, vert, faceEnv, vertEnv, propEnv, props: F(shared.pSh).slice(), probes: { ...g, sh: F(shared.gSh).slice(), valid: new Uint8Array(shared.gOk).slice() }, envs: Float32Array.from(envs), cells, chunkKeys: keys, nav: nav.toFile(), radar: { x0: rx, y0: ry + span, scale, size: SZ, upper, lower } };
   const file = gzipSync(packBaked(out), { level: 9 }); mkdirSync('public/maps', { recursive: true }); writeFileSync(`public/maps/${id}.qmap`, file); say(`public/maps/${id}.qmap  ${(file.length / 1048576).toFixed(2)} MB`);
 }

@@ -107,13 +107,13 @@ export const SPOTS: Record<string, readonly DummySpot[]> = {
   ],
   tortbaq: [
     // the yard before the gate, in sight of the start
-    { x: -210, y: -452, z: 0.03, yaw: -72 },
+    { x: -360, y: -440, z: 0.03, yaw: -22 },
     { x: 150, y: -450, z: 0.03, yaw: -90, to: [320, -450], speed: 90 },
     { x: 440, y: -540, z: 0.03, yaw: -165 },
+    { x: 480, y: -380, z: 0.03, yaw: -139 },
     // the walks between the gardens
     { x: 62, y: -260, z: 0.03, yaw: -76 },
     { x: -62, y: 170, z: 0.03, yaw: -90 },
-    { x: 440, y: -190, z: 0.03, yaw: -90 },
     { x: -440, y: -60, z: 0.03, yaw: -90, to: [-440, 170], speed: 120 },
     { x: 230, y: 68, z: 0.03, yaw: 180, to: [380, 68], speed: 80 },
     { x: 410, y: 360, z: 0.03, yaw: -90 },

@@ -12,12 +12,12 @@ export const consolation = (losses: number): number => MONEY.loss + MONEY.lossSt
 /** The row after one more round: a win takes back only one step. */
 export const rowAfter = (losses: number, won: boolean): number => clamp(losses + (won ? -1 : 1), 0, MONEY.lossMost);
 
-export interface Outcome { side: number; winner: number; cause: Cause; /** The bomb had been planted. */ planted: boolean; /** Steps of the row of lost rounds before this one. */ losses: number; /** The one who is paid still stands. */ alive: boolean }
+export interface Outcome { side: number; winner: number; cause: Cause; /** The bomb had been planted. */ planted: boolean; /** Steps of the row of lost rounds before this one. */ losses: number; /** The one who is paid still stands. */ alive: boolean; /** So many attackers have fallen. */ falls?: number }
 /** What somebody gets when a round is over. */
 export function wage(o: Outcome): number {
-  if (o.side === o.winner) return o.cause === 'blown' || o.cause === 'defused' ? MONEY.winBomb : MONEY.winRound;
+  const guard = o.side === TEAM.DEF ? (o.falls ?? 0) * MONEY.guard : 0; if (o.side === o.winner) return guard + (o.cause === 'blown' || o.cause === 'defused' ? MONEY.winBomb : MONEY.winRound);
   if (o.side === TEAM.ATT && o.cause === 'time' && o.alive) return 0; // they had it in their hands
-  return consolation(o.losses) + (o.side === TEAM.ATT && o.planted ? MONEY.planted : 0);
+  return guard + consolation(o.losses) + (o.side === TEAM.ATT && o.planted ? MONEY.planted : 0);
 }
 
 /** The rifle that each side wants to have. */

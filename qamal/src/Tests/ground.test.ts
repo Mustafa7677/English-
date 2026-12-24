@@ -23,5 +23,9 @@ describe.each(MAP_IDS)('what bots know of %s', (id) => {
     }
   });
   it('knows where smoke keeps the defenders out: on their way to the site', () => { for (const s of SITE_IDS) { expect(g.veils[s].length, s).toBeGreaterThanOrEqual(1); for (const p of g.veils[s]) { expect(n.find(p, 60)).not.toBeNull(); expect(Math.min(...g.guards[s].flatMap((l) => l.way.map((q) => dist(p, q)))), s).toBeLessThan(140); expect(Math.min(...g.places[s].map((q) => flat(p, q))), 'not on those who plant').toBeGreaterThan(110); } } });
+  it('has places in the middle that the defenders reach before anybody can see them there, and from which they see others come', () => {
+    const l = g.posts.filter((q) => q.def < q.att && q.a > 500 && q.b > 500 && q.risk === 0 && q.sees > 0), ways = [...g.lanes.A, ...g.lanes.B]; expect(l.length).toBeGreaterThan(2);
+    for (const q of l) { let seen = false; for (const x of ways) x.way.forEach((p, i) => { const d = flat(p, q.p), sight = d < 1500 && w.visible(eye(q.p), eye(p)); if (sight && x.at[i]! < q.def - 200 && x.at[i]! > 760) expect.fail(`${q.p.x} ${q.p.y} is seen from ${p.x} ${p.y}`); if (sight) seen = true; }); expect(seen).toBe(true); }
+  });
   it('is looked through quickly', () => { const m = loadMap(id), a = new Arena(m), t = performance.now(); groundOf(m, Object.assign(Object.create(Object.getPrototypeOf(n)), n), a.world); expect(performance.now() - t).toBeLessThan(400); });
 });

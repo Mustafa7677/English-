@@ -11,6 +11,7 @@
     "lossFirst": { "value": 1, "unit": "steps", "source": "own", "confidence": "DESIGN", "note": "Both sides begin a half with so many, so that the pistol round does not decide the next three." },
     "planted": { "value": 800, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "More for attackers who have lost although they had planted the bomb." },
     "hand": { "value": 300, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "For the one who plants the bomb, and for the one who defuses it." },
+    "guard": { "value": 50, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "For every defender, for each attacker who has fallen in the round: holding a town is dearer than running into it." },
     "vest": { "value": 650, "unit": "$", "source": "own", "confidence": "DESIGN" },
     "helmet": { "value": 350, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "On top of a vest." },
     "tools": { "value": 400, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "With them defusing takes half the time." },

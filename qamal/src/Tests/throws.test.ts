@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { groundOf, SITE_IDS } from '../Bots/ground.ts';
-import { bestOf, Book, coversSight, kindOf, sightsOf, type Line } from '../Bots/throws.ts';
+import { bestOf, Book, coversSight, kindOf, sightsOf, wayKey, type Line } from '../Bots/throws.ts';
 import { DT, LOB } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import type { AirEvent } from '../Game/airborne.ts';
 import { Arena } from '../Game/arena.ts';
-import { loadMap } from '../Maps/registry.ts';
+import { loadMap, MAP_IDS } from '../Maps/registry.ts';
 import { C } from '../Physics/surfaces.ts';
 import { dist, v3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
@@ -26,8 +26,8 @@ describe('throws that are thought through', () => {
   it('know which kind a grenade is', () => { expect(['smoke', 'flash', 'he', 'molotov', 'incendiary', 'qasqyr'].map((x) => kindOf(weapon(x)))).toEqual(['smoke', 'flash', 'blast', 'fire', 'fire', null]); });
   it('smoke hides those who are behind it from each other, and nobody else', () => { const a = v3(0, 0, 60), b = v3(1000, 0, 60); expect(coversSight(v3(500, 60, 0), a, b)).toBe(true); expect(coversSight(v3(500, 260, 0), a, b)).toBe(false); expect(coversSight(v3(-200, 0, 0), a, b)).toBe(false); expect(coversSight(v3(500, 0, -200), a, b)).toBe(false); });
   it('the best one is chosen by what comes of it', () => { const line = (x: number): Line => ({ kind: 'smoke', from: v3(), yaw: 0, pitch: 0, power: 1, to: v3(x, 0, 0) }), l = [line(100), line(400), line(900)]; expect(bestOf(l, (p) => 1 - Math.abs(p.x - 380) / 1000, 0.5)!.to.x).toBe(400); expect(bestOf(l, () => 0.2, 0.5)).toBeNull(); expect(bestOf([], () => 1, 0)).toBeNull(); });
-  it('find smoke that helps on the way to a site, in most cases', () => {
-    let good = 0, all = 0; for (const id of ['sarai', 'taraz']) { const map = loadMap(id), n = navOf(id), w = new Arena(map).world, g = groundOf(map, n, w); for (const s of SITE_IDS) for (const l of g.lanes[s]) { const sights = sightsOf(w, g, s, l); expect(sights.length, `${id} ${s}: somebody watches`).toBeGreaterThan(3); const b = new Book(), rnd = dice(3); for (let i = 0; i < 240; i++) b.think(w, l.camps[i % Math.min(3, l.camps.length)]!, l.way.at(-1)!, 'smoke', rnd); const x = bestOf(b.of('smoke'), (p) => sights.reduce((m, q) => m + (coversSight(p, q.a, q.b) ? q.k : 0), 0) / sights.reduce((m, q) => m + q.k, 0), 0.15); all++; if (x) good++; } } expect(good / all).toBeGreaterThan(0.7);
+  it('are in the file of every town: smoke that helps on nearly every way to a site', () => {
+    let good = 0, all = 0; for (const id of MAP_IDS) { const map = loadMap(id), n = navOf(id), w = new Arena(map).world, g = groundOf(map, n, w); for (const s of SITE_IDS) g.lanes[s].forEach((l, i) => { const sights = sightsOf(w, g, s, l), sum = sights.reduce((m, q) => m + q.k, 0); expect(sights.length, `${id} ${s}: somebody watches`).toBeGreaterThan(3); all++; if (bestOf(Book.read(n.drills!.ways[wayKey(s, i)] ?? []).of('smoke'), (p) => sights.reduce((m, q) => m + (coversSight(p, q.a, q.b) ? q.k : 0), 0) / sum, 0.15)) good++; }); } expect(good / all, `${good} of ${all} ways`).toBeGreaterThan(0.85);
   });
   it('are quickly thought through', () => { const map = loadMap('sarai'), w = new Arena(map).world, b = new Book(), rnd = dice(4), t = performance.now(); for (let i = 0; i < 200; i++) b.think(w, v3(-350, -1640, 0), v3(-350, 0, 0), 'smoke', rnd); expect((performance.now() - t) / 200).toBeLessThan(3); expect(C.SOLID).toBeGreaterThan(0); });
 });

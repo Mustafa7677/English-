@@ -16,7 +16,7 @@ import { purseOf } from './buyer.ts';
 import { groundOf, otherSite, SITE_IDS, type Ground, type Lane, type Post, type SiteId } from './ground.ts';
 import { Memory, zonesFor, type Zone } from './memory.ts';
 import { Talk } from './talk.ts';
-import { bestOf, Book, coversSight, kindOf, sightsOf, type Kind, type Line, type Sight } from './throws.ts';
+import { bestOf, Book, coversSight, kindOf, placeKey, sightsOf, wayKey, type Kind, type Line, type Sight } from './throws.ts';
 
 /** How an attack is made: look about first and then decide, run in at once, wait for each other and go in behind smoke, come from two sides, or make noise at the other site before that. */
 export type Style = 'spread' | 'rush' | 'storm' | 'split' | 'feint';
@@ -40,19 +40,22 @@ export interface Task { readonly line: Line; readonly by: Fighter; readonly at: 
 /** Seconds after which nobody waits for a throw any more. */
 const STALE = 7;
 
-/** What has been found out about throws in a town: for each way of the attackers, and for each place to hold. */
-const BOOKS = new WeakMap<Ground, { lanes: Map<Lane, Book>; posts: Map<string, Book> }>();
+/** What is known about throws in a town: for each way of the attackers, and for each place to hold. */
+const BOOKS = new WeakMap<Ground, { ways: Map<Lane, Book>; places: Map<string, Book> }>(), NOTHING = new Book();
 const WATCHES = new WeakMap<Lane, Set<Post>>();
 const MEMORIES = new WeakMap<Siege, [Memory, Memory]>();
 /** What the people who are on this side now remember of the others. It stays with them when they change sides. */
 export function memoryOf(s: Siege, team: number): Memory { let l = MEMORIES.get(s); if (!l) MEMORIES.set(s, (l = [new Memory(), new Memory()])); return l[(team + s.turns) % 2]!; }
 export const hasKind = (f: Fighter, k: Kind): boolean => f.arms.items.some((i) => usable(i) && kindOf(i.w) === k);
 
+/** Where somebody looks, degrees. */
+export interface Look { yaw: number; pitch: number }
+
 export class Plan {
   readonly m: Match; readonly s: Siege; readonly ground: Ground; readonly rng: Rng; readonly att: Attack; readonly def: Defence; readonly talk: Readonly<Record<number, Talk>> = { [ATTACK]: new Talk(), [DEFEND]: new Talk() }; tasks: Task[] = [];
   /** Who fetches the bomb that lies about, or defuses the one that ticks. */ chosen: Fighter | null = null; /** Where each bot stands or goes, so that no two go to the same place. */ readonly taken = new Map<Fighter, V3>(); /** The defenders are together and go for the bomb that ticks. */ storm = false;
   /** Posts from which one sees the bomb. */ views: { p: V3; yaw: number }[] = []; /** What each side remembers, in this round. */ mem: Readonly<Record<number, Memory>>;
-  private key = ''; private seen = -1; private mind = -1; /** Second of the round at which everybody has last looked. */ private clock = 0; private turns = 0; private stood = new Set<Fighter>(); /** Way from the bomb to everywhere. */ private ways: Float64Array | null = null; private lies = v3(1e9); private toSite: Record<SiteId, Float64Array | null> = { A: null, B: null }; private said = new Map<string, number>(); private spoke = -9;
+  private key = ''; private seen = -1; private odd = 0; /** Second of the round at which everybody has last looked. */ private clock = 0; private turns = 0; private stood = new Set<Fighter>(); /** Way from the bomb to everywhere. */ private ways: Float64Array | null = null; private lies = v3(1e9); private toSite: Record<SiteId, Float64Array | null> = { A: null, B: null }; private said = new Map<string, number>(); private spoke = -9;
 
   constructor(m: Match, s: Siege) { this.m = m; this.s = s; this.rng = new Rng(m.rng.int(1, 1e9)); this.ground = groundOf(m.map, m.nav!, m.world); this.mem = { [ATTACK]: memoryOf(s, ATTACK), [DEFEND]: memoryOf(s, DEFEND) }; this.att = new Attack(this); this.def = new Defence(this); }
   get skill(): Skill { return LEVELS[clamp(this.m.rules.level, 0, LEVELS.length - 1)]!; }
@@ -63,7 +66,7 @@ export class Plan {
 
   /** Looks at how things are; often enough when it is done a few times a second. */
   refresh(): this {
-    const { m, s } = this, key = `${s.match} ${s.round}`; if (key !== this.key) { if (this.key) this.learn(); this.key = key; this.begin(); } if (s.stage === 'ready' && m.time !== this.mind) { this.mind = m.time; this.ponder(); } if (m.time - this.seen < 0.2 && m.time >= this.seen) return this; this.seen = m.time;
+    const { m, s } = this, key = `${s.match} ${s.round}`; if (key !== this.key) { if (this.key) this.learn(); this.key = key; this.begin(); } if (m.time - this.seen < 0.2 && m.time >= this.seen) return this; this.seen = m.time;
     const b = s.bomb, by = b.by; if (s.stage === 'hunt') this.clock = this.passed; if (b.set && b.site) this.att.sets(b.site, this.clock); if (!by && flat(b.p, this.lies) > 30) { this.lies = { ...b.p }; this.ways = m.nav!.distances(b.p); this.chosen = null; if (b.set) this.look(); } if (by) this.chosen = null; else this.choose(); if (b.set && !this.storm) this.gather();
     this.tasks = this.tasks.filter((t) => t.state === 'open' && t.by.dead <= 0 && m.time < t.at + STALE); if (s.stage === 'hunt') { if (by && by.kind !== 'bot') this.follow(by); this.att.refresh(); this.def.refresh(); } return this;
   }
@@ -89,25 +92,20 @@ export class Plan {
   say(who: Fighter, what: Call, site: SiteId | null): void { const t = this.m.time, k = `${who.team} ${what} ${site ?? ''}`; if (t - (this.said.get(k) ?? -99) < 9 || t - this.spoke < 0.8) return; this.said.set(k, t); this.spoke = t; this.m.emit({ type: 'radio', who, what, site }); }
 
   // ---------------------------------------------------------------- throws
-  private books(): { lanes: Map<Lane, Book>; posts: Map<string, Book> } { let b = BOOKS.get(this.ground); if (!b) BOOKS.set(this.ground, (b = { lanes: new Map(), posts: new Map() })); return b; }
-  book(l: Lane): Book { const { lanes } = this.books(); let b = lanes.get(l); if (!b) lanes.set(l, (b = new Book())); return b; }
-  shelf(p: V3): Book { const { posts } = this.books(), key = `${Math.round(p.x)} ${Math.round(p.y)}`; let b = posts.get(key); if (!b) posts.set(key, (b = new Book())); return b; }
-  /** One throw in the mind in every tick of the quiet time, for one side and for the other in turn. */
-  private odd = 0;
-  private ponder(): void {
-    const { rng, m } = this, w = m.world, rnd = (): number => rng.next(); if (this.skill.wits < 0.3) return; this.odd++;
-    if (this.odd % 3 === 0) { const all = this.bots(DEFEND), f = all.length ? all[this.odd % all.length]! : null, at = f && this.taken.get(f), l = f && this.def.laneOf(f); const kind = rng.pick(['smoke', 'fire', 'blast'] as const); if (at && l && !this.shelf(at).full(kind)) this.shelf(at).think(w, at, rng.chance(0.6) ? l.gate : l.camps[0]!, kind, rnd, 16); return; }
-    const l = this.att.lanes(), lane = l.length ? rng.pick(l) : null, kind = rng.pick(['smoke', 'smoke', 'smoke', 'flash', 'flash', 'blast', 'fire'] as const); if (lane && !this.book(lane).full(kind)) this.book(lane).think(w, rng.pick(lane.camps.slice(0, 4)), lane.way[lane.way.length - 1]!, kind, rnd);
+  private books(): { ways: Map<Lane, Book>; places: Map<string, Book> } {
+    let b = BOOKS.get(this.ground); if (b) return b; const d = this.m.nav?.drills; b = { ways: new Map(), places: new Map(Object.entries(d?.places ?? {}).map(([k, rows]) => [k, Book.read(rows)])) }; for (const id of SITE_IDS) this.ground.lanes[id].forEach((l, i) => { const rows = d?.ways[wayKey(id, i)]; if (rows) b!.ways.set(l, Book.read(rows)); }); BOOKS.set(this.ground, b); return b;
   }
+  book(l: Lane): Book { return this.books().ways.get(l) ?? NOTHING; }
+  shelf(p: V3): Book { return this.books().places.get(placeKey(p)) ?? NOTHING; }
   taskOf(f: Fighter): Task | null { return this.tasks.find((t) => t.by === f && t.state === 'open') ?? null; }
 
   // ---------------------------------------------------------------- the bomb
   /** One after another they would all fall, so they wait for each other as long as there is time. */
   private gather(): void { const mine = this.m.all.filter((f) => f.team === DEFEND && f.dead <= 0), near = mine.filter((f) => this.way(f) < MEET).length, long = mine.some((f) => f.tools) ? BOMB.tools : BOMB.defuse; this.storm = near >= Math.min(3, mine.length) || this.s.left < long + 17; }
-  /** Where somebody who comes from there appears first to one who stands at `p`, degrees; null when that cannot be said. */
-  outlook(p: V3, from: V3): number | null {
-    const way = this.m.nav!.path(from, p), e = eye(p); if (!way) return null; let a: V3 = from, last: number | null = null;
-    for (const b of way) { const l = flat(b, a), n = Math.max(1, Math.ceil(l / 70)); for (let i = 1; i <= n; i++) { const q = v3(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, a.z + ((b.z - a.z) * i) / n + 50), d = flat(q, p); if (d < 60) return last; last = Math.atan2(q.y - p.y, q.x - p.x) / DEG; if (d < 1800 && this.m.world.visible(e, q)) return last; } a = b; } return last;
+  /** Where the head of somebody who comes from there appears first to one who stands at `p`, degrees; null when that cannot be said. */
+  outlook(p: V3, from: V3): Look | null {
+    const way = this.m.nav!.path(from, p), e = eye(p); if (!way) return null; let a: V3 = from, last: Look | null = null;
+    for (const b of way) { const l = flat(b, a), n = Math.max(1, Math.ceil(l / 70)); for (let i = 1; i <= n; i++) { const q = v3(a.x + ((b.x - a.x) * i) / n, a.y + ((b.y - a.y) * i) / n, a.z + ((b.z - a.z) * i) / n + 62), d = flat(q, p); if (d < 60) return last; last = { yaw: Math.atan2(q.y - p.y, q.x - p.x) / DEG, pitch: Math.atan2(e.z - q.z, d) / DEG }; if (d < 1800 && this.m.world.visible(e, q)) return last; } a = b; } return last;
   }
   /** The bots go where a person takes the bomb. */
   private follow(f: Fighter): void { const n = this.m.nav!, a = n.find(f.player.pos), way = (id: SiteId): number => (a ? (this.toSite[id] ??= n.distances(this.ground.places[id][0] ?? v3()))[a.id]! : Infinity), da = way('A'), db = way('B'), to: SiteId = da < db ? 'A' : 'B'; if (Math.min(da, db) < Math.max(da, db) * 0.6) this.att.along(to); }
@@ -133,26 +131,28 @@ export const planOf = (m: Match): Plan => { const s = m.siege!; let p = PLANS.ge
 
 // ==================================================================== the attackers
 /** The part of one of them: its way, where it waits, how many go in before it, and whether it only makes noise at the other site. */
-export interface Part { lane: Lane; camp: V3; turn: number; lure: boolean }
+export interface Part { lane: Lane; camp: V3; /** Where it stays at first, about halfway. */ rest: V3; turn: number; lure: boolean }
 /** How gladly each manner is chosen: with pistols, with little money, and when they have everything. */
 const GLAD: Readonly<Record<'pistol' | 'poor' | 'rich', Readonly<Record<Style, number>>>> = { pistol: { spread: 2, rush: 3, storm: 1.2, split: 1.8, feint: 0.5 }, poor: { spread: 1, rush: 4, storm: 0.8, split: 2, feint: 0.3 }, rich: { spread: 3, rush: 1.3, storm: 3, split: 2.4, feint: 1.5 } };
 /** Seconds after the start at which they decide where to go after all; the latest time at which they go in; how long the first one waits for the others. */
-const DECIDE = [13, 26] as const, LATEST = 48, PATIENCE = 7;
+const DECIDE = [13, 26] as const, LATEST = 52, PATIENCE = 7;
+/** Seconds for which they stay halfway at first, so that nobody can tell from the clock when they come. */
+const RESTS: Readonly<Record<Style, readonly [number, number]>> = { spread: [0, 9], rush: [0, 0], storm: [5, 24], split: [5, 20], feint: [4, 16] };
 /** Seconds between two who go in one after the other, and before the one with the bomb. */
-const APART = 0.45, BEHIND = 1.3;
+const APART = 0.95, BEHIND = 2;
 /** Seconds from the first smoke until it hides somebody, and from a flash that is wanted until it goes off. */
 const SMOKY = 4.4, FLASHY = 2.6;
 
 export class Attack {
   private plan: Plan; style: Style = 'spread'; /** The site to which the bomb goes, and the place on it. */ target: SiteId = 'A'; place = v3(); lane: Lane | null = null; second: Lane | null = null; readonly parts = new Map<Fighter, Part>();
   /** They have been told to go in, and at which second of the round they do. */ on = false; go = Infinity; /** Where and when the bomb has been planted. */ planted: { id: SiteId; at: number } | null = null; /** Whom they have met near each site, and whether anybody has been there. */ met: Record<SiteId, Set<Fighter>> = { A: new Set(), B: new Set() }; near: Record<SiteId, boolean> = { A: false, B: false };
-  private decide = 0; private first = Infinity; private turned = false; private lured = false; private told = false;
+  private decide = 0; /** Until then they stay halfway. */ rests = 0; private first = Infinity; private turned = false; private lured = false; private told = false;
   constructor(plan: Plan) { this.plan = plan; }
   private get rng(): Rng { return this.plan.rng; }
   /** The bot that carries the bomb. */
   private get carrier(): Fighter | null { const f = this.plan.s.bomb.by; return f?.kind === 'bot' ? f : null; }
 
-  begin(): void { this.on = this.turned = this.lured = this.told = false; this.go = this.first = Infinity; this.planted = null; this.met = { A: new Set(), B: new Set() }; this.near = { A: false, B: false }; this.decide = this.rng.range(...DECIDE); this.pick(); this.deal(); }
+  begin(): void { this.on = this.turned = this.lured = this.told = false; this.go = this.first = Infinity; this.planted = null; this.met = { A: new Set(), B: new Set() }; this.near = { A: false, B: false }; this.pick(); this.rests = this.rng.range(...RESTS[this.style]) * (0.4 + 0.6 * Math.min(1, this.plan.skill.wits * 1.5)); this.decide = this.rng.range(...DECIDE) + this.rests * 0.6; this.deal(); }
   /** How they mean to do it: what has worked is liked, a site that is held strongly is not, and nobody can be sure of it. */
   private pick(): void {
     const { plan, rng } = this, { ground, skill } = plan, n = plan.bots(ATTACK).length, mem = plan.mem[ATTACK]!, purse = n ? purseOf(plan.m, ATTACK).plan : 'pistol', glad = GLAD[purse === 'pistol' ? 'pistol' : purse === 'eco' || purse === 'force' ? 'poor' : 'rich'], all: { style: Style; id: SiteId; k: number }[] = [];
@@ -174,7 +174,7 @@ export class Attack {
   private spot(id: SiteId): V3 { const { plan, rng } = this, w = plan.m.world, g = plan.ground, all = g.places[id]; if (!all.length) return v3(); let best = rng.pick(all), most = -Infinity; if (plan.skill.wits > 0.3) for (let i = 0; i < 7; i++) { const p = rng.pick(all), e = v3(p.x, p.y, p.z + 40), k = g.lanes[id].filter((l) => l.camps.slice(0, 1).concat(l.gate).some((q) => w.visible(eye(q), e))).length - g.veils[id].filter((q) => w.visible(eye(q), e)).length * 0.8 + rng.range(0, 1.5); if (k > most) { most = k; best = p; } } return best; }
   /** Everybody gets their part. */
   deal(): void {
-    const { plan, rng, lane } = this, bomb = this.carrier, mine = rng.shuffle(plan.bots(ATTACK).filter((f) => f !== bomb)); this.parts.clear(); if (!lane) return; if (bomb) mine.push(bomb); const n = mine.length, used = new Map<Lane, number>(), put = (f: Fighter, l: Lane, turn: number, lure = false): void => { const i = used.get(l) ?? 0; used.set(l, i + 1); this.parts.set(f, { lane: l, camp: l.camps[i % l.camps.length]!, turn, lure }); };
+    const { plan, rng, lane } = this, bomb = this.carrier, mine = rng.shuffle(plan.bots(ATTACK).filter((f) => f !== bomb)); this.parts.clear(); if (!lane) return; if (bomb) mine.push(bomb); const n = mine.length, used = new Map<Lane, number>(), put = (f: Fighter, l: Lane, turn: number, lure = false): void => { const i = used.get(l) ?? 0; used.set(l, i + 1); this.parts.set(f, { lane: l, camp: l.camps[i % l.camps.length]!, rest: l.rests[i % l.rests.length]!, turn, lure }); };
     const other = plan.ground.lanes[otherSite(this.target)][0] ?? lane; mine.forEach((f, i) => { const last = f === bomb; if (this.style === 'feint' && i < 2) put(f, other, i, true); else if (this.style === 'split') put(f, this.second && i % 2 === 1 && !last ? this.second : lane, Math.floor(i / 2)); else if (this.style === 'spread') put(f, last ? lane : [lane, other, this.second ?? lane, other][i % 4]!, i); else put(f, lane, this.style === 'feint' ? i - 2 : i); if (last) this.parts.get(f)!.turn = n; });
   }
   /** Every way that may matter in this round. */
@@ -183,7 +183,7 @@ export class Attack {
   along(id: SiteId): void { if (this.planted) return; if (id !== this.target) { this.aim(this.on ? 'rush' : this.style === 'spread' ? 'storm' : this.style, id); this.deal(); this.on = false; } if (!this.on) this.enter(0); }
 
   refresh(): void {
-    const { plan } = this, { s, m } = plan, t = plan.passed; for (const f of plan.bots(ATTACK)) { const id = plan.siteOf(f.player.pos); if (id) this.near[id] = true; const p = this.parts.get(f); if (!p && this.lane) this.parts.set(f, { lane: this.lane, camp: this.lane.camps[0]!, turn: 3, lure: false }); } const lane = this.lane; if (!lane) return;
+    const { plan } = this, { s, m } = plan, t = plan.passed; for (const f of plan.bots(ATTACK)) { const id = plan.siteOf(f.player.pos); if (id) this.near[id] = true; const p = this.parts.get(f); if (!p && this.lane) this.parts.set(f, { lane: this.lane, camp: this.lane.camps[0]!, rest: this.lane.rests[0]!, turn: 3, lure: false }); } const lane = this.lane; if (!lane) return;
     if (!this.told && t > 1.2) { this.told = true; const f = plan.bots(ATTACK)[0]; if (f) plan.say(f, this.style, this.style === 'spread' ? null : this.target); }
     const short = s.left < HURRY + eta(lane.len) * 0.5, all = plan.bots(ATTACK);
     if (!this.on) { if (short || this.style === 'rush') { this.enter(0); return; } if (this.style === 'spread') { if (t > this.decide || plan.talk[ATTACK]!.falls.length > 1) this.settle(); return; } if (this.gathered(all, t) || t > LATEST) this.enter(this.style === 'feint' ? 5 : 0); else if (this.surprised(all)) this.enter(0, true); return; }
@@ -195,11 +195,11 @@ export class Attack {
     const { plan, rng } = this, talk = plan.talk[ATTACK]!, t = plan.m.time, mem = plan.mem[ATTACK]!, wits = plan.skill.wits, bad = (id: SiteId): number => talk.strength(id, t, 0, 30).n * wits + mem.held(id) * 0.5 * wits + rng.range(0, 1.6), to: SiteId = plan.ground.places.A.length && (!plan.ground.places.B.length || bad('A') < bad('B')) ? 'A' : 'B', all = plan.bots(ATTACK);
     this.aim(plan.ground.lanes[to].length > 1 && all.length > 2 && rng.chance(0.4) ? 'split' : 'storm', to); this.deal();
     // whoever waits at one of the ways already stays there
-    const near = [...this.parts].filter(([f, p]) => !p.lure && f !== this.carrier), lanes = [this.lane!, ...(this.style === 'split' && this.second ? [this.second] : [])], used = new Map<Lane, number>(); for (const [f, p] of near) { const l = [...lanes].sort((a, b) => flat(a.camps[0]!, f.player.pos) - flat(b.camps[0]!, f.player.pos))[0]!, i = used.get(l) ?? 0; used.set(l, i + 1); this.parts.set(f, { ...p, lane: l, camp: l.camps[i % l.camps.length]! }); } const f = all[0]; if (f) plan.say(f, this.style, to);
+    const near = [...this.parts].filter(([f, p]) => !p.lure && f !== this.carrier), lanes = [this.lane!, ...(this.style === 'split' && this.second ? [this.second] : [])], used = new Map<Lane, number>(); for (const [f, p] of near) { const l = [...lanes].sort((a, b) => flat(a.camps[0]!, f.player.pos) - flat(b.camps[0]!, f.player.pos))[0]!, i = used.get(l) ?? 0; used.set(l, i + 1); this.parts.set(f, { ...p, lane: l, camp: l.camps[i % l.camps.length]!, rest: l.rests[i % l.rests.length]! }); } const f = all[0]; if (f) plan.say(f, this.style, to);
   }
   /** Has somebody got to where they wait, or farther? */
   there(f: Fighter, p: Part): boolean { const q = f.player.pos; return (flat(q, p.camp) < 120 && Math.abs(q.z - p.camp.z) < 90) || p.lane.camps.some((c) => flat(q, c) < 50); }
-  private gathered(all: readonly Fighter[], t: number): boolean { const main = all.filter((f) => { const p = this.parts.get(f); return p && !p.lure; }), here = main.filter((f) => this.there(f, this.parts.get(f)!)).length; if (here && t < this.first) this.first = t; const lanes = new Set(main.map((f) => this.parts.get(f)!.lane)), apart = [...lanes].some((l) => !main.some((f) => { const p = this.parts.get(f)!; return p.lane === l && this.there(f, p); })); /* nobody has come to one of the ways yet */ return here > 0 && (here >= main.length || (here >= main.length * 0.75 && !apart && t > this.first + 2.5) || t > this.first + PATIENCE + (this.style === 'split' ? 5 : 0)); }
+  private gathered(all: readonly Fighter[], t: number): boolean { if (t < this.rests) return false; const main = all.filter((f) => { const p = this.parts.get(f); return p && !p.lure; }), here = main.filter((f) => this.there(f, this.parts.get(f)!)).length; if (here && t < this.first) this.first = t; const lanes = new Set(main.map((f) => this.parts.get(f)!.lane)), apart = [...lanes].some((l) => !main.some((f) => { const p = this.parts.get(f)!; return p.lane === l && this.there(f, p); })); /* nobody has come to one of the ways yet */ return here > 0 && (here >= main.length || (here >= main.length * 0.75 && !apart && t > this.first + 2.5) || t > this.first + PATIENCE + (this.style === 'split' ? 5 : 0)); }
   /** Those who wait have been found. */
   private surprised(all: readonly Fighter[]): boolean { const { plan } = this, t = plan.m.time; return plan.talk[ATTACK]!.heard(t, 0, 1.5).some(({ w }) => all.filter((f) => { const p = this.parts.get(f); return p && !p.lure && this.there(f, p) && flat(f.player.pos, w.p) < 900; }).length >= 2); }
   /** Now. Smoke and flashes first, if they have any and there is time; `more` seconds later for those who make noise elsewhere. */
@@ -209,9 +209,9 @@ export class Attack {
     if (more) { this.lure(all, m.time); this.lured = true; } const ways = [this.lane, ...(this.style === 'split' && this.second ? [this.second] : [])], smokes = this.smokes(all, m.time + more, ways), rest = smokes ? SMOKY : 0; this.go += rest; const hot = this.heat(all, m.time + more + rest - 3.2, ways), flashes = this.flashes(all, m.time + more + Math.max(0, rest + 0.5 - FLASHY), ways); if (!smokes && (flashes || hot)) this.go += FLASHY - 0.6;
   }
   private free(all: readonly Fighter[], k: Kind, at: V3): Fighter | null { let best: Fighter | null = null, near = 420; for (const f of all) { if (f === this.carrier || !hasKind(f, k) || this.plan.tasks.some((t) => t.by === f && (t.line.kind === k || this.plan.tasks.filter((x) => x.by === f).length > 1))) continue; const d = flat(f.player.pos, at); if (d < near) { near = d; best = f; } } return best; }
-  private give(l: Line, by: Fighter, at: number): void { l.good = true; this.plan.tasks.push({ line: l, by, at, state: 'open' }); }
+  private give(l: Line, by: Fighter, at: number): void { this.plan.tasks.push({ line: l, by, at, state: 'open' }); }
   private smokes(all: readonly Fighter[], at: number, ways: readonly Lane[]): number {
-    const { plan } = this, w = plan.m.world; let n = 0; for (const lane of ways) { const lines = plan.book(lane).of('smoke'); let left = sightsOf(w, plan.ground, this.target, lane, plan.mem[ATTACK]!.haunts(5)); const sum = left.reduce((k, q) => k + q.k, 0); for (let i = 0; i < 2 && left.length; i++) { const now: readonly Sight[] = left, l = bestOf(lines, (p) => now.reduce((k, q) => k + (coversSight(p, q.a, q.b) ? q.k : 0), 0) / sum, 0.12), f = l && this.free(all, 'smoke', l.from); if (!l || !f) break; this.give(l, f, at); n++; left = left.filter((q) => !coversSight(l.to, q.a, q.b)); } } return n;
+    const { plan } = this, w = plan.m.world; let n = 0; for (const lane of ways) { const lines = plan.book(lane).of('smoke'); let left = sightsOf(w, plan.ground, this.target, lane, plan.mem[ATTACK]!.haunts(5)); const sum = left.reduce((k, q) => k + q.k, 0); for (let i = 0; i < 2 && left.length; i++) { const now: readonly Sight[] = left, l = bestOf(lines, (p) => now.reduce((k, q) => k + (coversSight(p, q.a, q.b) ? q.k : 0), 0) / sum, 0.1), f = l && this.free(all, 'smoke', l.from); if (!l || !f) break; this.give(l, f, at); n++; left = left.filter((q) => !coversSight(l.to, q.a, q.b)); } } return n;
   }
   /** Where the others may stand who watch over the last part of a way. */
   private eyes(lane: Lane): { p: V3; k: number }[] { const { plan } = this, out: { p: V3; k: number }[] = []; for (const q of sightsOf(plan.m.world, plan.ground, this.target, lane, plan.mem[ATTACK]!.haunts(5))) if (!out.some((o) => o.p === q.a)) out.push({ p: q.a, k: q.k }); return out; }
@@ -231,24 +231,28 @@ export class Attack {
 export interface Guard { home: Zone; lane: number; anchor: boolean; slow: number }
 /** Seconds for which a site stays in danger after the last word of it. */
 const HOT = 10;
+/** A way is closed before anybody has been seen from so many seconds before the first of them can be there until so many after. */
+const EARLY = [3, 5] as const;
 
 export class Defence {
   private plan: Plan; readonly guards = new Map<Fighter, Guard>(); /** Where attackers have come first in earnest, and when. */ hit: { id: SiteId; at: number } | null = null; private counted: Record<SiteId, number> = { A: 0, B: 0 }; private shared = false; private spent: Record<SiteId, number> = { A: 0, B: 0 }; /** Sites whose way they close before anybody has been seen: the more often, the more the others like to run in at once. */ private early: Record<SiteId, boolean> = { A: false, B: false };
   constructor(plan: Plan) { this.plan = plan; }
   begin(): void {
-    const { plan } = this, { rng } = plan, mine = rng.shuffle(plan.bots(DEFEND)), all = plan.m.all.filter((f) => f.team === DEFEND && f.dead <= 0).length, zones = zonesFor(Math.max(mine.length, all), plan.mem[DEFEND]!.lean, plan.skill.wits, plan.ground.need, () => rng.next()), at: Record<Zone, number> = { A: 0, B: 0, M: 0 }; this.guards.clear(); this.hit = null; this.counted = { A: 0, B: 0 }; this.shared = false; this.spent = { A: 0, B: 0 }; this.tosses.clear(); for (const id of SITE_IDS) this.early[id] = rng.next() < plan.skill.wits * (0.3 + 0.7 * plan.mem[DEFEND]!.soon);
-    mine.forEach((f, i) => { const home = zones[i] ?? 'M', n = at[home]++; this.guards.set(f, { home, lane: n, anchor: n === 0 && home !== 'M', slow: rng.range(0.2, 2) }); });
+    const { plan } = this, { rng } = plan, mine = rng.shuffle(plan.bots(DEFEND)), all = plan.m.all.filter((f) => f.team === DEFEND && f.dead <= 0).length, zones = zonesFor(Math.max(mine.length, all), plan.mem[DEFEND]!.lean, plan.skill.wits, plan.ground.need, () => rng.next()), at: Record<Zone, number> = { A: 0, B: 0, M: 0 }; this.guards.clear(); this.hit = null; this.counted = { A: 0, B: 0 }; this.shared = false; this.spent = { A: 0, B: 0 }; this.tosses.clear(); for (const id of SITE_IDS) this.early[id] = rng.next() < plan.skill.wits * (0.75 + 0.25 * plan.mem[DEFEND]!.soon);
+    mine.forEach((f, i) => { const home = zones[i] ?? 'M', n = at[home]++; this.guards.set(f, { home, lane: n, anchor: n === 0 && home !== 'M', slow: rng.range(0.1, 0.9) }); });
   }
   guardOf(f: Fighter): Guard { let g = this.guards.get(f); if (!g) this.guards.set(f, (g = { home: 'M', lane: 0, anchor: false, slow: 1 })); return g; }
   /** The way of the attackers that somebody watches. */
   laneOf(f: Fighter, zone: Zone = this.guardOf(f).home): Lane | null { if (zone === 'M') return null; const l = this.plan.ground.lanes[zone]; return l.length ? l[this.guardOf(f).lane % Math.min(2, l.length)]! : null; }
+  /** The way that matters to them now: the one by which the others have just been seen to come, so that two look at the same place, otherwise their own. */
+  faces(f: Fighter, zone: SiteId): Lane | null { const { plan } = this, seen = plan.skill.wits < 0.3 ? [] : plan.talk[DEFEND]!.heard(plan.m.time, plan.skill.tell * 0.4, 6).filter(({ w }) => w.site === zone); return seen.length ? this.expected(zone, seen.map(({ w }) => w.p)) : this.laneOf(f, zone); }
   /** Attackers have been met near a site. */
   hits(id: SiteId): void { if (this.hit) return; const { plan } = this, { n, bomb } = plan.talk[DEFEND]!.strength(id, plan.m.time, 0); if (bomb || n >= 2) this.hit = { id, at: plan.passed }; }
 
   /** Where somebody is needed now: at home, or at a site that is in danger. */
   zoneOf(f: Fighter): Zone {
     const { plan } = this, g = this.guardOf(f), t = plan.m.time, { wits, tell } = plan.skill, late = tell + g.slow, talk = plan.talk[DEFEND]!, weight = (id: SiteId): number => { const x = talk.strength(id, t, late, HOT); return x.n + (x.bomb ? 2 : 0); }, a = weight('A'), b = weight('B'), to: SiteId = a >= b ? 'A' : 'B', most = Math.max(a, b), own = g.home === 'M' ? 0 : g.home === 'A' ? a : b;
-    if (to === g.home || most <= own + 0.5) return g.home; const need = (g.home === 'M' ? 1 : g.anchor ? 3.6 : 2) + (wits < 0.3 ? 1 : 0); return most >= need ? to : g.home;
+    if (to === g.home || most <= own + 0.5) return g.home; const need = (g.home === 'M' ? 1 : g.anchor ? 3 : 1.6) + (wits < 0.3 ? 1 : 0); return most >= need ? to : g.home;
   }
   /** Has it been told that others are near a place? */
   busy(z: Zone): boolean { const { plan } = this; return z !== 'M' && plan.talk[DEFEND]!.strength(z, plan.m.time, 0, 7).n > 0; }
@@ -258,13 +262,13 @@ export class Defence {
     if (!this.shared && t > 9) { this.shared = true; const real = plan.m.all.filter((f) => f.team === DEFEND && f.dead <= 0 && f.kind !== 'bot'), n: Record<SiteId, number> = { A: 0, B: 0 }; for (const f of real) { const id = plan.siteOf(f.player.pos); if (id) n[id]++; } for (const g of this.guards.values()) if (g.home !== 'M') n[g.home]++; for (const id of SITE_IDS) if (real.length && n[id] === 0) { const x = [...this.guards].find(([, g]) => g.home === 'M' || n[g.home] > 1); if (x) Object.assign(x[1], { home: id, lane: 0, anchor: true }); } }
     if (plan.skill.wits < 0.3) return; const talk = plan.talk[DEFEND]!, mem = plan.mem[DEFEND]!;
     // smoke, fire and blasts into the way by which they come: when they are seen there, or when they usually come at once
-    for (const id of SITE_IDS) { if (this.spent[id] >= 3) continue; const seen = talk.heard(plan.m.time, plan.skill.tell * 0.6, 4).filter(({ w }) => w.site === id), lane = this.expected(id, seen.map(({ w }) => w.p)); if (!lane) continue; const soon = this.early[id] && (id === 'A' ? mem.lean : -mem.lean) > -0.4 && t > eta(lane.gateAt) - 3.5 && t < eta(lane.gateAt) + 1.5 && this.spent[id] < 2; if (seen.length < 2 && !soon) continue; this.spent[id] += this.bar(id, lane); }
+    for (const id of SITE_IDS) { if (this.spent[id] >= 3) continue; const seen = talk.heard(plan.m.time, plan.skill.tell * 0.6, 4).filter(({ w }) => w.site === id), lane = this.expected(id, seen.map(({ w }) => w.p)); if (!lane) continue; const soon = this.early[id] && (id === 'A' ? mem.lean : -mem.lean) > -0.4 && t > eta(lane.gateAt) - EARLY[0] && t < eta(lane.gateAt) + EARLY[1] && this.spent[id] < 2; if (seen.length < 2 && !soon) continue; this.spent[id] += this.bar(id, lane, seen.length < 2); }
   }
   /** The way by which they come to a site. */
   private expected(id: SiteId, seen: readonly V3[]): Lane | null { const l = this.plan.ground.lanes[id]; if (!seen.length) return l[0] ?? null; return [...l].sort((a, b) => Math.min(...seen.map((p) => flat(p, a.gate))) - Math.min(...seen.map((p) => flat(p, b.gate))))[0] ?? null; }
   /** Somebody throws something at the way by which they come, from wherever they are. */ readonly tosses = new Map<Fighter, { p: V3; kinds: readonly Kind[]; key: string }>();
-  /** Whoever stands at their post and knows a good throw closes the way; others who are near enough try it at once. */
-  private bar(id: SiteId, lane: Lane): number { const { plan } = this; let n = 0; for (const f of plan.bots(DEFEND)) { const at = plan.taken.get(f), d = flat(f.player.pos, lane.gate); if (n > 1 || !at || this.zoneOf(f) !== id || plan.taskOf(f) || this.tosses.has(f)) continue; if (flat(f.player.pos, at) > 40) { if (d > 420 && d < 1250 && (['smoke', 'fire', 'blast'] as const).some((k) => hasKind(f, k))) { this.tosses.set(f, { p: lane.gate, kinds: plan.rng.shuffle(['smoke', 'fire', 'blast'] as Kind[]), key: `bar ${plan.s.round}` }); n++; } continue; } for (const k of plan.rng.shuffle(['smoke', 'fire', 'blast'] as Kind[])) { if (!hasKind(f, k)) continue; const l = bestOf(plan.shelf(at).of(k), (p) => 1 - Math.min(flat(p, lane.gate), ...lane.camps.slice(0, 2).map((c) => flat(p, c))) / (k === 'smoke' ? 200 : 260), 0.2); if (!l) continue; l.good = true; plan.tasks.push({ line: l, by: f, at: plan.m.time, state: 'open' }); n++; break; } } return n; }
+  /** Whoever stands at their post and knows a good throw closes the way; others who are near enough try it at once, unless nobody has been seen yet. */
+  private bar(id: SiteId, lane: Lane, early: boolean): number { const { plan } = this; let n = 0; for (const f of plan.bots(DEFEND)) { const at = plan.taken.get(f), d = flat(f.player.pos, lane.gate); if (n > 1 || !at || this.zoneOf(f) !== id || plan.taskOf(f) || this.tosses.has(f)) continue; if (flat(f.player.pos, at) > 40) { if (!early && d > 420 && d < 1250 && (['smoke', 'fire', 'blast'] as const).some((k) => hasKind(f, k))) { this.tosses.set(f, { p: lane.gate, kinds: plan.rng.shuffle(['smoke', 'fire', 'blast'] as Kind[]), key: `bar ${plan.s.round}` }); n++; } continue; } for (const k of plan.rng.shuffle(['smoke', 'fire', 'blast'] as Kind[])) { if (!hasKind(f, k)) continue; const l = bestOf(plan.shelf(at).of(k), (p) => 1 - Math.min(flat(p, lane.gate), ...lane.camps.slice(0, 2).map((c) => flat(p, c))) / (k === 'smoke' ? 200 : 260), 0.2); if (!l) continue; plan.tasks.push({ line: l, by: f, at: plan.m.time, state: 'open' }); n++; break; } } return n; }
 }
 /** Has somebody a gun that is worth keeping for the next round? */
 export const worthy = (f: Fighter): boolean => f.arms.items.some((i) => i.w.slot === 1 && i.w.price >= 1800) || inHand(f.arms).w.price >= 1800;

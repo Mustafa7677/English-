@@ -5,7 +5,7 @@
 import { BOMB, CAM, DT, LOB, MONEY } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import { TEAM, type MapData } from '../Maps/types.ts';
-import { angleDelta, clamp, DEG, v3, type V3 } from '../Physics/vec.ts';
+import { angleDelta, DEG, v3, type V3 } from '../Physics/vec.ts';
 import type { CollisionWorld } from '../Physics/world.ts';
 import { Brain, LEVELS } from '../Bots/brain.ts';
 import type { NavMesh } from '../Bots/navmesh.ts';
@@ -49,6 +49,8 @@ const SHED = 0.3;
 const HEAL_AFTER = 5, HEAL = 14;
 /** What bots like to carry; the more often a name stands here, the more often it is seen. */
 const TASTE = ['qasqyr', 'qasqyr', 'qasqyr', 'sunqar', 'sunqar', 'sunqar', 'tarlan', 'tarpan', 'tarpan', 'saryshaian', 'saryshaian', 'ara', 'ayu', 'jebe'];
+/** So far a gun is thrown to somebody, and so near to them it has to come to lie, HU. */
+const THROWN = 420, FEET = 36;
 const REST: Command = { buttons: 0, pressed: 0, yaw: 0, pitch: 0, select: null };
 
 export class Match implements Session {
@@ -123,9 +125,9 @@ export class Match implements Session {
   get issued(): boolean { return this.rules.mode === 'bomb' || kitFor(this.rules.mode, 0) !== null; }
   /** Takes something from the stall, if it is open for them and they can pay. */
   buy(f: Fighter, id: string): boolean { const w = isWeapon(id) ? weapon(id) : null, old = w && !w.grenade ? f.arms.items.find((x) => x.w.slot === w.slot) : undefined; if (!this.siege?.sells(f) || !buy(f, id)) return false; if (old) this.lay(f, old, 34); this.emit({ type: 'bought', who: f, id, back: false }); return true; }
-  /** Buys a gun for somebody else and throws it to them. */
+  /** Buys a gun for somebody else and throws it to their feet, for nobody can walk before the round. False when it cannot come to lie there. */
   gift(f: Fighter, o: Fighter, id: string): boolean {
-    if (!this.siege?.sells(f) || !isWeapon(id) || refuse({ ...pocketsOf(f), guns: [null, null] }, id)) return false; const w = weapon(id), a = f.player.pos, b = o.player.pos; if (w.slot > 2) return false; const t = this.lay(f, carried(w), clamp(Math.hypot(b.x - a.x, b.y - a.y) - 44, 34, 260), angleDelta(f.yaw, Math.atan2(b.y - a.y, b.x - a.x) / DEG)); if (!t) return false; f.money -= w.price; this.emit({ type: 'bought', who: f, id, back: false }); return true;
+    if (!this.siege?.sells(f) || !isWeapon(id) || refuse({ ...pocketsOf(f), guns: [null, null] }, id)) return false; const w = weapon(id), a = f.player.pos, b = o.player.pos; if (w.slot > 2) return false; const d = Math.hypot(b.x - a.x, b.y - a.y), far = Math.max(34, d - 22), turn = angleDelta(f.yaw, Math.atan2(b.y - a.y, b.x - a.x) / DEG), p = d > THROWN ? null : restOf(this, f, far, turn); if (!p || Math.hypot(p.x - b.x, p.y - b.y) > FEET || Math.abs(p.z - b.z) > 40 || !this.lay(f, carried(w), far, turn)) return false; f.money -= w.price; this.emit({ type: 'bought', who: f, id, back: false }); return true;
   }
   /** Something falls to the ground near somebody. It is lost where nobody can go. */
   protected lay(f: Fighter, c: Carried | null, far: number, turn = 0): Thing | null { const p = restOf(this, f, far, turn), at = f.player.pos; if (!p) return null; const t: Thing = { id: this.newId(), w: c?.w ?? null, mag: c?.mag ?? 0, reserve: c?.reserve ?? 0, p, yaw: f.yaw + turn + 70, from: v3(at.x, at.y, at.z + 40), by: f.id, age: 0 }; this.loot.lay(t); this.emit({ type: 'loot', what: 'laid', thing: t, who: f }); return t; }

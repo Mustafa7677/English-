@@ -101,6 +101,12 @@ export function packBaked(b: RawBake): Uint8Array {
   return out;
 }
 
+/** The same file with other ways in it. */
+export function withNav(data: Uint8Array, change: (head: { hash: number; nav: NavFile }) => NavFile): Uint8Array {
+  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength); if (data.length < 8 || dv.getUint32(0, true) !== MAGIC) throw new Error('Not a baked map file'); const hp = dv.getUint32(4, true), h = JSON.parse(new TextDecoder().decode(data.subarray(8, 8 + hp))) as Head, head = new TextEncoder().encode(JSON.stringify({ ...h, nav: change(h) })), n = head.length + ((4 - (head.length % 4)) % 4), rest = data.subarray(8 + hp), out = new Uint8Array(8 + n + rest.length), o = new DataView(out.buffer);
+  o.setUint32(0, MAGIC, true); o.setUint32(4, n, true); out.fill(32, 8, 8 + n); out.set(head, 8); out.set(rest, 8 + n); return out;
+}
+
 export function unpackBaked(data: Uint8Array): BakedMap {
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
   if (data.length < 8 || dv.getUint32(0, true) !== MAGIC) throw new Error('Not a baked map file');

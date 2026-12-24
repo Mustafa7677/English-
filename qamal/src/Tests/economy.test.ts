@@ -10,6 +10,7 @@ describe('the pay for a round', () => {
   it('grows with every round that is lost in a row, up to a limit', () => { expect([0, 1, 2, 3, 4, 5, 9].map(consolation)).toEqual([1400, 1900, 2400, 2900, 3400, 3400, 3400]); expect(pay(DEFEND, { losses: 3 })).toBe(2900); });
   it('falls back by one step only when a round is won', () => { expect(rowAfter(1, false)).toBe(2); expect(rowAfter(4, false)).toBe(4); expect(rowAfter(4, true)).toBe(3); expect(rowAfter(0, true)).toBe(0); });
   it('comforts attackers who have planted the bomb and lost all the same', () => { expect(pay(ATTACK, { winner: DEFEND, cause: 'defused', planted: true, losses: 2 })).toBe(2400 + 800); expect(pay(ATTACK, { winner: DEFEND, planted: false, losses: 2 })).toBe(2400); expect(pay(DEFEND, { winner: ATTACK, cause: 'blown', planted: true, losses: 2 }), 'not the defenders').toBe(2400); });
+  it('is a little more for defenders for every attacker who has fallen, whoever has won', () => { expect(pay(DEFEND, { falls: 3 })).toBe(1900 + 150); expect(pay(DEFEND, { winner: DEFEND, falls: 5 })).toBe(3250 + 250); expect(pay(ATTACK, { falls: 5 })).toBe(3250); });
   it('is nothing for attackers who have hidden until the time was up', () => { expect(pay(ATTACK, { winner: DEFEND, cause: 'time', alive: true })).toBe(0); expect(pay(ATTACK, { winner: DEFEND, cause: 'time', alive: false })).toBe(1900); expect(pay(DEFEND, { winner: ATTACK, cause: 'blown', planted: true, alive: true }), 'defenders may save their weapons').toBe(1900); });
 });
 

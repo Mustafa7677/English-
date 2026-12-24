@@ -1,6 +1,6 @@
 /**
- * Throws that bots think through in the quiet time before a round: from where they will wait, how to hold and how strongly, and
- * where it ends. What has been found once in a town is not forgotten; which of them helps depends on where the others stand.
+ * Throws that bots know by heart: from where they wait or hold a site, how to hold and how strongly, and where it ends. They have
+ * been tried out beforehand for every town (tools/bake/drill.ts); which of them helps depends on where the others stand.
  */
 import { LOB } from '../Config/index.ts';
 import { clamp, DEG, dist, v3, type V3 } from '../Physics/vec.ts';
@@ -14,24 +14,32 @@ export const KINDS: readonly Kind[] = ['smoke', 'flash', 'blast', 'fire'];
 export const kindOf = (w: WeaponDef): Kind | null => { const g = w.grenade; return !g || w.class !== 'utility' || w.id === 'decoy' ? null : g.trigger === 'impact' ? 'fire' : g.trigger === 'rest' ? 'smoke' : w.damage ? 'blast' : 'flash'; };
 const SAMPLE: Record<Kind, string> = { smoke: 'smoke', flash: 'flash', blast: 'he', fire: 'molotov' };
 /** One of them. `from`: where the feet are; `to`: where it goes off. */
-export interface Line { readonly kind: Kind; readonly from: V3; readonly yaw: number; readonly pitch: number; readonly power: number; readonly to: V3; /** It has been chosen before and is kept. */ good?: boolean }
+export interface Line { readonly kind: Kind; readonly from: V3; readonly yaw: number; readonly pitch: number; readonly power: number; readonly to: V3 }
 
 /** Nearest place where one of them may go off, HU; eyes above the feet; so many of each kind are kept. */
 const NEAR: Record<Kind, number> = { smoke: 170, flash: 260, blast: 380, fire: 260 }, EYE = 64, MOST = 60;
+/** Under these names they stand in the file of a town: the way to a site, and a place. */
+export const wayKey = (id: SiteId, i: number): string => `${id}${i}`, placeKey = (p: V3): string => `${Math.round(p.x)} ${Math.round(p.y)}`;
 /** Two throws are the same when they begin and end so near to each other, HU. */
 const SAME = 24;
 
 /** What has been found for one way, or for one place to hold. */
 export class Book {
-  private lines = new Map<Kind, Line[]>();
+  private lines = new Map<Kind, Line[]>(); private most: number;
+  constructor(most = MOST) { this.most = most; }
+  /** What has been written down in a file. */
+  static read(rows: readonly number[][]): Book { const b = new Book(Infinity); for (const [k, x, y, z, yaw, pitch, power, a, c, d] of rows as [number, number, number, number, number, number, number, number, number, number][]) { const kind = KINDS[k]!, l = b.lines.get(kind), line: Line = { kind, from: v3(x, y, z), yaw, pitch, power, to: v3(a, c, d) }; if (l) l.push(line); else b.lines.set(kind, [line]); } return b; }
   of(k: Kind): readonly Line[] { return this.lines.get(k) ?? []; }
-  /** There is no room for more of a kind. */
-  full(k: Kind): boolean { return this.of(k).length >= MOST; }
   /** One more throw in the mind, about towards a place. `rnd`: numbers from 0 to 1; `wide`: so many degrees beside it at most. */
   think(w: CollisionWorld, from: V3, toward: V3, kind: Kind, rnd: () => number, wide = 42): Line | null {
-    const side = rnd() * 2 - 1, yaw = Math.atan2(toward.y - from.y, toward.x - from.x) / DEG + wide * side * Math.abs(side) ** 0.4, pitch = -72 + 84 * rnd(), power = rnd() < 0.8 ? 1 : 0.5, g = weapon(SAMPLE[kind]).grenade!, b = foresee(launchOf(w, v3(from.x, from.y, from.z + EYE), yaw, pitch, power, v3()), w, g.trigger === 'rest' ? LOB.patience : g.fuse, g.trigger);
+    const side = rnd() * 2 - 1; return this.rehearse(w, from, Math.atan2(toward.y - from.y, toward.x - from.x) / DEG + wide * side * Math.abs(side) ** 0.4, -72 + 84 * rnd(), rnd() < 0.8 ? 1 : 0.5, kind, rnd);
+  }
+  /** Nearly the same throw as one that is known, for perhaps it can be made better. */
+  mend(w: CollisionWorld, l: Line, rnd: () => number): Line | null { return this.rehearse(w, l.from, l.yaw + (rnd() - 0.5) * 9, l.pitch + (rnd() - 0.5) * 12, l.power, l.kind, rnd); }
+  private rehearse(w: CollisionWorld, from: V3, yaw: number, pitch: number, power: number, kind: Kind, rnd: () => number): Line | null {
+    const g = weapon(SAMPLE[kind]).grenade!, b = foresee(launchOf(w, v3(from.x, from.y, from.z + EYE), yaw, pitch, power, v3()), w, g.trigger === 'rest' ? LOB.patience : g.fuse, g.trigger);
     if (b.wet || dist(b.pos, from) < NEAR[kind] || b.pos.z < from.z - 900) return null; const l: Line = { kind, from: { ...from }, yaw, pitch, power, to: { ...b.pos } }; let all = this.lines.get(kind); if (!all) this.lines.set(kind, (all = [])); if (all.some((o) => dist(o.to, l.to) < SAME && dist(o.from, l.from) < SAME)) return null;
-    if (all.length < MOST) all.push(l); else { const i = Math.floor(rnd() * all.length); if (all[i]!.good) return null; all[i] = l; } return l;
+    if (all.length < this.most) all.push(l); else { const i = Math.floor(rnd() * all.length); all[i] = l; } return l;
   }
 }
 /** The throw of which most comes, if it is worth it. */
