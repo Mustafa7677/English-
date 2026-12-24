@@ -60,6 +60,19 @@ export const HOLDS: Record<string, Hold> = {
   tulki: { rest: pistolRest, main: onGrip(0.4, -1.28, 12, 1.06), fore: support(0, -0.05), mag: pistolMag(-4.0, 16), bolt: rack(1.66), muzzle: [5.7, 0, 1.44], eject: [1.9, -0.6, 1.8, -0.2, -1, 0.9], travel: 1.7, magDir: [-0.27, 0, -1] },
   susar: { rest: pistolRest, main: onGrip(0.4, -1.28, 13, 1.12), fore: support(), mag: pistolMag(-4.2, 17), bolt: rack(1.7), muzzle: [6.7, 0, 1.46], eject: [1.9, -0.6, 1.85, -0.2, -1, 0.9], travel: 1.65, magDir: [-0.3, 0, -1] },
   aibalta: { rest: [15.2, -4.4, -5.3, 0, -0.5, 2.4], main: onGrip(0.5, -1.24, 11, 1.26), fore: support(0.1, 0.08), mag: pistolMag(-4.2, 15, 1.4), bolt: rack(2.1), muzzle: [7.1, 0, 1.75], eject: [1.9, -0.75, 2.3, -0.25, -1, 0.9], travel: 1.9, magDir: [-0.25, 0, -1] },
+  bodene: { rest: pistolRest, main: onGrip(0.42, -1.26, 12, 1.2), fore: support(), mag: pistolMag(-3.8, 17), bolt: rack(1.78), muzzle: [4.95, 0, 1.5], eject: [1.8, -0.6, 1.9, -0.2, -1, 0.9], travel: 1.55, magDir: [-0.29, 0, -1] },
+  qarsaq: { rest: pistolRest, main: onGrip(0.36, -1.66, 14, 1.1), fore: { ...support(), p: [-2.45, 2.5, -1.55] }, mag: onMag(2.5, 1.15, -3.7, -88, 14), bolt: leftHandle([4.2, 1.2, 1.55]), muzzle: [11.1, 0, 1.35], eject: [2.3, -0.7, 1.5, 0.05, -1, 0.5], travel: 1.8, magDir: [0.05, 0, -1] },
+  qarlygash: { rest: [14, -4.7, -6, 0, -0.3, 1.8], main: onGrip(0.88, -1.64, 9, 1.2), fore: { on: 'body', p: [4, 1.05, -2.5], q: euler(-100, -4, -10), set: { 0: [14, 18, 16, 0] } }, mag: onMag(-2.3, 1.5, -5.9, -88, 10), bolt: leftHandle([5.7, 1.35, 1.75]), muzzle: [11.2, 0, 1.35], eject: [3.1, -0.8, 1.6, 0.05, -1, 0.5], travel: 2.1, magDir: [-0.16, 0, -1] },
+  borsyq: { rest: smgRest, main: onGrip(0.72, -1.78, 14, 1.18), fore: under(9.1, 0.3), mag: onMag(3.4, 1.35, -4.2, -88, 12), bolt: leftHandle([8.1, 1.45, 1.78]), muzzle: [15.3, 0, 1.4], eject: [4.9, -0.9, 1.7, 0.05, -1, 0.5], travel: 2.3, magDir: [0.07, 0, -1] },
+  shegirtke: { rest: smgRest, main: onGrip(0.68, -1.86, 14, 1.1), fore: under(10.6, -0.42), mag: { ...under(9.6, -0.42), on: 'mag' }, bolt: leftHandle([7.5, 1.35, 1.88]), muzzle: [16.8, 0, 1.72], eject: [3.8, -0.8, 1.7, 0.05, -1, 0.5], travel: 2.2, magDir: [0.12, 0, -1] },
+  qaban: { rest: smgRest, main: onGrip(0.72, -1.8, 14, 1.18), fore: { ...under(12.6, -0.42), on: 'pump' }, mag: onMag(3.2, 1.45, -3, -88, 8), muzzle: [18.1, 0, 1.62], eject: [4.4, -0.9, 1.7, 0.05, -1, 0.35], travel: 2.7, magDir: [0.05, 0, -1] },
+  kirpi: { rest: [14, -4.8, -6, 0, 0, 1.6], main: onGrip(0.5, -1.86, 23, 1.14), fore: { ...under(12, -0.46), on: 'pump' }, mag: pinchAt('shell', -1, [0, 0, 1.0], [0.3, 0, 0.95], [0.95, 0, -0.3]), muzzle: [16.4, 0, 1.6], eject: [3.9, -0.9, 1.5, 0.05, -1, 0.35], travel: 2.8 },
+  qodas: { rest: longRest, main: onGrip(0.68, -1.92, 16, 1.2), fore: under(12.2, -0.5), mag: pinchAt('shell', -1, [0, 0, 1.0], [0.3, 0, 0.95], [0.95, 0, -0.3]), muzzle: [25, 0, 1.72], eject: [4.2, -1, 1.7, 0.05, -1, 0.4], travel: 2.4 },
+  nar: { rest: [10.2, -5.1, -7, 0, 0, 1.7], main: onGrip(0.72, -1.84, 14, 1.16), fore: under(13, 0.32), mag: palmAt('mag', -1, [5.9, 1.86, -3.3], [0.72, -0.1, -0.68], [0, 1, 0]), bolt: over([5.9, -1.85, 0.8]), cover: pinchAt('cover', -1, [1.5, 0.3, 2.5], [0.45, -0.78, -0.42], [-0.2, -0.3, 0.92]), muzzle: [28.2, 0, 1.5], eject: [5.6, -1, 0.7, 0, -1, -0.2], travel: 2.4, magDir: [0, 0.2, -1] },
+  burkit: { rest: rifleRest, main: onGrip(0.68, -1.74, 15, 1.1), fore: under(11.8, -0.2), mag: onMag(3.6, 1.3, -4.6, -86, 34), bolt: over([5.5, -1.42, 1.8]), muzzle: [27.5, 0, 1.46], eject: [4.7, -0.8, 1.9, 0.25, -1, 0.5], travel: 2.9, magDir: [0.14, 0, -1] },
+  lashyn: { rest: rifleRest, main: onGrip(0.68, -1.74, 14, 1.08), fore: under(12.4, 0.26), mag: onMag(3.2, 1.25, -4.4, -88, 22), bolt: leftHandle([7.25, 1.42, 1.86]), muzzle: [25.8, 0, 1.36], eject: [4.6, -0.8, 1.6, 0.1, -1, 0.45], travel: 2.7, magDir: [0.05, 0, -1] },
+  dauyl: { rest: longRest, main: onGrip(0.68, -1.84, 12, 1.16), fore: under(12.8, 0.55), mag: onMag(3.6, 1.45, -3.2, -88, 16), bolt: leftHandle([8.15, 1.55, 2.04]), muzzle: [31.4, 0, 1.6], eject: [5.7, -0.9, 1.9, 0.1, -1, 0.5], travel: 3, magDir: [0.04, 0, -1] },
+  jasyn: { rest: [15.2, -4.2, -4.4, 0, 0, 2.2], main: onGrip(0.3, -1.26, 13, 1.18), fore: null, muzzle: [7.5, 0, 1.46], travel: 0 },
   qanjar: { rest: [14.6, -5.6, -5.2, 24, -42, 10], main: { on: 'body', p: [-3.7, -1.25, 0.1], q: euler(96, 4, 4), set: { 0: [22, 30, 30, -8] } }, fore: null, muzzle: [9, 0, 1], travel: 0 },
 };
 /** Throwables share one way of being held; only the height of the pin differs. */
@@ -71,5 +84,6 @@ HOLDS.kit = { rest: [13, -4, -6, 0, -10, 6], main: { on: 'body', p: [-3.6, -1.1,
 /** Places used only by one weapon. */
 export const EXTRA_HOLDS: Record<string, Record<string, HandAt>> = {
   bura: { belt: pinchAt('belt', -1, [5.8, 1.9, 0.7], [0.45, -0.75, -0.48], [-0.2, 0.5, 0.84]) },
+  nar: { belt: pinchAt('belt', -1, [5.3, 1.8, 0.7], [0.45, -0.75, -0.48], [-0.2, 0.5, 0.84]) },
   resonator: { keys: { on: 'body', p: [1.5, -9.6, 3.4], q: euler(6, 16, 96), pose: 'point' } },
 };

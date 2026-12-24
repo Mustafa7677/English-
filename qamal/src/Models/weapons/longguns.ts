@@ -116,8 +116,8 @@ export function ayu(g: PartKit): void {
   g.part('shell', (k) => shell(k, 0, 0, 0), [0, 0, 0]);
 }
 /** Shotgun shell standing upright. */
-function shell(k: MeshKit, x: number, y: number, z: number): void {
-  k.at(x, y, z, () => { k.with(P.brass, () => k.lathe([[0, 0], [0.42, 0], [0.42, 0.1], [0.36, 0.13], [0.36, 0.62], [0, 0.62]], 14)); k.with(P.poly([7, 1.1, 0.9]), () => k.lathe([[0.36, 0.6], [0.36, 2.2], [0.28, 2.32], [0.1, 2.26], [0, 2.26]], 14)); });
+export function shell(k: MeshKit, x: number, y: number, z: number): void {
+  k.at(x, y, z, () => { k.with(P.brass, () => k.lathe([[0, 0], [0.42, 0], [0.42, 0.1], [0.36, 0.13], [0.36, 0.62], [0, 0.62]], 14)); k.with(P.paint([0.33, 0.045, 0.035]), () => k.lathe([[0.36, 0.6], [0.36, 2.2], [0.28, 2.32], [0.1, 2.26], [0, 2.26]], 14)); });
 }
 
 /** BURA: belt-fed machine gun with a side box. */

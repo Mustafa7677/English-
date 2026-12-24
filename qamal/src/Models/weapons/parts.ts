@@ -25,6 +25,8 @@ export const P = {
   brass: { mat: 'bright', tint: [1.3, 0.94, 0.42] } as Paint,
   copper: { mat: 'bright', tint: [1.1, 0.6, 0.36] } as Paint,
   poly: (tint: RGB = [1, 1, 1]): Paint => ({ mat: 'polymer', tint }),
+  /** A bright part, given by its own colour: a tint of the dark polymer never gets there. */
+  paint: ([r, g, b]: RGB): Paint => ({ mat: 'plastic', tint: [r / 0.41, g / 0.41, b / 0.41] }),
   /** The coat that weapon finishes replace. */
   coat: (tint: RGB): Paint => ({ mat: 'guncoat', tint }),
   wood: (tint: RGB = [1, 1, 1]): Paint => ({ mat: 'gunwood', tint }),

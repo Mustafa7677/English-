@@ -6,7 +6,7 @@ import { MASK } from '../Physics/surfaces.ts';
 import { dist, forwardVec, ma, norm, scale, v3, type V3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
 import { fly, type Flight, type HitGroup, type Shootable } from '../Weapons/ballistics.ts';
-import { carried, usable, type ArmsState } from '../Weapons/arms.ts';
+import { carried, codeOf, usable, type ArmsState } from '../Weapons/arms.ts';
 import { weapon, type WeaponDef } from '../Weapons/defs.ts';
 import { Airborne } from './airborne.ts';
 import { HOW, type CutEvent } from './session.ts';
@@ -59,7 +59,7 @@ export class Arena {
 
 /** Takes a weapon into the hands: the one that is carried with the rounds it has left, or a new one in its slot. Every kind of grenade has a place of its own. */
 export function equip(a: ArmsState, id: string): void {
-  const w = weapon(id), at = a.items.findIndex((x) => (w.grenade ? x.w === w : x.w.slot === w.slot)), i = at < 0 ? a.items.length : at, old = a.items[i], same = old?.w === w && usable(old); if (same && i === a.active) return;
+  const w = weapon(id), at = a.items.findIndex((x) => codeOf(x.w) === codeOf(w)), i = at < 0 ? a.items.length : at, old = a.items[i], same = old?.w === w && usable(old); if (same && i === a.active) return;
   if (!same) a.items[i] = carried(w); if (i !== a.active && !a.items[a.active]!.w.grenade) a.previous = a.active; if (a.previous === i) a.previous = Math.max(0, a.items.findIndex((x, j) => j !== i && !x.w.grenade)); a.active = i; a.phase = 'none';
 }
 /** Takes everything away from somebody and puts the first of these weapons into their hands. */

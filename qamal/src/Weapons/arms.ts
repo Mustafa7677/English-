@@ -46,8 +46,10 @@ export interface ArmsContext {
 
 /** From here on a number asks for one kind of grenade. */
 export const KIND = 100;
-/** What to ask for to get this weapon. */
-export const codeOf = (w: WeaponDef): number => (w.grenade ? KIND + w.n : w.slot);
+/** It has one charge, and nothing loads it again. */
+const once = (w: WeaponDef): boolean => w.class === 'taser';
+/** What to ask for to get this weapon. The stun gun shares the key of the blade and lies right behind it. */
+export const codeOf = (w: WeaponDef): number => (w.grenade ? KIND + w.n : w.slot + (once(w) ? 0.5 : 0));
 /** A throw from below, and the share of the motion after which the grenade is out of the hand. */
 export const fromBelow = (power: number): boolean => power < 0.34;
 const outAt = (power: number): number => (fromBelow(power) ? 0.4 : 0.34);
@@ -64,7 +66,7 @@ export const inHand = (s: ArmsState): Carried => s.items[s.active]!;
 export const usable = (i: Carried): boolean => !i.w.grenade || i.mag > 0;
 export const speedOf = (s: ArmsState): number => { const w = inHand(s).w; return s.zoom > 0 ? w.speedScoped : w.speed; };
 /** Place of a weapon among the rest: guns, the blade, then grenades in the order of their keys. */
-const RANK = ['he', 'flash', 'smoke', 'molotov', 'incendiary', 'decoy'], rank = (w: WeaponDef): number => (w.grenade ? KIND + RANK.indexOf(w.id) : w.slot);
+const RANK = ['he', 'flash', 'smoke', 'molotov', 'incendiary', 'decoy'], rank = (w: WeaponDef): number => (w.grenade ? KIND + RANK.indexOf(w.id) : codeOf(w));
 /** What the hands could go back to: the first gun that is not in them now, or the blade. */
 const other = (s: ArmsState): number => Math.max(0, s.items.findIndex((x, i) => i !== s.active && !x.w.grenade));
 /** Puts something in its place, and on demand into the hands. A gun replaces the one that has been there, and that is returned. */
@@ -87,7 +89,7 @@ export function stepArms(s: ArmsState, c: ArmsContext): void {
   const g = inHand(s), w = g.w, hit = (b: number): boolean => (c.pressed & b) !== 0;
   s.wait -= DT; s.sinceShot += DT; s.click = hit(B.FIRE) ? 0 : s.click + DT; s.zoomWait -= DT; s.inspect = Math.max(0, s.inspect - DT); s.heat = coolDown(s.heat, w, DT); if (hit(B.RELOAD)) s.wantReload = true;
   settle(s, w); work(s, w, c); s.t += DT; if (s.phase !== 'ready' && s.t >= s.dur - 1e-9) next(s, g, c); count(s, g, c);
-  if (inHand(s) !== g) return; if (w.grenade) lob(s, g, c);
+  if (inHand(s) !== g) return; if (once(w) && g.mag === 0 && s.sinceShot >= SHOOT.letGo) { drop(s, c); return; } if (w.grenade) lob(s, g, c);
   else if (s.phase === 'ready') { if (w.melee) blade(s, w, c, hit(B.ALT)); else gun(s, g, c, hit); }
   else if ((s.phase === 'shellStart' || s.phase === 'shell' || s.phase === 'shellEnd') && hit(B.FIRE) && g.mag > 0) { begin(s, 'shellBreak', SHOOT.shellBreak); c.emit({ type: 'break', w }); }
   // the camera follows a part of the recoil; the bullets take all of it
@@ -99,7 +101,7 @@ const begin = (s: ArmsState, p: ArmsPhase, dur: number): void => { s.phase = p; 
 /** Something else than what is in the hands is asked for. */
 function choose(s: ArmsState, select: number, c: ArmsContext): void {
   const n = s.items.length, now = inHand(s).w.grenade ? s.active : -1; let i = -1;
-  if (select >= KIND) i = s.items.findIndex((x) => x.w.n === select - KIND && usable(x)); else if (select !== SLOT.UTILITY) i = s.items.findIndex((x) => x.w.slot === select); else for (let k = 1; k <= n && i < 0; k++) { const j = (now + k + n) % n; if (s.items[j]!.w.grenade && s.items[j]!.mag > 0) i = j; }
+  if (select >= KIND) i = s.items.findIndex((x) => x.w.n === select - KIND && usable(x)); else if (select !== SLOT.UTILITY) { i = s.items.findIndex((x) => codeOf(x.w) === select); if (i === s.active) i = s.items.findIndex((x, k) => k !== i && x.w.slot === select); } else for (let k = 1; k <= n && i < 0; k++) { const j = (now + k + n) % n; if (s.items[j]!.w.grenade && s.items[j]!.mag > 0) i = j; }
   if (i < 0 || i === s.active) return; if (s.phase === 'throw' && !s.loaded) s.then = i; else take(s, i, c);
 }
 /** Takes something else and remembers what the hands go back to. */
@@ -110,6 +112,9 @@ function equip(s: ArmsState, i: number, c: ArmsContext): void {
   s.active = i; s.then = -1; const w = inHand(s).w; begin(s, 'draw', w.time.draw); s.wait = s.cycleIn = s.cycle = s.spray = s.heat = s.inspect = s.zoomBack = 0; s.swing = null; s.wantReload = false; s.click = Infinity; s.sinceShot = 99; zoom(s, w, 0, c); c.emit({ type: 'draw', w, dur: w.time.draw });
 }
 function zoom(s: ArmsState, w: WeaponDef, level: number, c: ArmsContext): void { if (s.zoom === level) return; s.zoom = level; c.emit({ type: 'zoom', w, level }); }
+
+/** Lets go of what is in the hands for good, and takes what they held before. */
+function drop(s: ArmsState, c: ArmsContext): void { const back = s.items[s.previous]; remove(s, s.active); const i = back ? s.items.indexOf(back) : 0; s.active = Math.max(0, i); if (s.previous === s.active) s.previous = other(s); equip(s, s.active, c); }
 
 /** The spray pattern holds between the shots of a burst and then runs back to its start. */
 function settle(s: ArmsState, w: WeaponDef): void {
@@ -143,7 +148,7 @@ function next(s: ArmsState, g: Carried, c: ArmsContext): void {
 }
 
 function gun(s: ArmsState, g: Carried, c: ArmsContext, hit: (b: number) => boolean): void {
-  const w = g.w, busy = s.cycleIn > 0 || s.cycle > 0, spare = c.infinite || g.reserve > 0;
+  const w = g.w, busy = s.cycleIn > 0 || s.cycle > 0, spare = !once(w) && (c.infinite || g.reserve > 0);
   // ---- reload, asked for or because nothing is left
   const dry = g.mag === 0 && s.sinceShot > Math.max(SHOOT.emptyPause, Math.min(w.interval, 0.45));
   if (g.mag >= w.mag) s.wantReload = false;

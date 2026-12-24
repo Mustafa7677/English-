@@ -7,7 +7,7 @@ interface PistolShape {
   x0: number; x1: number; w: number; zb: number; zt: number; ch: number;
   slide: Paint; frame: Paint; panel: Paint; lean: number; gripLen: number; depth: number; width: number; bore: number; r: number; barrelOut: number; serr: number; rail: boolean; hammer: boolean; magLen: number; ornate?: boolean;
 }
-function pistol(g: PartKit, o: PistolShape): void {
+export function pistol(g: PartKit, o: PistolShape): void {
   const s = g.seg, fine = !g.lod, zg = o.zb - 0.12;
   g.part('body', (k) => {
     // frame with dust cover, grip with panels, trigger guard

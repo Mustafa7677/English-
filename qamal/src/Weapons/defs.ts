@@ -5,18 +5,31 @@ import type { TeamId, Text3 } from '../Maps/types.ts';
 import aibalta from '../Config/weapons/aibalta.json' with { type: 'json' };
 import ara from '../Config/weapons/ara.json' with { type: 'json' };
 import ayu from '../Config/weapons/ayu.json' with { type: 'json' };
+import bodene from '../Config/weapons/bodene.json' with { type: 'json' };
+import borsyq from '../Config/weapons/borsyq.json' with { type: 'json' };
 import bura from '../Config/weapons/bura.json' with { type: 'json' };
+import burkit from '../Config/weapons/burkit.json' with { type: 'json' };
+import dauyl from '../Config/weapons/dauyl.json' with { type: 'json' };
 import decoy from '../Config/weapons/decoy.json' with { type: 'json' };
 import flash from '../Config/weapons/flash.json' with { type: 'json' };
 import he from '../Config/weapons/he.json' with { type: 'json' };
 import incendiary from '../Config/weapons/incendiary.json' with { type: 'json' };
+import jasyn from '../Config/weapons/jasyn.json' with { type: 'json' };
 import jebe from '../Config/weapons/jebe.json' with { type: 'json' };
+import kirpi from '../Config/weapons/kirpi.json' with { type: 'json' };
+import lashyn from '../Config/weapons/lashyn.json' with { type: 'json' };
 import molotov from '../Config/weapons/molotov.json' with { type: 'json' };
 import naizagai from '../Config/weapons/naizagai.json' with { type: 'json' };
+import nar from '../Config/weapons/nar.json' with { type: 'json' };
+import qaban from '../Config/weapons/qaban.json' with { type: 'json' };
 import qanjar from '../Config/weapons/qanjar.json' with { type: 'json' };
+import qarlygash from '../Config/weapons/qarlygash.json' with { type: 'json' };
+import qarsaq from '../Config/weapons/qarsaq.json' with { type: 'json' };
 import qasqyr from '../Config/weapons/qasqyr.json' with { type: 'json' };
+import qodas from '../Config/weapons/qodas.json' with { type: 'json' };
 import resonator from '../Config/weapons/resonator.json' with { type: 'json' };
 import saryshaian from '../Config/weapons/saryshaian.json' with { type: 'json' };
+import shegirtke from '../Config/weapons/shegirtke.json' with { type: 'json' };
 import smoke from '../Config/weapons/smoke.json' with { type: 'json' };
 import sunqar from '../Config/weapons/sunqar.json' with { type: 'json' };
 import susar from '../Config/weapons/susar.json' with { type: 'json' };
@@ -25,7 +38,7 @@ import tarpan from '../Config/weapons/tarpan.json' with { type: 'json' };
 import torgai from '../Config/weapons/torgai.json' with { type: 'json' };
 import tulki from '../Config/weapons/tulki.json' with { type: 'json' };
 
-export type WeaponClass = 'pistol' | 'smg' | 'rifle' | 'sniper' | 'shotgun' | 'lmg' | 'melee' | 'utility' | 'objective';
+export type WeaponClass = 'pistol' | 'smg' | 'rifle' | 'sniper' | 'shotgun' | 'lmg' | 'taser' | 'melee' | 'utility' | 'objective';
 export const SLOT = { PRIMARY: 1, SIDEARM: 2, MELEE: 3, UTILITY: 4, OBJECTIVE: 5 } as const;
 export interface Spread { stand: number; crouch: number; move: number; air: number; land: number; ladder: number; shot: number; max: number; recover: number; scoped?: number; pellet?: number }
 export interface GrenadeDef { fuse: number; trigger: 'time' | 'rest' | 'impact'; radius: number; duration: number; grow: number; fade: number }
@@ -41,7 +54,7 @@ export interface WeaponDef {
   melee?: MeleeDef; grenade?: GrenadeDef; time: WeaponTimes; anim: AnimStyle; kick: Kick; sound: SoundDef; fx: FxDef;
 }
 /** Order matters: it is the id on the wire and in replays. Append only. */
-const files = [qanjar, torgai, tulki, susar, aibalta, ara, saryshaian, tarlan, tarpan, qasqyr, sunqar, jebe, naizagai, ayu, bura, smoke, flash, he, molotov, incendiary, decoy, resonator];
+const files = [qanjar, torgai, tulki, susar, aibalta, ara, saryshaian, tarlan, tarpan, qasqyr, sunqar, jebe, naizagai, ayu, bura, smoke, flash, he, molotov, incendiary, decoy, resonator, qarlygash, borsyq, shegirtke, bodene, qarsaq, qaban, kirpi, qodas, nar, burkit, lashyn, dauyl, jasyn];
 export const WEAPONS: readonly WeaponDef[] = files.map((f, n) => { const o = f as unknown as Partial<WeaponDef> & { name: string }; return { ...(o as WeaponDef), n, max: o.max ?? 1, title: o.title ?? { kk: o.name, ru: o.name, en: o.name } }; });
 const byId = new Map(WEAPONS.map((w) => [w.id, w]));
 export function weapon(id: string): WeaponDef { const w = byId.get(id); if (!w) throw new Error(`Unknown weapon "${id}"`); return w; }

@@ -12,7 +12,7 @@ export interface HandKey { t: number; at: string; v?: V6; pose?: string }
 export interface Clip { dur: number; gun: Key[]; parts: Record<string, Key[]>; lh: HandKey[]; rh: HandKey[]; ev: [number, string][] }
 export type ReloadKind = 'mag' | 'rock' | 'bullpup' | 'pistol' | 'bolt' | 'shells' | 'belt' | 'none';
 /** How a weapon likes to be handled. Lives in the weapon's own config file. */
-export interface AnimStyle { reload: ReloadKind; /** Drawing motion. */ draw: 'raise' | 'sling' | 'holster' | 'snap'; /** Handling weight 0.6 light .. 1.5 heavy. */ heft: number; /** Whether an empty reload ends on the slide, side handle or bolt. */ charge: 'slide' | 'handle' | 'bolt' | 'none'; inspect: 'roll' | 'twirl' | 'sights' | 'blade' | 'toss' }
+export interface AnimStyle { reload: ReloadKind; /** Drawing motion. */ draw: 'raise' | 'sling' | 'holster' | 'snap'; /** Handling weight 0.6 light .. 1.5 heavy. */ heft: number; /** Whether an empty reload ends on the slide, side handle, bolt or pump. */ charge: 'slide' | 'handle' | 'bolt' | 'pump' | 'none'; inspect: 'roll' | 'twirl' | 'sights' | 'blade' | 'toss' }
 
 const Z: V6 = [0, 0, 0, 0, 0, 0], k = (t: number, x = 0, y = 0, z = 0, roll = 0, pitch = 0, yaw = 0, s = false): Key => ({ t, v: [x, y, z, roll, pitch, yaw], s }), end = (t: number): Key => ({ t, v: Z, s: true });
 const clip = (dur: number, c: Partial<Clip>): Clip => ({ dur, gun: c.gun ?? [k(0)], parts: c.parts ?? {}, lh: c.lh ?? [{ t: 0, at: 'fore' }], rh: c.rh ?? [{ t: 0, at: 'main' }], ev: (c.ev ?? []).sort((a, b) => a[0] - b[0]) });
@@ -33,10 +33,10 @@ export const lowerClip = (dur: number): Clip => clip(dur, { gun: [k(0), k(1, -4,
 
 export function reloadClip(id: string, style: AnimStyle, dur: number, empty: boolean): Clip {
   const H = HOLDS[id]!, m = H.magDir ?? [0, 0, -1], tr = H.travel, h = style.heft, away = (d: number, x = 0, y = 0, z = 0, pitch = 0): V6 => [m[0] * d + x, m[1] * d + y, m[2] * d + z, 0, pitch, 0];
-  const e = empty && style.charge !== 'none', q = e ? 0.76 : 1, bolt: Key[] = [], ev: [number, string][] = [], cp = style.charge === 'slide' ? 'slide' : style.charge === 'handle' ? 'handle' : 'bolt';
+  const e = empty && style.charge !== 'none', q = e ? 0.76 : 1, bolt: Key[] = [], ev: [number, string][] = [], cp = style.charge === 'none' ? 'bolt' : style.charge, pumped = cp === 'pump';
   // the last quarter of an empty reload chambers a round
-  if (e) { const a = 0.73, p = 0.795, r = 0.835; bolt.push(k(0), k(a, 0, 0, 0, 0, 0, 0, true), k(p, -tr, 0, 0, 0, 0, 0, true), k(r - 0.012, -tr, 0, 0, 0, 0, 0, true), k(r + 0.012, 0, 0, 0, 0, 0, 0, true)); ev.push([p - 0.02, 'boltBack'], [r, 'boltForward']); }
-  const chargeHand: HandKey[] = e ? [{ t: 0.715, at: 'bolt' }, { t: 0.835, at: 'bolt' }, { t: 0.955, at: 'fore' }] : [];
+  if (e) { const a = 0.73, p = 0.795, r = 0.835; bolt.push(k(0), k(a, 0, 0, 0, 0, 0, 0, true), k(p, -tr, 0, 0, 0, 0, 0, true), k(r - 0.012, -tr, 0, 0, 0, 0, 0, true), k(r + 0.012, 0, 0, 0, 0, 0, 0, true)); ev.push([p - 0.02, pumped ? 'pumpBack' : 'boltBack'], [r, pumped ? 'pumpForward' : 'boltForward']); }
+  const chargeHand: HandKey[] = pumped ? [{ t: 0.72, at: 'fore' }] : e ? [{ t: 0.715, at: 'bolt' }, { t: 0.835, at: 'bolt' }, { t: 0.955, at: 'fore' }] : [];
   if (style.reload === 'pistol') {
     const lock = empty ? [k(0, -tr, 0, 0, 0, 0, 0, true), k(e ? 0.775 : 0.7, -tr, 0, 0, 0, 0, 0, true), k(e ? 0.795 : 0.72, -tr * 1.04), k((e ? 0.835 : 0.74) + 0.012, 0, 0, 0, 0, 0, 0, true)] : [k(0)];
     return clip(dur, {

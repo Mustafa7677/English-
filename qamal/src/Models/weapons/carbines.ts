@@ -99,7 +99,7 @@ export function tarlan(g: PartKit): void {
   g.part('mag', (k) => { k.with(P.poly(amber), () => magazine(k, { x: 5.1, z: 0.0, depth: 2.0, width: 0.92, len: 7.9, bend: 30, tilt: 5, ribs: 4, plate: 0.12 }, g.lod)); if (fine) { round(k, 4.4, 0.1, 0.36, 0.17, 1.8); round(k, 4.4, -0.1, 0.14, 0.17, 1.8); } }, [4.7, 0, 0]);
 }
 
-/** TARPAN: bullpup of the Qalqan, magazine behind the grip, low optic built into the bridge. */
+/** TARPAN: bullpup of the Qalqan, magazine behind the grip, an opening and a post to aim with on the bridge. */
 export function tarpan(g: PartKit): void {
   const s = g.seg, fine = !g.lod, shell: RGB = [1.9, 2.5, 2.4], dark: RGB = [0.9, 0.95, 1];
   g.part('body', (k) => {
@@ -119,10 +119,11 @@ export function tarpan(g: PartKit): void {
       k.with(P.gun(0.08), () => alongX(k, 16.35, 0, 1.4, () => k.cyl(0.18, -0.05, 0.012, 14)));
     });
     k.with(P.gun(0.85), () => rail(k, -2.4, 9.6, 0, 2.56, 0, g.lod));
-    // ---- low-power optic
-    k.with(P.coat([0.12, 0.13, 0.14]), () => { side(k, rounded([[0.6, 2.56, 0.1], [5.2, 2.56, 0.1], [4.6, 3.1, 0.4], [1.2, 3.1, 0.4]], 4), 0.8, 0.1); turned(k, 0, 3.75, [[0.0, 0.56], [0.1, 0.62], [1.4, 0.62], [1.7, 0.5], [4.0, 0.5], [4.5, 0.74], [6.1, 0.74], [6.2, 0.68]], s); });
-    k.with(P.glass, () => { alongX(k, 6.18, 0, 3.75, () => k.cyl(0.64, -0.03, 0.03, s)); alongX(k, 0.02, 0, 3.75, () => k.cyl(0.52, -0.04, 0.02, s)); });
-    k.with(P.gun(0.7), () => { k.at(2.8, 0, 4.2, () => k.cyl(0.3, 0, 0.36, 12, 0.04)); alongY(k, 2.8, -0.75, 3.75, () => k.cyl(0.3, -0.1, 0.3, 12, 0.04)); });
+    // ---- an opening to look through, and a post between two wings
+    k.with(P.gun(), () => {
+      k.cbox(-1.5, 0, 2.68, 0.8, 0.86, 0.26, 0.05); side(k, rounded([[-1.8, 2.7], [-1.2, 2.7], [-1.32, 3.1, 0.06], [-1.68, 3.1, 0.06]], 2), 0.5, 0.08); alongX(k, -1.5, 0, 3.34, () => k.tube(0.4, 0.17, -0.09, 0.11, fine ? 20 : 8, 0.03));
+      k.cbox(8.7, 0, 2.68, 0.8, 0.7, 0.26, 0.05); k.cbox(8.7, 0, 3.05, 0.1, 0.09, 0.62, 0.012); for (const y of [-1, 1]) side(k, rounded([[8.35, 2.74], [9.05, 2.74], [8.9, 3.5, 0.08], [8.5, 3.5, 0.08]], 2), 0.09, 0.03, [], y * 0.29);
+    });
     if (fine) { k.with(P.steel(0.5), () => { for (const [x, z] of [[-10.4, 0.2], [-3.6, 0.6], [4.2, 0.7], [-3.6, 1.7]] as const) for (const y of [-1, 1] as const) alongY(k, x, y * 0.72, z, () => k.cyl(0.14, -0.04, 0.05, 12, 0.02)); }); k.with(P.gun(), () => { alongY(k, 0.5, 0.73, 0.55, () => k.cyl(0.2, -0.02, 0.12, 12, 0.02)); }); WEAPON_MARKS.shield(k, -2.0, 0.74, 1.1, 0.45); }
   });
   g.part('trigger', (k) => k.with(P.gun(0.8), () => trigger(k, 2.1, -0.02, 1.0)), [2.1, 0, 0.1]);

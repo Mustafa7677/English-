@@ -18,6 +18,7 @@
     "reloadInEmpty": { "value": 0.86, "unit": "x of reload", "source": "own", "confidence": "DESIGN", "note": "Same for an empty weapon, which also has to chamber a round." },
     "shellBreak": { "value": 0.22, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "From loading shells to the first shot." },
     "emptyPause": { "value": 0.18, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "Between the last round and the reload that follows by itself." },
+    "letGo": { "value": 0.65, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "After its only shot the stun gun is thrown away." },
     "slashDelay": { "value": 0.25, "unit": "x of swing", "source": "own", "confidence": "DESIGN", "note": "When the blade reaches its target; follows the animation." },
     "stabDelay": { "value": 0.41, "unit": "x of swing", "source": "own", "confidence": "DESIGN" },
     "slowTo": { "value": 0.25, "unit": "x of speed", "source": "own", "confidence": "DESIGN", "note": "Whoever is hit by a bullet can move no faster than this at first." },

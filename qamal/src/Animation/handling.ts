@@ -18,11 +18,11 @@ export class Handling {
     switch (e.type) {
       case 'draw': { const none = isGun(w) && s.items[s.active]!.mag === 0; vm.setWeapon(w.id, drawClip(w.anim, e.dur, twoHands(w.id))); vm.auto = w.time.cycle === undefined; vm.locked = vm.empty = none; this.follow(REST); return; }
       case 'fire': if (vm.clip.gun.length > 1) REST(this, 0.08); vm.empty = e.last; vm.shot(w.kick, w.interval, e.last); return;
-      case 'cycle': this.run(w.anim.reload === 'shells' ? pumpClip(w.id, e.dur) : boltCycleClip(w.id, e.dur), 0.1); return;
+      case 'cycle': this.run(w.class === 'shotgun' ? pumpClip(w.id, e.dur) : boltCycleClip(w.id, e.dur), 0.1); return;
       case 'reload': this.run(reloadClip(w.id, w.anim, e.dur, e.empty), 0.12, LOADED); return;
       case 'shellStart': this.fromEmpty = s.items[s.active]!.mag === 0; this.run(shellStart(e.dur), 0.1, null); return;
       case 'shell': this.run(shellInsert(e.dur), 0.06, null); return;
-      case 'shellEnd': this.run(shellEnd(w.id, e.dur, this.fromEmpty), 0.08, LOADED); return;
+      case 'shellEnd': this.run(shellEnd(w.id, e.dur, this.fromEmpty && w.time.cycle !== undefined), 0.08, LOADED); return;
       case 'break': LOADED(this); return;
       case 'swing': this.run(e.stab ? stabClip(e.dur) : slashClip(e.dur, e.n), 0.06); return;
       case 'pin': { const b = BOTTLES.includes(w.id); this.run(pinClip(e.dur, b), 0.1, b ? BURN : HOLD); return; }

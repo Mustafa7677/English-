@@ -5,7 +5,7 @@ import { forwardVec, v3 } from '../Physics/vec.ts';
 import { coneOf, coolDown, scatter, type Stance } from '../Weapons/accuracy.ts';
 import { weapon } from '../Weapons/defs.ts';
 
-const rifle = weapon('qasqyr'), sniper = weapon('naizagai'), dmr = weapon('tarpan');
+const rifle = weapon('qasqyr'), sniper = weapon('naizagai'), dmr = weapon('lashyn');
 const still = (o: Partial<Stance> = {}): Stance => ({ speed: 0, maxSpeed: 215, grounded: true, ladder: false, duck: 0, sinceLand: 10, landSpeed: 0, scoped: false, ...o });
 
 describe('spread of a shot', () => {
@@ -45,7 +45,7 @@ describe('spread of a shot', () => {
   it('uses the scope as an absolute value for snipers and as a factor for a rifle sight', () => {
     expect(coneOf(sniper, still({ scoped: true }), 0)).toBeCloseTo(0.07, 9);
     expect(coneOf(sniper, still(), 0)).toBeGreaterThan(3); // no aimed shots from the hip
-    expect(coneOf(dmr, still({ scoped: true }), 0)).toBeCloseTo(dmr.spread.stand * 0.62, 9);
+    expect(coneOf(dmr, still({ scoped: true }), 0)).toBeCloseTo(dmr.spread.stand * dmr.spread.scoped!, 9);
   });
 });
 

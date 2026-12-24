@@ -11,7 +11,7 @@ import { weapon, type WeaponDef } from '../Weapons/defs.ts';
 
 /** The picture of the arms: 54 degrees high. */
 const TALL = Math.tan((27 * Math.PI) / 180), SIDES = ['r', 'l'] as const, STEP = 1 / 30;
-const GUNS = ['qasqyr', 'sunqar', 'tarlan', 'tarpan', 'naizagai', 'jebe', 'ayu', 'bura', 'ara', 'saryshaian', 'torgai', 'tulki', 'susar', 'aibalta'].map(weapon);
+const GUNS = ['qasqyr', 'sunqar', 'tarlan', 'tarpan', 'naizagai', 'jebe', 'ayu', 'bura', 'ara', 'saryshaian', 'torgai', 'tulki', 'susar', 'aibalta', 'qarlygash', 'borsyq', 'shegirtke', 'bodene', 'qarsaq', 'qaban', 'kirpi', 'qodas', 'nar', 'burkit', 'lashyn', 'dauyl'].map(weapon);
 const rigs = { r: new ArmRig('r'), l: new ArmRig('l') };
 
 /** Plays a clip from the resting pose and calls back with both arms solved. */
@@ -33,7 +33,7 @@ function hidden(): number {
   return RAYS.filter((d) => bones.some(([a, b, r]) => apart(d, a, b) < r)).length / RAYS.length;
 }
 const most = (id: string, c: Clip): number => { let m = 0; play(id, c, () => { m = Math.max(m, hidden()); }); return m; };
-const cycleOf = (w: WeaponDef): Clip | null => (!w.time.cycle ? null : w.anim.reload === 'shells' ? pumpClip(w.id, w.time.cycle) : boltCycleClip(w.id, w.time.cycle));
+const cycleOf = (w: WeaponDef): Clip | null => (!w.time.cycle ? null : w.class === 'shotgun' ? pumpClip(w.id, w.time.cycle) : boltCycleClip(w.id, w.time.cycle));
 const reloads = (w: WeaponDef): Clip[] => (w.anim.reload === 'shells' ? [] : [reloadClip(w.id, w.anim, w.time.reload, false), reloadClip(w.id, w.anim, w.time.reloadEmpty, true)]);
 
 describe('arms in the picture', () => {

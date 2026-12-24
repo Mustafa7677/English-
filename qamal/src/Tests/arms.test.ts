@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CAM, DT, SHOOT } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
+import { equip } from '../Game/arena.ts';
 import { B } from '../Input/buttons.ts';
 import { vecToAngles } from '../Physics/vec.ts';
-import { newArms, speedOf, stepArms, zoomFov, type ArmsEvent, type ArmsState } from '../Weapons/arms.ts';
+import { carried, codeOf, insert, newArms, speedOf, stepArms, zoomFov, type ArmsEvent, type ArmsState } from '../Weapons/arms.ts';
 import { recoilAt, weapon } from '../Weapons/defs.ts';
 
 class Range {
@@ -180,4 +181,32 @@ describe('grenades', () => {
     const f = with1('flash').wait(0.6, B.FIRE).tick(0, 3).tick(0, 1, 4).wait(0.3); expect(f.of('toss')).toHaveLength(1); expect(f.gun.w.id).toBe('smoke');
   });
   it('never run out and stay in the hand where there are plenty', () => { const r = kit(); r.plenty = true; with1('smoke', r); for (let i = 0; i < 4; i++) r.tick(B.FIRE, 2).wait(2.2); expect(r.of('toss')).toHaveLength(4); expect(r.gun.w.id).toBe('smoke'); expect(left(r, 'smoke')).toBe(1); });
+});
+
+describe('the stun gun', () => {
+  const SPARK = codeOf(weapon('jasyn')), armed = (): Range => new Range('qasqyr', 'tulki', 'qanjar', 'jasyn').ready(), ids = (r: Range): string[] => r.s.items.map((i) => i.w.id);
+  it('lies behind the blade: the same key goes from one to the other and back', () => {
+    const r = armed(), seen: string[] = []; for (let i = 0; i < 4; i++) { r.tick(0, 1, 3).wait(0.2); seen.push(r.gun.w.id); } expect(seen).toEqual(['qanjar', 'jasyn', 'qanjar', 'jasyn']);
+    r.tick(0, 1, 1).wait(0.2).tick(0, 1, SPARK); expect(r.gun.w.id).toBe('jasyn'); expect(SPARK).not.toBe(3);
+  });
+  it('is one of a kind among the numbers of the keys: without it the key of the blade stays with the blade', () => { const r = new Range('qasqyr', 'tulki', 'qanjar').ready().tick(0, 1, 3).wait(0.2).tick(0, 1, 3); expect(r.gun.w.id).toBe('qanjar'); expect(r.of('draw')).toHaveLength(1); });
+  it('has one charge and no other: after the shot it is let go, and the hands take what they held before', () => {
+    const r = armed(); r.infinite = true; r.tick(0, 1, 2).wait(1.2).tick(0, 1, SPARK).wait(1.2); r.log.length = 0; r.tick(B.FIRE).wait(0.3); expect(r.of('fire')).toHaveLength(1); expect(r.of('fire')[0]!.last).toBe(true); expect(r.gun.w.id).toBe('jasyn');
+    r.wait(1.2); expect(r.of('reload')).toHaveLength(0); expect(ids(r)).toEqual(['qasqyr', 'tulki', 'qanjar']); expect(r.gun.w.id).toBe('tulki'); expect(r.of('draw').map((e) => e.w.id)).toEqual(['tulki']); expect(r.s.items[r.s.previous]!.w.id).not.toBe('tulki'); r.wait(0.4).tick(B.FIRE).wait(0.1); expect(r.of('fire').at(-1)!.w.id).toBe('tulki');
+  });
+  it('goes into its place without leaving the gun out of the hands, whichever comes first', () => {
+    const r = new Range('qasqyr', 'tulki', 'qanjar', 'smoke').ready(); expect(insert(r.s, carried(weapon('jasyn')))).toBeNull(); expect(ids(r)).toEqual(['qasqyr', 'tulki', 'qanjar', 'jasyn', 'smoke']); r.tick(); expect(r.gun.w.id).toBe('qasqyr'); expect(r.of('draw')).toHaveLength(0);
+  });
+  it('is put into the hands of somebody whom another page moves without taking the blade away', () => {
+    const r = new Range('qasqyr', 'tulki', 'qanjar').ready(); equip(r.s, 'jasyn'); expect(ids(r).sort()).toEqual(['jasyn', 'qanjar', 'qasqyr', 'tulki']); expect(r.gun.w.id).toBe('jasyn'); equip(r.s, 'qanjar'); expect(r.gun.w.id).toBe('qanjar'); expect(r.s.items).toHaveLength(4); equip(r.s, 'smoke'); expect(r.s.items).toHaveLength(5);
+  });
+});
+
+describe('the new shotguns', () => {
+  it('work the pump after every shot but the last of a magazine, and load it all at once', () => {
+    const r = new Range('qaban').ready(); for (let i = 0; i < 5; i++) r.tick(B.FIRE).wait(0.9); expect(r.of('fire')).toHaveLength(5); expect(r.of('cycle')).toHaveLength(4); expect(r.of('reload')[0]).toMatchObject({ empty: true }); r.wait(2.5); expect(r.gun).toMatchObject({ mag: 5, reserve: 27 }); expect(r.of('shell')).toHaveLength(0);
+  });
+  it('or have none: the quick one fires as long as the trigger is held and takes its shells one by one', () => {
+    const r = new Range('qodas').ready().wait(2.3, B.FIRE), f = r.of('fire'); expect(f).toHaveLength(7); expect(f[0]!.dirs).toHaveLength(6); expect(r.of('cycle')).toHaveLength(0); expect((f.at(-1)!.at - f[0]!.at) / 6).toBeCloseTo(0.35, 1); r.wait(2); expect(r.of('shell').length).toBeGreaterThanOrEqual(2);
+  });
 });

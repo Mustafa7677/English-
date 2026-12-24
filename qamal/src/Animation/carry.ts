@@ -6,7 +6,7 @@ import { ViewModel } from './viewmodel.ts';
 
 /** How the body stands behind a weapon: turned sideways with a long one, square with a pistol. */
 export type Way = 'long' | 'short' | 'blade';
-export const wayOf = (id: string): Way => { const w: WeaponDef | null = isWeapon(id) ? weapon(id) : null; return !w || w.slot > 2 ? 'blade' : w.slot === 2 ? 'short' : 'long'; };
+export const wayOf = (id: string): Way => { const w: WeaponDef | null = isWeapon(id) ? weapon(id) : null; return !w || (w.slot > 2 && w.class !== 'taser') ? 'blade' : w.slot === 1 ? 'long' : 'short'; };
 /** Where the weapon lies against the player's own view of it: forward, left, up. */
 export function shiftOf(id: string): [number, number, number] {
   const way = wayOf(id), r = HOLDS[id]?.rest ?? [12, -5, -6, 0, 0, 0];

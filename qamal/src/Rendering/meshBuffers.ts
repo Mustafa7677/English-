@@ -10,6 +10,9 @@ import { cross, dot, norm, sub, v3, type V3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
 
 export type LayerOf = (mat: string) => number;
+/** The strongest tint that fits: it is kept in a byte per colour. What is stronger loses its hue, so bright parts need a bright material. */
+export const TINT_MOST = 2.5;
+const TINT = 255 / TINT_MOST;
 const u8 = (x: number): number => Math.max(0, Math.min(255, Math.round(x)));
 const i8 = (x: number): number => Math.max(-127, Math.min(127, Math.round(x * 127)));
 
@@ -21,7 +24,7 @@ export function kitGeometry(kit: MeshKit, layer: LayerOf, baked?: { light: Uint8
     nor[i * 4] = i8(kit.nor[i * 3]!); nor[i * 4 + 1] = i8(kit.nor[i * 3 + 1]!); nor[i * 4 + 2] = i8(kit.nor[i * 3 + 2]!); nor[i * 4 + 3] = i8(kit.wear[i]!);
     uv[i * 2] = kit.uv[i * 2]!; uv[i * 2 + 1] = kit.uv[i * 2 + 1]!;
     const m = kit.mats[i]!; let l = cache.get(m); if (l === undefined) { l = layer(m); cache.set(m, l); }
-    tm[i * 4] = u8(kit.tint[i * 3]! * 102); tm[i * 4 + 1] = u8(kit.tint[i * 3 + 1]! * 102); tm[i * 4 + 2] = u8(kit.tint[i * 3 + 2]! * 102); tm[i * 4 + 3] = l;
+    tm[i * 4] = u8(kit.tint[i * 3]! * TINT); tm[i * 4 + 1] = u8(kit.tint[i * 3 + 1]! * TINT); tm[i * 4 + 2] = u8(kit.tint[i * 3 + 2]! * TINT); tm[i * 4 + 3] = l;
   }
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(kit.pos), 3));
   g.setAttribute('aNw', new THREE.BufferAttribute(nor, 4, true));
@@ -82,7 +85,7 @@ export function faceGeometry(faces: Face[], layer: LayerOf, lmW: number, lmH: nu
       edge.set(rot === 90 ? [e[2], e[3], e[1], e[0]] : rot === 180 ? [e[1], e[0], e[3], e[2]] : rot === 270 ? [e[3], e[2], e[0], e[1]] : e, v * 4);
       con[v] = f.contact[i]!;
       info[v * 4] = lA; info[v * 4 + 1] = lB; info[v * 4 + 2] = u8(f.wear * 255);
-      tint[v * 4] = u8(f.tint[0] * 102); tint[v * 4 + 1] = u8(f.tint[1] * 102); tint[v * 4 + 2] = u8(f.tint[2] * 102);
+      tint[v * 4] = u8(f.tint[0] * TINT); tint[v * 4 + 1] = u8(f.tint[1] * TINT); tint[v * 4 + 2] = u8(f.tint[2] * TINT);
       v++;
     });
     for (let i = 1; i < k - 1; i++) { idx[q++] = base; idx[q++] = base + i; idx[q++] = base + i + 1; }
