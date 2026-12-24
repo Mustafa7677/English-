@@ -4,7 +4,7 @@ import type { Fighter } from '../Game/fighter.ts';
 import { HOW, type Call, type GameEvent } from '../Game/session.ts';
 import { ATTACK, DEFEND, turn } from '../Game/siege.ts';
 import { v3 } from '../Physics/vec.ts';
-import { boardOf, fallOf, radioOf, reportOf, whomOf, type Board, type FallLine } from '../UI/boardMath.ts';
+import { boardOf, columnsOf, fallOf, radioOf, reportOf, sumOf, whomOf, type Board, type FallLine } from '../UI/boardMath.ts';
 import { language, say, setLanguage } from '../UI/text.ts';
 import { weapon } from '../Weapons/defs.ts';
 import { Pilot } from './pilot.ts';
@@ -39,7 +39,9 @@ describe('a line about a fall', () => {
 
 describe('what else the display tells', () => {
   it('how much one has taken from whoever brought one down, and the other way round', () => { const p = new Pilot({ bots: 9 }).go(), f = p.side(DEFEND)[0]!, { me } = p.m; f.harmed.set(me.id, { lost: 61.4, hits: 3 }); me.harmed.set(f.id, { lost: 100, hits: 2 }); f.hp = 38.6; expect(reportOf(me, f)).toEqual({ given: 61, hits: 3, taken: 100, blows: 2, left: 39 }); });
-  it('whom one watches: health, armor and what is in the hands', () => { const p = new Pilot({ bots: 9 }).go(), f = p.side(ATTACK)[1]!; Object.assign(f, { hp: 55.1, armor: 71.5, helmet: true, tools: false }); expect(whomOf(f)).toMatchObject({ name: f.name, team: ATTACK, hp: 56, armor: 72, helmet: true, w: 'tulki' }); });
+  it('whom one watches: the name, the money and what is in the hands', () => { const p = new Pilot({ bots: 9 }).go(), f = p.side(ATTACK)[1]!; f.money = 2350; expect(whomOf(f)).toEqual({ id: f.id, name: f.name, team: ATTACK, money: 2350, w: 'tulki' }); });
+  it('all of the damage of a round in one line', () => { const one = { id: 3, name: 'Барыс', team: DEFEND }; expect(sumOf([])).toBeNull(); expect(sumOf([{ ...one, given: 61, hits: 3, taken: 0, blows: 0 }, { ...one, given: 0, hits: 0, taken: 40, blows: 2 }, { ...one, given: 9, hits: 1, taken: 12, blows: 1 }])).toEqual({ given: 70, taken: 52 }); });
+  it('the time to their page only when somebody plays on another one', () => { const p = new Pilot({ bots: 9 }).go(), b = boardOf(p.m)!; expect(columnsOf(b)).toEqual({ ping: false }); b.tables[0].list[1]!.ping = 48; expect(columnsOf(b)).toEqual({ ping: true }); });
   it('all calls of the own side in three languages, with the site where one belongs', () => { const was = language(), all: Call[] = ['spread', 'rush', 'storm', 'split', 'feint', 'go', 'turn', 'seen', 'bomb', 'save']; for (const l of ['kk', 'ru', 'en'] as const) { setLanguage(l); const lines = all.map((c) => say(radioOf(c), 'B')); expect(new Set(lines).size).toBe(all.length); for (const [i, x] of lines.entries()) { expect(x).not.toMatch(/[{}]/); expect(x.includes('B'), `${all[i]} ${l}`).toBe(!['spread', 'save'].includes(all[i]!)); } } setLanguage(was); });
   it('the time to look at a result is long enough to read it', () => { expect(BOMB.shown).toBeGreaterThanOrEqual(6); });
 });

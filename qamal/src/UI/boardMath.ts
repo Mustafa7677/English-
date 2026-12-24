@@ -15,6 +15,8 @@ export interface Table { team: number; wins: number; list: Entry[] }
 export interface Cell { past: Past | null; turn: boolean }
 /** Defenders above, attackers below. */
 export interface Board { tables: [Table, Table]; cells: Cell[] }
+/** Columns that are there only at times: how far away the pages of friends are. */
+export const columnsOf = (b: Board): { ping: boolean } => ({ ping: b.tables.some((t) => t.list.some((e) => e.ping !== null)) });
 /** More rounds than this do not fit into a row. */
 const ROW = 30;
 /** The two halves and the overtimes so far; of very long matches the oldest halves are left out. */
@@ -46,8 +48,10 @@ export interface Toll extends Sums { id: number; name: string; team: number }
 const TOLLS = 5;
 /** What passed between the player and everybody of the other side, most harmed first. */
 export const tollOf = (m: Match): Toll[] => m.people.filter((f) => foes(m.me, f)).map((f) => ({ id: f.id, name: f.name, team: f.team, ...sumsOf(m.me, f) })).filter((t) => t.hits || t.blows).sort((a, b) => b.given - a.given || b.taken - a.taken).slice(0, TOLLS);
-/** What one sees of whoever one watches. */
-export const whomOf = (f: Fighter): { id: number; name: string; team: number; hp: number; armor: number; helmet: boolean; tools: boolean; w: string } => ({ id: f.id, name: f.name, team: f.team, hp: Math.ceil(f.hp), armor: Math.ceil(f.armor), helmet: f.helmet, tools: f.tools, w: inHand(f.arms).w.id });
+/** All of it in one line, null when there was nothing. */
+export const sumOf = (l: readonly Toll[]): { given: number; taken: number } | null => (l.length ? { given: l.reduce((n, t) => n + t.given, 0), taken: l.reduce((n, t) => n + t.taken, 0) } : null);
+/** What stands beside the name of whoever one watches; their health and their rounds are where the own ones were. */
+export const whomOf = (f: Fighter): { id: number; name: string; team: number; money: number; w: string } => ({ id: f.id, name: f.name, team: f.team, money: f.money, w: inHand(f.arms).w.id });
 
 const CALLS: Readonly<Record<Call, TextKey>> = { spread: 'callSpread', rush: 'callRush', storm: 'callStorm', split: 'callSplit', feint: 'callFeint', go: 'callGo', turn: 'callTurn', seen: 'callSeen', bomb: 'callBomb', save: 'callSave' };
 /** What people call out to their own side; {0} is the letter of a site. */

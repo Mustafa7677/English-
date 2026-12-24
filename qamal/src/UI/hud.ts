@@ -6,7 +6,7 @@ import type { RadarImage } from '../Maps/lightData.ts';
 import { Online } from '../Net/online.ts';
 import { inHand } from '../Weapons/arms.ts';
 import { button, el, press, put } from './dom.ts';
-import { beltOf, firstWord, gapOf, Rate, share, Till } from './hudMath.ts';
+import { beltOf, cornersOf, firstWord, gapOf, Rate, share, Till } from './hudMath.ts';
 import { MatchHud } from './matchHud.ts';
 import { Radar } from './radar.ts';
 import { SiegeHud } from './siegeHud.ts';
@@ -35,7 +35,7 @@ export class Hud {
   constructor(c: Client, radar: RadarImage, fingers: boolean, deeds: HudDeeds) {
     this.c = c; this.fingers = fingers; this.deeds = deeds; this.root.classList.toggle('fingers', fingers); this.near.classList.toggle('fingers', fingers); this.radar = new Radar(radar); this.lens.innerHTML = LENS; for (const e of [this.aim, this.struck, this.dealt]) e.setAttribute('aria-hidden', 'true');
     this.stall = new Stall({ ...deeds, close: () => deeds.stall(false) }, fingers); this.asks = button('ask', () => {}, sign('cart'), fingers ? null : el('kbd', '', 'B'), this.askWord, this.askLeft); press(this.asks, () => deeds.stall(true)); this.purse.append(sign('cart'), this.money, this.sums); for (const e of [this.lens, this.news, this.hint, this.tips, this.asks, this.purse, this.armor.root, this.tools as unknown as HTMLElement]) e.toggleAttribute('hidden', true);
-    this.near.append(this.asks, this.belt); this.root.append(this.lens, el('div', 'map', this.radar.canvas, this.speed, this.place, this.purse), this.score, this.health, this.ammo, this.aim, this.struck, this.dealt, this.hint, this.tips, this.news); if (!fingers) this.root.append(this.near); this.match = new MatchHud(c, this.root, fingers); this.siege = new SiegeHud(c, this.root, fingers); this.score.after(this.siege.plate); this.root.append(this.stall.root); this.relabel();
+    this.near.append(this.asks, this.belt); this.root.append(this.lens, el('div', 'map', this.radar.canvas, this.speed, this.place, this.purse), this.score, this.health, this.ammo, this.aim, this.struck, this.dealt, this.hint, this.tips, this.news); if (!fingers) this.root.append(this.near); this.match = new MatchHud(c, this.root, fingers); this.siege = new SiegeHud(c, this.root, fingers); this.score.after(this.siege.plate); this.root.append(el('div', 'beneath', this.match.card, this.siege.watch)); this.root.append(this.stall.root); this.relabel();
   }
   /** Whether pictures per second are shown. */
   set counts(yes: boolean) { this.speed.hidden = !yes; }
@@ -50,7 +50,7 @@ export class Hud {
   private advise(key: TextKey, time: number): void { this.advice = key; this.tips.textContent = say(key); this.tipUntil = this.t + time; }
 
   on(e: GameEvent): void {
-    const m = this.c.match, siege = !!m?.siege; if (m) this.match.on(e, m); if (e.type === 'bomb' || e.type === 'siege' || e.type === 'radio' || e.type === 'kill' || e.type === 'spawn') this.siege.on(e);
+    const m = this.c.match, siege = !!m?.siege; if (m) this.match.on(e, m); if (e.type === 'bomb' || e.type === 'siege' || e.type === 'radio') this.siege.on(e);
     switch (e.type) {
       case 'restart': this.till.reset(); this.count(); break;
       case 'shot': case 'kill': case 'revive': case 'round': this.count(); break;
@@ -70,14 +70,15 @@ export class Hud {
   /** Call once per picture. */
   frame(dt: number): void {
     this.t += dt; const fps = this.rate.push(dt); if (fps !== null && !this.speed.hidden) this.speed.textContent = `${fps} FPS`; const m = this.c.match, s = m?.siege ?? null; if (m) this.match.frame(dt, m); this.siege.frame(dt, m); if (this.score.hidden !== !!s) this.score.hidden = !!s; if (m && !s && this.t > this.countAt) this.count(); this.trade();
-    const g = this.c.game, a = g.arms, now = inHand(a), w = now.w, was = this.was, first = this.c.first, hp = Math.ceil(g.hp); if (hp !== was.hp) { was.hp = hp; put(this.hp.n, hp); this.hp.bar.style.scale = `${Math.max(0, Math.min(1, hp / 100))} 1`; this.health.classList.toggle('low', hp <= LOW); this.health.setAttribute('aria-label', `${say('health')} ${hp}`); }
+    // whoever has fallen sees the numbers of the one whom they watch
+    const g = this.c.game, f = this.c.shown, other = !!m && !!f && f !== m.me, { hp, w, mag, reserve, cone, up } = cornersOf(g, other ? f : null), was = this.was, { first } = this.c; this.root.classList.toggle('out', !!m && g.dead > 0); this.root.classList.toggle('other', other); if (hp !== was.hp) { was.hp = hp; put(this.hp.n, hp); this.hp.bar.style.scale = `${Math.max(0, Math.min(1, hp / 100))} 1`; this.health.classList.toggle('low', hp <= LOW); this.health.setAttribute('aria-label', `${say('health')} ${hp}`); }
     if (w.id !== was.w) { was.w = w.id; was.mag = ''; put(this.name, nameFor(w)); this.ammo.classList.toggle('nade', !!w.grenade); this.mag.hidden = !w.mag && !w.grenade; }
-    const mag = `${now.mag} ${now.reserve} ${!!s}`; if (mag !== was.mag) { was.mag = mag; put(this.mag, w.grenade && !m ? '∞' : now.mag); put(this.spare, w.grenade || !w.mag ? '' : s ? now.reserve : '∞'); this.spare.hidden = !w.mag || !!w.grenade; this.ammo.classList.toggle('low', w.mag > 0 && !w.grenade && now.mag <= w.mag * 0.2); }
+    const left = `${mag} ${reserve} ${!!s}`; if (left !== was.mag) { was.mag = left; put(this.mag, w.grenade && !m ? '∞' : mag); put(this.spare, w.grenade || !w.mag ? '' : s ? reserve : '∞'); this.spare.hidden = !w.mag || !!w.grenade; this.ammo.classList.toggle('low', w.mag > 0 && !w.grenade && mag <= w.mag * 0.2); }
     this.carry(); this.near.classList.toggle('shown', this.t < this.beltUntil); this.belt.classList.toggle('shown', this.t < this.beltUntil); if (this.t > this.newsUntil) this.news.hidden = true;
     // long rifles have no crosshair of their own when it is about the bomb
-    const scoped = first.scope > 0.6, plain = !!s && w.zoom.length > 0 && !!w.time.cycle; this.lens.hidden = !scoped; const gap = Math.round(gapOf(g.cone, first.fov, innerHeight)) + 2, aim = scoped || plain || g.dead > 0 || this.stall.open ? 'none' : w.mag && !w.grenade ? String(gap) : 'dot';
+    const scoped = first.scope > 0.6, plain = !!s && w.zoom.length > 0 && !!w.time.cycle; this.lens.hidden = !scoped; const gap = Math.round(gapOf(cone, first.fov, innerHeight)) + 2, aim = scoped || plain || !up || (other && !first.who) || this.stall.open ? 'none' : w.mag && !w.grenade ? String(gap) : 'dot';
     if (aim !== was.aim) { was.aim = aim; this.aim.hidden = aim === 'none'; const i = this.aim.children as HTMLCollectionOf<HTMLElement>; for (let n = 0; n < 4; n++) i[n]!.hidden = aim === 'dot'; i[0]!.style.transform = `translateX(${-gap}px)`; i[1]!.style.transform = `translateX(${gap}px)`; i[2]!.style.transform = `translateY(${-gap}px)`; i[3]!.style.transform = `translateY(${gap}px)`; }
-    const may = s && g.dead <= 0 && !m!.me.works ? s.may(m!.me) : null, thing = s && !may && !this.fingers ? m!.near(m!.me)?.w : null, hint = this.fingers ? '' : may ? say(may === 'plant' ? 'plantHint' : 'defuseHint', 'E') : thing ? say('takeHint', 'E', nameFor(thing)) : w.grenade ? '' : w.mag && now.mag === 0 && a.phase === 'ready' ? say('reloadHint', 'R') : ''; if (hint !== was.hint) { was.hint = hint; this.hint.hidden = !hint; this.hint.textContent = hint; } const line = m instanceof Online ? m.trouble ?? '' : ''; if (line !== was.line) { was.line = line; this.tipUntil = -1; if (line) this.tips.textContent = say(line); } const told = !line && (this.t > this.tipUntil || !!hint); if (this.tips.hidden !== told) this.tips.hidden = told;
+    const may = s && g.dead <= 0 && !m!.me.works ? s.may(m!.me) : null, thing = s && !may && !this.fingers ? m!.near(m!.me)?.w : null, hint = this.fingers || g.dead > 0 ? '' : may ? say(may === 'plant' ? 'plantHint' : 'defuseHint', 'E') : thing ? say('takeHint', 'E', nameFor(thing)) : w.grenade ? '' : w.mag && mag === 0 && g.arms.phase === 'ready' ? say('reloadHint', 'R') : ''; if (hint !== was.hint) { was.hint = hint; this.hint.hidden = !hint; this.hint.textContent = hint; } const line = m instanceof Online ? m.trouble ?? '' : ''; if (line !== was.line) { was.line = line; this.tipUntil = -1; if (line) this.tips.textContent = say(line); } const told = !line && (this.t > this.tipUntil || !!hint); if (this.tips.hidden !== told) this.tips.hidden = told;
     if ((this.t * 30) % 1 < dt * 30) { const { watch } = this.c, p = watch.on ? watch.who?.player.pos ?? s?.bomb.p ?? g.player.pos : g.player.pos; this.radar.draw(p, watch.on ? first.cam.yaw : this.c.controls.yaw, m ? [...this.match.marks(m, watch.who), ...this.siege.marks(m)] : g.dummies.flatMap((o) => (o.state === 'up' ? [{ x: o.pos.x, y: o.pos.y, kind: 'target' as const }] : []))); const n = placeAt(g.map, p), name = n ? say(n) : ''; if (name && name !== was.place) { was.place = name; this.place.textContent = name; } }
   }
   /** Money, armor and the stall: only in rounds with the bomb. */
@@ -85,11 +86,11 @@ export class Hud {
     const m = this.c.match, s = m?.siege; if (!m || !s) { if (this.stall.open) this.deeds.stall(false); for (const e of [this.purse, this.asks, this.armor.root]) if (!e.hidden) e.hidden = true; this.tools.toggleAttribute('hidden', true); return; }
     const f = m.me, was = this.was, sells = s.sells(f); if (this.stall.open) { if (sells) this.stall.frame(m, f, this.t); else this.deeds.stall(false); } /* in the warm-up it would stand between the thumbs all the time; the cart at the top is there for them */ const ask = !sells || this.stall.open || (this.fingers && s.stage === 'warm'); if (this.asks.hidden !== ask) this.asks.hidden = ask; if (sells) put(this.askLeft, s.waits ? '' : Math.ceil(s.trade)); this.purse.hidden = false; this.purse.classList.toggle('open', sells);
     const sums = this.till.push(f.money, this.t), money = `${f.money} ${sums.join()}`; if (money !== was.money) { was.money = money; put(this.money, cash(f.money)); this.sums.replaceChildren(...sums.map((n) => el('li', n > 0 ? 'more' : 'less', `${n > 0 ? '+' : '−'}${cash(Math.abs(n))}`))); }
-    const armor = `${Math.ceil(f.armor)} ${f.helmet} ${f.tools}`; if (armor !== was.armor) { was.armor = armor; const n = Math.ceil(f.armor); put(this.armor.n, n); this.armor.bar.style.scale = `${n / 100} 1`; this.armor.root.firstElementChild!.replaceWith(sign(f.helmet && n ? 'helmet' : 'vest')); this.armor.root.classList.toggle('none', !n); this.tools.toggleAttribute('hidden', !f.tools); } this.armor.root.hidden = false;
+    const o = this.c.shown ?? f, armor = `${Math.ceil(o.armor)} ${o.helmet} ${o.tools}`; if (armor !== was.armor) { was.armor = armor; const n = Math.ceil(o.armor); put(this.armor.n, n); this.armor.bar.style.scale = `${n / 100} 1`; this.armor.root.firstElementChild!.replaceWith(sign(o.helmet && n ? 'helmet' : 'vest')); this.armor.root.classList.toggle('none', !n); this.tools.toggleAttribute('hidden', !o.tools); } this.armor.root.hidden = false;
   }
   /** Outlines of everything one has, the one in hand marked. */
   private carry(): void {
-    const m = this.c.match, a = this.c.game.arms, bomb = !!m?.siege && m.siege.bomb.by === m.me, belt = beltOf(a.items, inHand(a)), all = `${belt.map((l) => `${l.id}${l.many}${l.now}`).join()} ${bomb}`; if (all === this.was.belt) return; this.was.belt = all;
+    const m = this.c.match, f = this.c.shown, a = (f ?? this.c.game).arms, bomb = !!m?.siege && m.siege.bomb.by === f, belt = beltOf(m && f ? m.belongings(f) : a.items, inHand(a)), all = `${belt.map((l) => `${l.id}${l.many}${l.now}`).join()} ${bomb}`; if (all === this.was.belt) return; this.was.belt = all;
     this.belt.replaceChildren(...belt.map((l) => { const e = el('li', `s${Math.min(4, +l.key)}${l.now ? ' now' : ''}`, this.fingers ? null : el('kbd', '', l.key), shape(l.id), l.many > 1 ? el('small', '', `×${l.many}`) : null); e.setAttribute('aria-label', l.name); if (this.fingers) e.addEventListener('pointerdown', (p) => { p.stopPropagation(); this.deeds.take(l.code); }); return e; }), ...(bomb ? [el('li', 's4 bomb', sign('bomb'))] : []));
   }
 }

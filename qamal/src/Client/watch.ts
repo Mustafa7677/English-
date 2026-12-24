@@ -20,6 +20,9 @@ const FOLLOW = 7, DOWN = 24;
 /** Whoever did it is seen from this far, a little above their eyes, with the chest in the middle; HU. The eye takes the first of these sides, degrees from the line to where the player has fallen, on which there is at least so much room, and gets there in so many seconds. */
 const NEAR = 105, ABOVE = 6, CHEST = 12, SIDES = [0, 35, -35, 70, -70, 110, -110, 180], LEAST = 70, GLIDE = 0.5;
 
+/** What the player may ask for: somebody else, or not to wait any longer, and the other place for the eye. */
+export interface Choice { next: boolean; prev: boolean; to: 'eyes' | 'behind' | null }
+
 export class Watch {
   /** Others are seen, no longer the own end. */ on = false; /** Who is watched; null for the bomb. */ who: Fighter | null = null; /** Whoever has brought the player down, while they are shown. */ foe: Fighter | null = null; /** Others are watched through their eyes, not from behind. */ inside = true;
   private stage: Stage; private eyes: (f: Fighter, alpha: number) => V3 | null; private by: Fighter | null = null; /** Seconds since the fall; what is left of the own end and of the look at whoever did it. */ private since = 99; private wait = 0; private show = 0;
@@ -33,6 +36,8 @@ export class Watch {
   fell(by: Fighter | null): void { const real = by && by !== (this.stage.game as Match).me ? by : null; this.by = real; this.foe = null; this.since = 0; this.wait = real ? SOON : FALL; this.show = real ? SHOW : 0; }
   /** Others can be watched in this kind of round. */
   private get rounds(): boolean { const m = this.stage.game; return m instanceof Match && !!m.siege && !m.warm; }
+  /** Null for whoever stands or is back soon. */
+  get choice(): Choice | null { if (!this.rounds || this.stage.game.dead <= 0) return null; const many = this.on && !!this.who && this.mates().some((f) => f !== this.who); return { next: many || !this.on, prev: many, to: this.on && this.who ? (this.inside ? 'behind' : 'eyes') : null }; }
   /** Somebody else is wanted; before that, not to wait any longer. */
   next(step = 1): void { if (!this.on) { if (this.rounds && this.since >= DEAF) this.wait = this.show = 0; return; } const l = this.mates(), i = this.who ? l.indexOf(this.who) : -1; if (l.length) this.take(l[i < 0 ? 0 : (i + step + l.length) % l.length]!); }
   /** From behind instead of through their eyes, or the other way round. */

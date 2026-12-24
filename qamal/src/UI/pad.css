@@ -8,9 +8,12 @@
 .pad > button svg { width: 56%; height: 56%; fill: currentColor; } .pad .b-fire { --s: 21vmin; background: rgba(120, 26, 30, .42); box-shadow: inset 0 0 0 var(--ring) rgba(255, 160, 150, .6); } .pad .b-fire.on { background: rgba(229, 72, 77, .7); }
 .pad .b-table { inset: 0 auto auto 50%; translate: -50% 0; width: calc(var(--u) * 66); height: calc(var(--u) * 9 + var(--edge-t)); border-radius: 0; background: none; box-shadow: none; }
 .pad .b-pause, .pad .b-rack { top: calc(var(--u) * 1.6 + var(--edge-t)); bottom: auto; } .pad .b-rack:has(.sign) { background: rgba(20, 62, 40, .8); box-shadow: inset 0 0 0 var(--ring) var(--go); color: #ddffe9; }
-/* what is to be done now stands out, whoever only watches needs few buttons */
+/* what is to be done now stands out, whoever has fallen needs few buttons */
 .pad .b-use { width: auto; min-width: calc(24vmin * var(--m)); padding: 0 calc(3vmin * var(--m)); display: flex; align-items: center; justify-content: center; gap: calc(1.4vmin * var(--m)); border-radius: calc(7vmin * var(--m)); background: var(--gold); box-shadow: 0 0 0 var(--ring) rgba(9, 12, 16, .5); color: #1a1405; font-size: calc(var(--h2) * 1.1 * var(--m)); font-weight: 700; white-space: nowrap; } .pad .b-use svg { width: calc(7vmin * var(--m)); height: calc(7vmin * var(--m)); } .pad .b-use .shape { width: auto; height: calc(4.6vmin * var(--m)); } .pad .b-use.on { background: #ffe08c; } .pad .b-use.takes { background: rgba(9, 12, 16, .66); box-shadow: inset 0 0 0 var(--ring) var(--text); color: var(--text); } .pad .b-put { color: var(--gold); } .pad .b-put.gun { color: inherit; }
-.pad.out > button:not(.b-swap, .b-pause, .b-table, .b-ready), .pad.out :is(.stick, .near) { display: none; }
+.pad.out > button:not(.b-prev, .b-next, .b-view, .b-rack, .b-pause, .b-table, .b-ready), .pad.out :is(.stick, .near) { display: none; }
+/* they stand to the left and to the right of the one who is watched, whose name has a place of fixed width for that */
+.hud.fingers, .pad { --pane: calc(var(--u) * 48); --arrow: calc(14vmin * var(--k, 1)); --row: max(var(--u) * 7.4, var(--arrow)); --rim: calc(var(--u) * 1.4 + var(--edge-b)); } .pad :is(.b-prev, .b-next, .b-view) { --s: 14vmin; right: auto; bottom: calc(var(--rim) + (var(--row) - var(--arrow)) / 2); }
+.pad .b-prev { left: calc(50% - var(--pane) / 2 - var(--u) * 1.4 - var(--arrow)); } .pad .b-next { left: calc(50% + var(--pane) / 2 + var(--u) * 1.4); } .pad .b-view { left: calc(50% + var(--pane) / 2 + var(--u) * 2.8 + var(--arrow)); }
 /* nothing lies on the table while it is open; a finger that is down already still counts */
 .hud:has(> .board:not([hidden])) ~ .pad :is(.stick, button:not(.b-pause, .b-table, .b-ready)) { visibility: hidden; }
 /* what the player is asked: below the plate */
@@ -38,16 +41,20 @@
 /* where an edge of the phone takes its part of the strip, what one carries stands above it */
 @container near (max-width: 170px) { .near .belt, .near .ask { position: absolute; left: calc(50% - var(--u) * 4.8); translate: -50% 0; } .near .belt { bottom: calc(var(--strip) + var(--u) * 1.2); max-width: none; } .near .ask { bottom: calc(var(--strip) * 2 + var(--u) * 2.4); } }
 .fingers .feed b { max-width: 7em; } .fingers .feed .long { max-width: none; } .fingers .feed { top: calc(var(--u) * 2.6 + 13vmin * var(--k, 1) + var(--edge-t)); } .fingers .feed > :nth-last-child(n + 4) { display: none; } .fingers .hint, .fingers .rate { font-size: var(--h3); } .fingers .tips { bottom: auto; top: calc(var(--u) * 11 + var(--edge-t)); max-width: min(80vw, 100vw - 84vmin, 100vw - var(--u) * 48 - max(var(--edge-l), var(--edge-r)) * 2); }
-.fingers .call { min-width: calc(var(--u) * 56); max-width: calc(100vw - 94vmin * var(--k, 1) - var(--edge-r) * 2 - var(--u) * 4); padding-inline: calc(var(--u) * 2); } .fingers .call h2 { font-size: calc(var(--h1) * 1.05); } .fingers .work { top: calc(var(--u) * 10 + var(--edge-t)); } .fingers .watch { bottom: var(--strip-b); height: calc(var(--strip) * 1.15); } .fingers .fallen { bottom: calc(var(--u) * 1.6 + var(--edge-b)); right: calc(var(--u) * 2 + var(--edge-r)); }
+.fingers .call { min-width: calc(var(--u) * 56); max-width: calc(100vw - 94vmin * var(--k, 1) - var(--edge-r) * 2 - var(--u) * 4); padding-inline: calc(var(--u) * 2); } .fingers .call h2 { font-size: calc(var(--h1) * 1.05); } .fingers .work { top: calc(var(--u) * 10 + var(--edge-t)); }
+/* health and rounds of whoever is watched stand in the corners, where the thumbs have nothing to press */
+.fingers .beneath { bottom: var(--rim); } .fingers .watch { width: var(--pane); height: calc(var(--u) * 7.4); margin-block: calc((var(--row) - var(--u) * 7.4) / 2); justify-content: center; }
+.fingers.out .health { left: calc(var(--u) * 1.6 + var(--edge-l)); right: auto; } .fingers.out .ammo { left: auto; right: calc(var(--u) * 1.6 + var(--edge-r)); } .fingers.out :is(.health, .ammo) { bottom: calc(var(--rim) + (var(--row) - var(--strip)) / 2); }
+.fingers .toll { top: auto; translate: none; bottom: calc(var(--rim) + var(--row) + var(--u) * 1.4); } .fingers:has(> .toll:not([hidden])) .fallen { display: none; }
 
 /* while the player moves them all buttons are there, also those that are only of use at times; of the display only what always stands there */
-.pad.edit > button:not(.b-put, .b-table, .b-ready) { display: grid !important; visibility: visible !important; } .pad.edit > button.b-use { display: flex !important; } .pad.edit > :is(button.b-put, button.b-ready) { display: none !important; } .pad.edit .stick { display: block !important; opacity: .9; } .pad.edit .near { visibility: hidden; } .hud.quiet > :not(.map, .score, .health, .ammo) { display: none !important; }
+.pad.edit > button:not(.b-put, .b-table, .b-ready, .b-prev, .b-next, .b-view) { display: grid !important; visibility: visible !important; } .pad.edit > button.b-use { display: flex !important; } .pad.edit > :is(button.b-put, button.b-ready, .b-prev, .b-next, .b-view) { display: none !important; } .pad.edit .stick { display: block !important; opacity: .9; } .pad.edit .near { visibility: hidden; } .hud.quiet > :not(.map, .score, .health, .ammo) { display: none !important; }
 .pad.edit .crossed { background: rgba(168, 31, 43, .85); } .pad.edit .chosen { outline: max(2px, calc(var(--u) * .5)) solid var(--text); outline-offset: max(2px, calc(var(--u) * .3)); }
 
 /* screens that are not much wider than high have no room between the thumbs: the strip stands below the plate */
 @media (max-aspect-ratio: 17/10) {
   .fingers { --strip-b: calc(100dvh - var(--u) * 16 - var(--edge-t)); } .fingers .health { left: auto; right: calc(50% + var(--u) * .3); } .fingers .ammo { right: auto; left: calc(50% + var(--u) * .3); } .near.fingers { left: 0; right: 0; bottom: calc(100dvh - var(--u) * 23.4 - var(--edge-t)); grid-auto-flow: row dense; } .near.fingers .belt { order: -1; } .near.fingers .ask { position: absolute; top: calc(100% + var(--u) * 1); }
-  .hud.fingers, .pad { --asked: calc(var(--u) * 33.4 + var(--edge-t)); } .fingers :is(.call, .work, .tips) { top: var(--asked); } .fingers .call { max-width: 94vw; } .fingers .watch { bottom: auto; top: calc(var(--u) * 10 + var(--edge-t)); }
+  .hud.fingers, .pad { --asked: calc(var(--u) * 33.4 + var(--edge-t)); } .fingers :is(.call, .work, .tips) { top: var(--asked); } .fingers .call { max-width: 94vw; }
 }
 /* the two bars stay beside the table */
 @media (min-aspect-ratio: 1/1) { .fingers .board { left: calc((100vw + var(--edge-l) - var(--edge-r) - 17vmin) / 2); max-width: calc(100vw - var(--edge-l) - var(--edge-r) - 17vmin - 16px); } }
@@ -58,5 +65,9 @@
 /* upright: the plate goes over the whole width, the map and the buttons at the top stand below it */
 @media (max-aspect-ratio: 1/1) {
   .fingers .map, .fingers .feed { margin-top: calc(var(--u) * 9); } .fingers .radio { margin-top: calc(var(--u) * 9); } .pad .b-pause, .pad .b-rack { top: calc(var(--u) * 10.4 + var(--edge-t)); } .fingers { --strip-b: calc(82vmin * var(--k, 1) + var(--u) * 7.6 + var(--edge-b)); } .near.fingers { bottom: calc(82vmin * var(--k, 1) + var(--edge-b)); } .near.fingers .ask { top: auto; bottom: calc(100% + var(--u) * 9); }
-  .hud.fingers, .pad { --asked: calc(var(--u) * 44 + var(--edge-t)); } .fingers :is(.call, .work) { min-width: 0; width: 94vw; } .fingers .watch { top: auto; bottom: var(--strip-b); } .fingers .fallen { bottom: calc(62vmin * var(--k, 1) + var(--edge-b)); } .hud.fingers .tips { top: auto; bottom: calc(var(--strip-b) + var(--u) * 18); max-width: 90vw; }
+  .hud.fingers, .pad { --asked: calc(var(--u) * 49 + var(--edge-t)); } .fingers :is(.call, .work) { min-width: 0; width: 94vw; }
+  /* the corners stand above the name there, with the eye between them */
+  .hud.fingers, .pad { --pane: calc(100vw - (var(--arrow) + var(--u) * 2.4 + max(var(--edge-l), var(--edge-r))) * 2); } .pad .b-view { left: 50%; translate: -50% 0; bottom: calc(var(--rim) + var(--row) + var(--u) * 1.4); } .fingers.out :is(.health, .ammo) { bottom: calc(var(--rim) + var(--row) + var(--u) * 1.4 + (var(--arrow) - var(--strip)) / 2); }
+  .fallen:has(+ .watch) { margin-bottom: calc(var(--arrow) + var(--u) * 1.6); } .fallen:has(+ .watch[hidden]) { margin-bottom: calc(var(--row) + var(--arrow) + var(--u) * 2.8); } .fingers .toll { bottom: calc(var(--rim) + var(--row) + var(--arrow) + var(--u) * 2.8); }
+  .rounds .more { display: none; } .rounds td:first-child { min-width: 7em; } .rounds :is(th + th, td + td) { padding-left: calc(var(--u) * 1.6); } .board header > * { white-space: normal; } .hud.fingers .tips { top: auto; bottom: calc(var(--strip-b) + var(--u) * 18); max-width: 90vw; }
 }

@@ -1,13 +1,22 @@
 /** Small calculations of the display, apart from the page so that they can be tested. */
+import { roundsOf, strayOf, type Fighter } from '../Game/fighter.ts';
+import type { Session } from '../Game/session.ts';
 import type { RadarImage } from '../Maps/lightData.ts';
 import { DEG } from '../Physics/vec.ts';
-import { codeOf, usable, type Carried } from '../Weapons/arms.ts';
+import { codeOf, inHand, usable, type Carried } from '../Weapons/arms.ts';
+import type { WeaponDef } from '../Weapons/defs.ts';
 import { nameFor, type TextKey } from './text.ts';
 
 /** Pixels between the middle of the picture and the edge of a cone of `cone` degrees. */
 export const gapOf = (cone: number, fov: number, height: number): number => (Math.tan(cone * DEG) / Math.tan((fov / 2) * DEG)) * (height / 2);
 /** What can be taken in hand: the number of the weapon and how to ask for it, the key for it, its name, how many of it there are. */
-export const beltOf = (items: readonly Carried[], now: Carried): { id: string; code: number; key: string; name: string; many: number; now: boolean }[] => items.filter(usable).map((i) => ({ id: i.w.id, code: codeOf(i.w), key: String(i.w.slot), name: nameFor(i.w), many: i.w.grenade ? i.mag : 1, now: i === now }));
+export const beltOf = (items: readonly Carried[], now: Carried): { id: string; code: number; key: string; name: string; many: number; now: boolean }[] => items.filter(usable).map((i) => ({ id: i.w.id, code: codeOf(i.w), key: String(i.w.slot), name: nameFor(i.w), many: i.w.grenade ? i.mag : 1, now: i.w === now.w }));
+/** What stands in the two lower corners: health, the weapon in hand with its rounds, and how far a shot of it may stray, degrees. `up`: whoever it belongs to stands. */
+export interface Corners { hp: number; w: WeaponDef; mag: number; reserve: number; cone: number; up: boolean }
+/** Those of the player, or of `f`, whom they watch. */
+export function cornersOf(g: Pick<Session, 'arms' | 'hp' | 'dead' | 'cone'>, f: Fighter | null): Corners {
+  if (f) { const [mag, reserve] = roundsOf(f); return { hp: Math.ceil(f.hp), w: inHand(f.arms).w, mag, reserve, cone: strayOf(f), up: f.dead <= 0 }; } const { w, mag, reserve } = inHand(g.arms); return { hp: Math.ceil(g.hp), w, mag, reserve, cone: g.cone, up: g.dead <= 0 };
+}
 /** What one has to know at the beginning of a match. Each of it is said once in a visit (`known`), because a question may want to stand in its place. */
 export function firstWord(fingers: boolean, m: { siege: unknown; issued: boolean } | null, known: Set<string>): TextKey | null { const key: TextKey = fingers ? 'touchHelp' : !m ? 'rackHint' : m.siege ? 'siegeHint' : m.issued ? 'issuedHint' : 'matchHint'; if (known.has(key)) return null; known.add(key); return key; }
 /** Pixel of the picture of the map for a place in the world. */

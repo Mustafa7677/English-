@@ -17,7 +17,7 @@ import { Loading } from '../UI/loading.ts';
 import { Menu, type Hall, type Page } from '../UI/menu.ts';
 import { askOf, type Ask } from '../UI/siegeMath.ts';
 import { setLanguage, type TextKey } from '../UI/text.ts';
-import { TouchPad, type Task } from '../UI/touch.ts';
+import { IDLE, TouchPad, type Task } from '../UI/touch.ts';
 import { codeOf, inHand } from '../Weapons/arms.ts';
 import { weapon } from '../Weapons/defs.ts';
 import { breathe, loadAssets, loadTown, type Town } from './assets.ts';
@@ -76,7 +76,7 @@ export class App {
     try {
       const g = new GameRenderer(this.view, { ...QUALITY[this.quality] }); const view = this.view; view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (this.view !== view) return; this.gone = true; if (this.client && this.mode !== 'laying') this.lost(); }); this.grain(); this.pace.reset();
       const assets = await loadAssets(g, this.settings.map, import.meta.env.BASE_URL, tell).catch((e: unknown) => { throw offline(e); });
-      tell('level', 0.82); await breathe(); g.setLevel(assets.map, assets.baked, assets.arrays); tell('level', 0.88); await breathe(); const s = this.settings, c = (this.client = new Client(g, assets, this.controls, kitOf(s.primary, s.sidearm))); this.hud = new Hud(c, assets.baked.radar, this.touch, this.trade(c)); this.parade = new Parade(c.people); this.hud.root.hidden = true; this.stage.append(this.hud.root); this.lend(this.signed); if (this.touch) { this.pad = new TouchPad(this.controls, { pause: () => { this.input.stop(); this.pause(); }, rack: () => { if (c.match?.siege) this.stall(true); else this.rack(); }, issued: () => !!c.match?.issued, table: (on) => { this.hud!.match.table = on; }, next: () => c.watch.next(1), agree: () => { const m = c.match, a = m?.siege && askOf(m.siege, m); if (a) this.agree(a.what); }, task: () => this.task(c), near: this.hud.near }); this.pad.root.hidden = true; this.pad.arrange(s.pad); this.stage.append(this.pad.root); }
+      tell('level', 0.82); await breathe(); g.setLevel(assets.map, assets.baked, assets.arrays); tell('level', 0.88); await breathe(); const s = this.settings, c = (this.client = new Client(g, assets, this.controls, kitOf(s.primary, s.sidearm))); this.hud = new Hud(c, assets.baked.radar, this.touch, this.trade(c)); this.parade = new Parade(c.people); this.hud.root.hidden = true; this.stage.append(this.hud.root); this.lend(this.signed); if (this.touch) { this.pad = new TouchPad(this.controls, { pause: () => { this.input.stop(); this.pause(); }, rack: () => { if (c.match?.siege) this.stall(true); else this.rack(); }, issued: () => !!c.match?.issued, table: (on) => { this.hud!.match.table = on; }, next: (step) => c.watch.next(step), turn: () => c.watch.turn(), agree: () => { const m = c.match, a = m?.siege && askOf(m.siege, m); if (a) this.agree(a.what); }, task: () => this.task(c), near: this.hud.near }); this.pad.root.hidden = true; this.pad.arrange(s.pad); this.stage.append(this.pad.root); }
       c.onEvent = (e) => this.hud?.on(e); this.change({}); this.fit(); await this.rouse(c, tell);
     } catch (e) { console.error(e); if (this.gone) this.lost(); else this.trouble(e instanceof Offline ? this.missing : 'broken', e); return; }
     if (this.gone) { this.lost(); return; } if (!on()) return; this.mode = 'menu'; this.menu.show('main'); this.loading.hide(); const back = this.way.last(); if (back) void this.meet(back.code, false, back.mine); else this.follow();
@@ -183,10 +183,10 @@ export class App {
   }
   /** The player needs no more time before the match, before a round or in the break, or a timeout suits them. False when nobody waits for that. */
   private agree(what: Ask['what']): boolean { const m = this.client?.match, s = m?.siege; if (!m || !s) return false; if (what === 'rest') { if (askOf(s, m)?.what !== 'rest') return false; m.me.asks = true; } else { if (!(s.still || s.stage === 'warm') || m.me.ready) return false; m.me.ready = true; } this.client!.sound.signal('press'); return true; }
-  /** What fingers could do in a round with the bomb. */
+  /** What fingers could do in a match. */
   private task(c: Client): Task | null {
-    const m = c.match, s = m?.siege; if (!m || !s) return null; const f = m.me, may = f.works ? s.job?.what ?? s.may(f) : s.may(f), thing = may || s.done ? null : m.near(f), sells = s.sells(f), out = f.dead > 0, ask = askOf(s, m);
-    return { may: may ?? (thing ? 'take' : null), thing: thing?.w?.id ?? null, lays: out ? null : s.bomb.by === f && s.stage === 'hunt' ? 'bomb' : sells && s.stage !== 'warm' && inHand(f.arms).w.slot === 1 ? 'gun' : null, out, sells, siege: true, ask: ask?.aside || !this.hud?.speaks ? ask : null };
+    const m = c.match, s = m?.siege; if (!m) return null; if (!s) return { ...IDLE, out: m.me.dead > 0 }; const f = m.me, may = f.works ? s.job?.what ?? s.may(f) : s.may(f), thing = may || s.done ? null : m.near(f), sells = s.sells(f), out = f.dead > 0, ask = askOf(s, m);
+    return { may: may ?? (thing ? 'take' : null), thing: thing?.w?.id ?? null, lays: out ? null : s.bomb.by === f && s.stage === 'hunt' ? 'bomb' : sells && s.stage !== 'warm' && inHand(f.arms).w.slot === 1 ? 'gun' : null, out, choice: c.watch.choice, sells, siege: true, ask: ask?.aside || !this.hud?.speaks ? ask : null };
   }
   private rack(): void { if (this.mode !== 'play' || this.client?.match?.issued) return; this.input.stop(); this.leavePlay(); this.menu.show('pause'); this.menu.show('rack'); }
   private take(id: string): void { const c = this.client; if (!c) return; c.game.give(id); c.sound.weapon(id); this.change(weapon(id).slot === 1 ? { primary: id } : { sidearm: id }); }

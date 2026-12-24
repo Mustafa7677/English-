@@ -49,6 +49,11 @@ describe('through the eyes of others', () => {
   it('is how one sees them at first, and the hands and eyes for it are found elsewhere', () => { const p = new Pilot().go(); expect(new Watch({ game: p.m }, () => null).inside).toBe(true); const s = new Seat(true).down().see(3); expect(s.mates).toContain(s.w.who); expect(s.w.seat).toBe(s.w.who); expect([s.out, s.cam.x, s.cam.roll]).toEqual([false, 1, 6]); });
   it('can be exchanged for the view from behind and back, and that stays so for the next round', () => { const s = new Seat(true).down().see(3), f = s.w.who; s.w.turn(); s.see(0.1); expect([s.w.who, s.w.seat, s.out]).toEqual([f, null, true]); s.w.turn(); s.see(0.1); expect([s.w.seat, s.out]).toEqual([f, false]); s.w.turn(); s.p.m.restart(); s.see(0.1); s.p.go(); s.down().see(3); expect([s.w.on, s.w.seat]).toEqual([true, null]); });
   it('one also sees them fall, and then another one', () => { const s = new Seat(true).down().see(3), a = s.w.who!; s.p.fell(a); s.see(0.8); expect(s.w.seat).toBe(a); s.see(0.6); expect(s.w.seat).toBe(s.mates.find((f) => f !== a)); });
+  it('tells what may be asked for: another one if there is one, and the other place for the eye', () => {
+    const s = new Seat(true).see(0.1); expect(s.w.choice, 'while one stands').toBeNull(); s.down().see(0.7); expect(s.w.choice, 'not to wait').toEqual({ next: true, prev: false, to: null }); s.see(3); expect(s.w.choice).toEqual({ next: true, prev: true, to: 'behind' }); s.w.turn(); s.see(0.1); expect(s.w.choice).toEqual({ next: true, prev: true, to: 'eyes' });
+    s.p.fell(s.mates.find((f) => f !== s.w.who)!); s.see(0.1); expect(s.w.choice, 'only one is left').toEqual({ next: false, prev: false, to: 'eyes' }); const q = new Seat(true); q.p.planted('A'); q.p.fell(...q.mates); q.down().see(4); expect(q.w.who).toBeNull(); expect(q.w.choice, 'the bomb').toEqual({ next: false, prev: false, to: null });
+    const t = new Seat(true, { mode: 'teams', bots: 3 }).down().see(1); expect(t.w.choice, 'where one is back soon').toBeNull();
+  });
   it('nothing can be turned before somebody is watched', () => { const s = new Seat(true).down().see(1); s.w.turn(); expect(s.w.inside).toBe(true); });
 });
 

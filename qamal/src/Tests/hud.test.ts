@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { newFighter, type Fighter } from '../Game/fighter.ts';
+import { newFighter, strayOf, type Fighter } from '../Game/fighter.ts';
 import { kitOf } from '../Game/kit.ts';
 import type { Rules } from '../Game/match.ts';
+import { ATTACK } from '../Game/siege.ts';
 import { v3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
-import { atRim, beltOf, firstWord, gapOf, onRadar, Rate, share, Till } from '../UI/hudMath.ts';
+import { atRim, beltOf, cornersOf, firstWord, gapOf, onRadar, Rate, share, Till } from '../UI/hudMath.ts';
 import { aimedAt, endOf, foremost, onScreen, rowsOf, scoreOf, wonBy, woundAt, type Standing } from '../UI/matchMath.ts';
-import { nameFor, setLanguage } from '../UI/text.ts';
+import { nameFor, setLanguage, times } from '../UI/text.ts';
 import { codeOf, newArms } from '../Weapons/arms.ts';
 import { weapon } from '../Weapons/defs.ts';
 import { box, floor } from './helpers.ts';
+import { Pilot } from './pilot.ts';
 
 describe('numbers of the display', () => {
   it('opens the crosshair exactly as far as shots may stray', () => { expect(gapOf(0, 73.74, 720)).toBe(0); expect(gapOf(73.74 / 2, 73.74, 720)).toBeCloseTo(360, 6); expect(gapOf(1, 20, 720)).toBeGreaterThan(gapOf(1, 73.74, 720)); });
@@ -25,6 +27,13 @@ describe('numbers of the display', () => {
   it('says of everything in the belt what it is and how to ask for it, so that a finger can take it', () => {
     const a = newArms(kitOf('qasqyr', 'tulki').map((id) => weapon(id))), l = beltOf(a.items, a.items[0]!); expect(l.map((x) => x.id)).toEqual(['qasqyr', 'tulki', 'qanjar', 'he', 'flash', 'smoke']); expect(l.map((x) => x.code)).toEqual(a.items.map((i) => codeOf(i.w)));
   });
+  it('marks what a friend has in hand, whose own page tells what they carry', () => { const a = newArms(kitOf('qasqyr', 'tulki').map((id) => weapon(id))), told = a.items.map((i) => ({ ...i })); expect(beltOf(told, a.items[1]!).filter((l) => l.now).map((l) => l.id)).toEqual(['tulki']); });
+  it('has health and rounds of the player in the corners, or of whoever they watch', () => {
+    const p = new Pilot({ bots: 9 }).go(), { me } = p.m, f = p.side(ATTACK)[1]!, own = cornersOf(p.m, null); expect(own).toEqual({ hp: 100, w: weapon('tulki'), mag: me.arms.items[0]!.mag, reserve: me.arms.items[0]!.reserve, cone: p.m.cone, up: true });
+    Object.assign(f, { hp: 55.1 }); f.arms.items[0]!.mag = 3; me.dead = Infinity; me.hp = 0; expect(cornersOf(p.m, null)).toMatchObject({ hp: 0, up: false }); expect(cornersOf(p.m, f)).toEqual({ hp: 56, w: weapon('tulki'), mag: 3, reserve: f.arms.items[0]!.reserve, cone: strayOf(f), up: true });
+    f.kind = 'far'; f.rounds = [7, 21]; expect(cornersOf(p.m, f), 'as the page of a friend says').toMatchObject({ mag: 7, reserve: 21 }); f.dead = 1; expect(cornersOf(p.m, f).up).toBe(false);
+  });
+  it('says how often something has happened', () => { const all = (l: 'kk' | 'ru' | 'en'): string[] => { setLanguage(l); return [1, 2, 5, 11, 12, 21, 22].map(times); }; expect(all('ru')).toEqual(['1 раз', '2 раза', '5 раз', '11 раз', '12 раз', '21 раз', '22 раза']); expect(all('en').slice(0, 2)).toEqual(['1 hit', '2 hits']); expect(all('kk').slice(0, 2)).toEqual(['1 рет', '2 рет']); });
   it('keeps what is far away on the rim of the round map, in the same direction', () => { expect(atRim(3, 4, 10)).toEqual([3, 4]); const [x, y] = atRim(30, 40, 10); expect(x).toBeCloseTo(6, 6); expect(y).toBeCloseTo(8, 6); const [u, v] = atRim(9, 9, 10); expect(Math.hypot(u, v), 'the corners of a square do not exist').toBeCloseTo(10, 6); });
   it('shows for a while what has been paid and earned, and not what somebody begins with', () => {
     const t = new Till(); expect(t.push(800, 0)).toEqual([]); expect(t.push(150, 1)).toEqual([-650]); expect(t.push(150, 2)).toEqual([-650]); expect(t.push(450, 3)).toEqual([-650, 300]); expect(t.push(450, 1 + Till.SHOWN + 0.1)).toEqual([300]); expect(t.push(450, 30)).toEqual([]);
