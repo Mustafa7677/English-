@@ -1,9 +1,9 @@
 {
-  "note": "Strength of the bots, from easy to professional. Times in seconds, angles in degrees.",
+  "note": "Strength of the bots, from easy to professional. Times in seconds, angles in degrees. wits: how well they play together and learn from the others, 0..1; tell: until the others know what one of them has seen.",
   "levels": [
-    { "react": 0.62, "turn": 190, "snap": 6.5, "lead": 0.35, "miss": 6.5, "settle": 0.62, "wobble": 1.5, "head": 0.04, "recoil": 0.15, "view": 90, "stop": 0.25, "loose": 2.6, "harm": 0.45, "ears": 0.45, "strafe": 0.35, "pause": 1.7, "nade": 0.2 },
-    { "react": 0.44, "turn": 300, "snap": 8.5, "lead": 0.6, "miss": 4.2, "settle": 0.42, "wobble": 0.95, "head": 0.12, "recoil": 0.5, "view": 105, "stop": 0.5, "loose": 2, "harm": 0.65, "ears": 0.7, "strafe": 0.6, "pause": 1.25, "nade": 0.35 },
-    { "react": 0.29, "turn": 480, "snap": 12, "lead": 0.8, "miss": 2.6, "settle": 0.27, "wobble": 0.55, "head": 0.32, "recoil": 0.8, "view": 120, "stop": 0.8, "loose": 1.5, "harm": 0.85, "ears": 0.9, "strafe": 0.85, "pause": 1, "nade": 0.5 },
-    { "react": 0.19, "turn": 760, "snap": 17, "lead": 0.93, "miss": 1.4, "settle": 0.17, "wobble": 0.26, "head": 0.6, "recoil": 0.94, "view": 135, "stop": 0.95, "loose": 1.1, "harm": 1, "ears": 1, "strafe": 1, "pause": 0.75, "nade": 0.65 }
+    { "react": 0.62, "turn": 190, "snap": 6.5, "lead": 0.35, "miss": 6.5, "settle": 0.62, "wobble": 1.5, "head": 0.04, "recoil": 0.15, "view": 90, "stop": 0.25, "loose": 2.6, "harm": 0.45, "ears": 0.45, "strafe": 0.35, "pause": 1.7, "nade": 0.2, "wits": 0.1, "tell": 2.4 },
+    { "react": 0.44, "turn": 300, "snap": 8.5, "lead": 0.6, "miss": 4.2, "settle": 0.42, "wobble": 0.95, "head": 0.12, "recoil": 0.5, "view": 105, "stop": 0.5, "loose": 2, "harm": 0.65, "ears": 0.7, "strafe": 0.6, "pause": 1.25, "nade": 0.35, "wits": 0.45, "tell": 1.5 },
+    { "react": 0.29, "turn": 480, "snap": 12, "lead": 0.8, "miss": 2.6, "settle": 0.27, "wobble": 0.55, "head": 0.32, "recoil": 0.8, "view": 120, "stop": 0.8, "loose": 1.5, "harm": 0.85, "ears": 0.9, "strafe": 0.85, "pause": 1, "nade": 0.5, "wits": 0.8, "tell": 0.9 },
+    { "react": 0.19, "turn": 760, "snap": 17, "lead": 0.93, "miss": 1.4, "settle": 0.17, "wobble": 0.26, "head": 0.6, "recoil": 0.94, "view": 135, "stop": 0.95, "loose": 1.1, "harm": 1, "ears": 1, "strafe": 1, "pause": 0.75, "nade": 0.65, "wits": 1, "tell": 0.5 }
   ]
 }

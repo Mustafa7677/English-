@@ -6,7 +6,7 @@ import { BOX_FACES, brushFromPoly } from '../Physics/brush.ts';
 import { C } from '../Physics/surfaces.ts';
 import { v3 } from '../Physics/vec.ts';
 import { MapBuilder, type Opening, type Skin } from './builder.ts';
-import { balcony, building, column, dome, facade, garland, minaret, moulding, shade, surf, vault, wire, type BuildStyle } from './kit.ts';
+import { balcony, building, column, dome, facade, garland, gateway, minaret, moulding, shade, surf, vault, wire, type BuildStyle } from './kit.ts';
 import { TEAM, type MapData, type MapMeta } from './types.ts';
 
 export const SARAI_META: MapMeta = {
@@ -192,7 +192,9 @@ export function buildSarai(): MapData {
   b.stairs(-340, 560, -140, 608, 64, 96, '+y', { mat: 'sandstone', tint: [0.98, 0.95, 0.9] });
   b.floor(-340, 608, -140, 820, 96, PAVE);
   building(b, -140, 200, 160, 820, 0, 290, blue, { w: { auto: true, ground: 32 }, n: { auto: true, ground: 96 }, s: 'plain', e: null });
-  b.prop('crate', -182, 440, 64, 4); b.prop('barrel', -178, 494, 64); b.prop('stall', -300, 700, 96, -90, { variant: 1 });
+  b.prop('crate', -182, 464, 64, 4); b.prop('barrel', -178, 516, 64);
+  // two gates, each half closed: without them both sides would look at each other along the whole middle as soon as a round begins
+  gateway(b, -340, 250, -140, 250, 32, 136, 116, 1, [0.42, 0.85, 1.0]); gateway(b, -140, 408, -340, 408, 64, 136, 116, -1, [0.42, 0.85, 1.0]);
   shade(b, [v3(-340, 220, 240), v3(-140, 220, 216), v3(-140, 330, 214), v3(-340, 330, 238)], [0.7, 0.24, 0.14]);
   shade(b, [v3(-340, 420, 262), v3(-140, 420, 240), v3(-140, 520, 238), v3(-340, 520, 262)], [0.16, 0.42, 0.46]);
   balcony(b, -340, 820, -340, 200, 180, 330, 230, 40, { tint: [1.2, 1.05, 0.9] });

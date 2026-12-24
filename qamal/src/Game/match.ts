@@ -2,13 +2,14 @@
  * A match: the player among bots, and friends if a room is open. Everybody comes back a few seconds after a fall; the first
  * to reach the goal wins the round. Knows nothing about screens or networks.
  */
-import { BOMB, CAM, DT, MONEY } from '../Config/index.ts';
+import { BOMB, CAM, DT, LOB, MONEY } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import { TEAM, type MapData } from '../Maps/types.ts';
-import { v3, type V3 } from '../Physics/vec.ts';
+import { angleDelta, clamp, DEG, v3, type V3 } from '../Physics/vec.ts';
 import type { CollisionWorld } from '../Physics/world.ts';
 import { Brain, LEVELS } from '../Bots/brain.ts';
 import type { NavMesh } from '../Bots/navmesh.ts';
+import { planOf } from '../Bots/plan.ts';
 import { B } from '../Input/buttons.ts';
 import { widest } from '../Bots/quarters.ts';
 import { eyePos, hullHeight, newMoveState, type MoveState } from '../Player/moveState.ts';
@@ -22,11 +23,12 @@ import { blastOn, dazzleOf, type Airborne, type AirEvent } from './airborne.ts';
 import { Arena, equip, issue } from './arena.ts';
 import { absorb } from './armor.ts';
 import { foes, newFighter, roomOf, stanceOf, stepFighter, type Fighter } from './fighter.ts';
+import { singe } from './flames.ts';
 import { kitFor, kitOf } from './kit.ts';
 import { legacy, Loot, restOf, type Thing } from './loot.ts';
 import { BOT_NAMES } from './names.ts';
 import { HOW, type Command, type GameEvent, type Mark, type Session } from './session.ts';
-import { buy, sell, startKit } from './shop.ts';
+import { buy, pocketsOf, refuse, sell, startKit } from './shop.ts';
 import { lookOf, Siege, turn } from './siege.ts';
 
 /**
@@ -121,6 +123,10 @@ export class Match implements Session {
   get issued(): boolean { return this.rules.mode === 'bomb' || kitFor(this.rules.mode, 0) !== null; }
   /** Takes something from the stall, if it is open for them and they can pay. */
   buy(f: Fighter, id: string): boolean { const w = isWeapon(id) ? weapon(id) : null, old = w && !w.grenade ? f.arms.items.find((x) => x.w.slot === w.slot) : undefined; if (!this.siege?.sells(f) || !buy(f, id)) return false; if (old) this.lay(f, old, 34); this.emit({ type: 'bought', who: f, id, back: false }); return true; }
+  /** Buys a gun for somebody else and throws it to them. */
+  gift(f: Fighter, o: Fighter, id: string): boolean {
+    if (!this.siege?.sells(f) || !isWeapon(id) || refuse({ ...pocketsOf(f), guns: [null, null] }, id)) return false; const w = weapon(id), a = f.player.pos, b = o.player.pos; if (w.slot > 2) return false; const t = this.lay(f, carried(w), clamp(Math.hypot(b.x - a.x, b.y - a.y) - 44, 34, 260), angleDelta(f.yaw, Math.atan2(b.y - a.y, b.x - a.x) / DEG)); if (!t) return false; f.money -= w.price; this.emit({ type: 'bought', who: f, id, back: false }); return true;
+  }
   /** Something falls to the ground near somebody. It is lost where nobody can go. */
   protected lay(f: Fighter, c: Carried | null, far: number, turn = 0): Thing | null { const p = restOf(this, f, far, turn), at = f.player.pos; if (!p) return null; const t: Thing = { id: this.newId(), w: c?.w ?? null, mag: c?.mag ?? 0, reserve: c?.reserve ?? 0, p, yaw: f.yaw + turn + 70, from: v3(at.x, at.y, at.z + 40), by: f.id, age: 0 }; this.loot.lay(t); this.emit({ type: 'loot', what: 'laid', thing: t, who: f }); return t; }
   /** Somebody takes something from the ground. A gun goes into the hands if it is better than what is there. */
@@ -149,7 +155,7 @@ export class Match implements Session {
 
   tick(c: Command): void {
     this.time += DT; if (this.phase === 'end' && (this.left -= DT) <= 0) this.over();
-    this.air.tick(this.onAir); for (const f of this.all) { if (f.kind === 'far') continue; const want = f === this.me ? c : this.asleep ? { ...REST, yaw: f.yaw, pitch: f.pitch } : this.command ? this.command(f) : this.brains.get(f)?.think() ?? { ...REST, yaw: f.yaw, pitch: f.pitch }; this.step(f, want); }
+    this.air.tick(this.onAir); this.scorch(); for (const f of this.all) { if (f.kind === 'far') continue; const want = f === this.me ? c : this.asleep ? { ...REST, yaw: f.yaw, pitch: f.pitch } : this.command ? this.command(f) : this.brains.get(f)?.think() ?? { ...REST, yaw: f.yaw, pitch: f.pitch }; this.step(f, want); }
     this.loot.tick(); this.siege?.tick();
   }
   protected step(f: Fighter, c: Command): void {
@@ -177,12 +183,15 @@ export class Match implements Session {
   protected readonly onAir = (e: AirEvent): void => { this.emit(e); if (e.type === 'burst') this.burst(e.w, e.p, e.by); };
   /** A grenade goes off: a blast wounds enemies and the thrower, a flash blinds them. Everybody who is played here is blinded here, whoever has thrown it. */
   private burst(w: WeaponDef, p: V3, by: Fighter | null): void {
-    if (w.damage) this.arena.blast(p, w.grenade!.radius); if (!by) return;
+    if (w.grenade!.trigger === 'impact') return; /* fire burns for some time, see scorch */ if (w.damage) this.arena.blast(p, w.grenade!.radius); if (!by) return;
     for (const o of this.all) {
       if (o.dead > 0 || (o !== by && !foes(by, o))) continue; if (!w.damage) { if (w.grenade!.trigger === 'time' && o.kind !== 'far' && o.safe <= 0) { const sec = dazzleOf(this.air, p, w, eyePos(o.player), o.yaw, o.pitch) * (o === this.me ? this.shade : 1); if (sec > o.blind) { o.blind = sec; o.dazed = by.id; } } continue; }
       const b = by.kind === 'far' ? null : blastOn(this.world, p, w, o.player.pos, hullHeight(o.player)); if (b) { if (o === by) this.hurt(o, b.damage, by, 'chest', w, b.dir, p); else this.strike(by, o, b.damage, 'chest', w, b.dir, b.p, p); }
     }
   }
+  private beat = 0;
+  /** Fire takes health from enemies and from whoever has thrown it, a little several times a second. */
+  private scorch(): void { if (!this.air.fires.length) { this.beat = 0; return; } if ((this.beat += DT) < LOB.beat) return; this.beat -= LOB.beat; for (const f of [...this.air.fires]) { const { by, w } = f; if (!by || !w || by.kind === 'far') continue; for (const o of this.all) { if (o.dead > 0 || (o !== by && !foes(by, o))) continue; const p = o.player.pos, n = singe(w, f.at(p)); if (n <= 0) continue; const dir = v3(0, 0, 1); if (o === by) this.hurt(o, n, by, 'leg', w, dir, f.pos); else this.strike(by, o, n, 'leg', w, dir, v3(p.x, p.y, p.z + 20), f.pos); } } }
   /** Sends one bullet of the weapon in somebody's hands from any point. */
   shoot(f: Fighter, from: V3, dir: V3): void { const w = inHand(f.arms).w, flights = this.arena.volley(from, [dir], w, this.all.filter((o) => o !== f && o.dead <= 0)); this.voice(f)({ type: 'shot', w, flights, tracer: false }); this.land(f, flights, w); }
   /** All pellets of one shot count together. */
@@ -199,6 +208,7 @@ export class Match implements Session {
   }
   protected fell(o: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean, dir: V3, how = 0): void {
     const aid = this.aid(o, by); if (this.siege) legacy(o).forEach((c, i) => this.lay(o, c, 26 + i * 4, i * 110)); o.dead = this.siege ? Infinity : AGAIN; o.deaths++; this.keeps.delete(o); if (aid && aid.kind !== 'far') aid.assists++; if (by && by !== o) { this.siege?.note(by); if (by.kind !== 'far') this.credit(by, w); } if (this.rules.mode === 'race' && by && by !== o && w?.melee && o.kills > 0) o.kills--; // the blade sets back
+    if (this.siege && this.nav && this.brains.size) planOf(this).fell(o, by); if (by && by !== o) for (const [f, b] of this.brains) if (f !== o && f.team && f.team === o.team) b.grieve(o, by);
     this.emit({ type: 'kill', who: o, by, w, head, dir, aid, how }); if (o === this.me) this.emit({ type: 'died', w }); if (by) this.judge(by);
   }
   /** Somebody has brought somebody else down. */

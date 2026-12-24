@@ -520,6 +520,24 @@ export function leaf(b: MapBuilder, x: number, y: number, z: number, w: number, 
   });
 }
 
+/**
+ * A gate across a lane, from the wall at (ax, ay) to the one at (bx, by), along x or y. One leaf, `shut` wide, is closed and hangs
+ * on the first wall; the other one stands open along the second wall, on the side that `turn` says. Two of them one behind the
+ * other, closed on different sides, let people through and no look.
+ */
+export function gateway(b: MapBuilder, ax: number, ay: number, bx: number, by: number, z: number, h: number, shut: number, turn: 1 | -1, tint: RGB): void {
+  const L = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / L, uy = (by - ay) / L, yaw = (Math.atan2(uy, ux) * 180) / Math.PI, sk: SkinLike = { mat: 'beam', tint: [1.1, 0.96, 0.8] };
+  const bar = (s0: number, s1: number, half: number, z0: number, z1: number, bottom: null | undefined): void => { const x = [ax + ux * s0, ax + ux * s1], y = [ay + uy * s0, ay + uy * s1], hx = Math.abs(uy) * half, hy = Math.abs(ux) * half; b.box(Math.min(...x) - hx, Math.min(...y) - hy, z0, Math.max(...x) + hx, Math.max(...y) + hy, z1, sk, { ...(bottom === null ? { bottom } : {}), kind: 'gate' }); };
+  bar(0, 6, 6, z, z + h + 4, null); bar(shut, shut + 8, 6, z, z + h + 4, null); bar(L - 4, L, 6, z, z + h + 4, null); bar(0, L, 7, z + h + 4, z + h + 15, undefined);
+  leaf(b, ax + ux * 6, ay + uy * 6, z, shut - 6, h, yaw, tint); leaf(b, bx - ux * 8, by - uy * 8, z, L - shut - 14, h, yaw + 90 * turn, tint);
+}
+
+/** A wall that stands alone, with a blind arch of tiles on both of its long sides: whoever comes out behind it is not seen from afar. `h` is its height above the ground at z. */
+export function screen(b: MapBuilder, x0: number, y0: number, x1: number, y1: number, z: number, h: number, st: BuildStyle, niche: Partial<Opening> = {}): void {
+  const wide = x1 - x0 > y1 - y0, L = wide ? x1 - x0 : y1 - y0, w = Math.min(96, L - 48), long: SideSpec = { doors: false, ops: [{ at: L / 2, w, h: h - 44, sill: 24, arch: 'pointed', rise: w * 0.42, fill: 'tiles', frame: 'stone', depth: 8, ...niche }] };
+  building(b, x0, y0, x1, y1, z, z + h, { ...st, parapet: 0, cornice: st.cornice === 'beams' || st.cornice === 'merlon' ? 'step' : st.cornice, corner: undefined }, wide ? { s: long, n: long, e: 'plain', w: 'plain' } : { e: long, w: long, s: 'plain', n: 'plain' }, { clutter: false });
+}
+
 /** Cloth stretched between two walls for shade. */
 export function shade(b: MapBuilder, p: [V3, V3, V3, V3], tint: RGB, sag = 14): void {
   const k = b.detail((p[0].x + p[2].x) / 2, (p[0].y + p[2].y) / 2), n = 8;

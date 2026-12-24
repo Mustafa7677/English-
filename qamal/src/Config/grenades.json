@@ -28,6 +28,11 @@
     "bulletGap": { "value": 1.1, "unit": "s", "source": "own", "confidence": "DESIGN" },
     "blast": { "value": 0.55, "unit": "x radius", "source": "own", "confidence": "DESIGN", "note": "How far from a blast smoke is blown away." },
     "blastGap": { "value": 3, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "Until it has closed again." },
-    "close": { "value": 0.8, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "A gap closes over the last part of its time." }
+    "close": { "value": 0.8, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "A gap closes over the last part of its time." },
+    "flame": { "value": 26, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "Fire spreads over the floor in steps of this length." },
+    "lick": { "value": 24, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "So near to a flame it burns." },
+    "beat": { "value": 0.25, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "So often it takes health." },
+    "sink": { "value": 130, "unit": "HU", "source": "own", "confidence": "DESIGN", "note": "A bottle that bursts in the air sets the floor on fire if it is not farther below." },
+    "douse": { "value": 0.35, "unit": "", "source": "own", "confidence": "DESIGN", "note": "Smoke as thick as this puts it out." }
   }
 }

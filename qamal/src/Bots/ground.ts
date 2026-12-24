@@ -1,0 +1,86 @@
+/**
+ * What is always the same in a town for those who play with the bomb: where one can hold out, the different ways to each site,
+ * where a group waits before it goes in, and where smoke keeps the others out. It is looked through once.
+ */
+import type { MapData, Site } from '../Maps/types.ts';
+import { TEAM } from '../Maps/types.ts';
+import { C } from '../Physics/surfaces.ts';
+import { dist, v3, type V3 } from '../Physics/vec.ts';
+import type { CollisionWorld } from '../Physics/world.ts';
+import type { HoldSpot, NavMesh, PathStep } from './navmesh.ts';
+import { quartersOf } from './quarters.ts';
+
+export type SiteId = Site['id'];
+export const SITE_IDS: readonly SiteId[] = ['A', 'B'];
+export const otherSite = (id: SiteId): SiteId => (id === 'A' ? 'B' : 'A');
+export interface Post { spot: HoldSpot; p: V3; /** Way to it from each site and from the home of each side. */ a: number; b: number; att: number; def: number }
+/** One of the ways to a site. */
+export interface Lane {
+  /** Points on it, close together, and how far along each of them is. */ way: V3[]; at: number[]; len: number;
+  /** Where somebody who comes this way is seen from the site first, and how far along that is. */ gate: V3; gateAt: number; /** Where a group waits before that, the first place nearest to the site. */ camps: V3[];
+}
+export interface Ground {
+  posts: Post[]; /** Where a bomb can be planted. */ places: Record<SiteId, V3[]>; /** Where each side comes from. */ home: { att: V3; def: V3 }; /** From the home of the attackers to each site. */ far: Record<SiteId, number>;
+  /** Where defenders are needed, the most urgent place first; null when both sites are alike. */ need: (SiteId | 'M')[] | null;
+  /** The ways of the attackers, the shortest first, and those of the defenders. */ lanes: Record<SiteId, Lane[]>; guards: Record<SiteId, Lane[]>;
+  /** Where smoke hides those on a site from the defenders who come. */ veils: Record<SiteId, V3[]>; /** Posts near a site on the side of the defenders, from which it is held. */ stands: Record<SiteId, Post[]>;
+}
+const KNOWN = new WeakMap<NavMesh, Ground>();
+/** Eyes above the feet of somebody who stands. */
+const EYE = 60, eye = (p: V3): V3 => v3(p.x, p.y, p.z + EYE), flat = (a: V3, b: V3): number => Math.hypot(a.x - b.x, a.y - b.y);
+/** Distance between two points of a way, HU. */
+const STEP = 60;
+/** Another way counts as one when it is at most so much longer than the shortest, and for so long goes elsewhere, at least so far from it. */
+const LONGER = 1.75, SLACK = 400, ELSEWHERE = 420, ASIDE = 250;
+
+/** The points of a way close together, on the ground. */
+function dense(n: NavMesh, from: V3, way: readonly PathStep[]): Pick<Lane, 'way' | 'at' | 'len'> {
+  const out: V3[] = [{ ...from }], at = [0]; let a: V3 = from, sum = 0; for (const b of way) {
+    const d = flat(a, b), m = Math.max(1, Math.ceil(d / STEP)); for (let i = 1; i <= m; i++) { const k = i / m, p = v3(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k), area = n.find(p, 120); if (area) { const z = n.height(area, p.x, p.y); if (Math.abs(z - p.z) < 90) p.z = z; } if (d > 1) { out.push(p); at.push(sum + d * k); } } sum += d; a = b;
+  } return { way: out, at, len: sum };
+}
+/** Different ways from one place to another: after each of them the same one costs more, so the next goes elsewhere. None goes over the other site, if that can be helped. */
+function waysOf(n: NavMesh, from: V3, to: V3, not: Site): Pick<Lane, 'way' | 'at' | 'len'>[] {
+  const out: Pick<Lane, 'way' | 'at' | 'len'>[] = [], toll = new Map<number, number>(), over = (c: V3): boolean => c.x > not.x0 && c.x < not.x1 && c.y > not.y0 && c.y < not.y1 && c.z > not.z0 - 8 && c.z < not.z1; for (const a of n.areas) if (over(n.center(a))) toll.set(a.id, 2500);
+  for (let k = 0; k < 6 && out.length < 3; k++) {
+    const way = n.path(from, to, { danger: (a) => toll.get(a) ?? 0 }); if (!way) break; const l = dense(n, from, way); if (out.length && l.len > out[0]!.len * LONGER + SLACK) break;
+    const own = l.way.filter((p, i) => l.at[i]! > 250 && l.at[i]! < l.len - 250 && out.every((o) => o.way.every((q) => dist(p, q) > ASIDE))).length; if (!out.length || (own * STEP > ELSEWHERE && !l.way.some(over))) out.push(l);
+    const mid = l.way.filter((_, i) => l.at[i]! > 350 && l.at[i]! < l.len - 350); for (const p of mid) { const a = n.find(p, 60); if (a) toll.set(a.id, (toll.get(a.id) ?? 0) + 40); } for (const a of n.areas) { const c = n.center(a); if (mid.some((p) => flat(p, c) < 260 && Math.abs(p.z - c.z) < 120)) toll.set(a.id, (toll.get(a.id) ?? 0) + 900); }
+  } return out;
+}
+
+export function groundOf(map: MapData, n: NavMesh, w: CollisionWorld): Ground {
+  let g = KNOWN.get(n); if (g) return g; const places = { A: [], B: [] } as Record<SiteId, V3[]>, mid = {} as Record<SiteId, V3>;
+  for (const s of map.sites) {
+    const c = v3((s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, s.z0), all = n.areas.filter((a) => !a.crouch).map((a) => ({ p: n.center(a), size: Math.min(a.x1 - a.x0, a.y1 - a.y0) })).filter(({ p }) => p.x > s.x0 + 14 && p.x < s.x1 - 14 && p.y > s.y0 + 14 && p.y < s.y1 - 14 && p.z > s.z0 - 8 && p.z < s.z1), wide = all.filter((x) => x.size >= 40);
+    places[s.id] = (wide.length ? wide : all).map((x) => x.p); mid[s.id] = [...places[s.id]].sort((p, q) => flat(p, c) - flat(q, c))[0] ?? c;
+  }
+  const homeOf = (t: number): V3 => map.spawns.find((s) => s.team === t)?.pos ?? v3(), home = { att: homeOf(TEAM.ATT), def: homeOf(TEAM.DEF) }, from = [mid.A, mid.B, home.att, home.def].map((p) => n.distances(p)), at = (i: number, p: V3): number => { const a = n.find(p); return a ? from[i]![a.id]! : Infinity; };
+  const early = (p: V3): number => at(3, p) - at(2, p), gap = early(mid.A) - early(mid.B), weak: SiteId = gap > 0 ? 'A' : 'B', other = otherSite(weak);
+  const posts = quartersOf(map, n, w).posts.map((spot) => { const p = v3(spot.x, spot.y, spot.z); return { spot, p, a: at(0, p), b: at(1, p), att: at(2, p), def: at(3, p) }; }).filter((q) => Number.isFinite(q.a + q.b + q.att + q.def));
+  const lanes = {} as Ground['lanes'], guards = {} as Ground['guards'], veils = {} as Ground['veils']; for (const id of SITE_IDS) {
+    const all = places[id], some = (most: number): V3[] => all.filter((_, i) => i % Math.max(1, Math.ceil(all.length / most)) === 0).map(eye), samples = some(12), more = some(40), key = id === 'A' ? 'a' : 'b', watch = posts.filter((q) => q[key] < 850 && q.def < q.att).map((q) => eye(q.p)), on = (p: V3): boolean => map.sites.some((s) => p.x > s.x0 - 16 && p.x < s.x1 + 16 && p.y > s.y0 - 16 && p.y < s.y1 + 16 && p.z > s.z0 - 8 && p.z < s.z1), finish = (l: Pick<Lane, 'way' | 'at' | 'len'>[]): Lane[] => l.map((r) => laneOf(n, w, r, samples, more, watch, on)).filter((x, i, o) => o.slice(0, i).every((q) => dist(q.gate, x.gate) > 330)); /* two that come out at the same corner are one */
+    const not = map.sites.find((s) => s.id !== id)!; lanes[id] = finish(waysOf(n, home.att, mid[id], not)); guards[id] = finish(waysOf(n, home.def, mid[id], not)); veils[id] = guards[id].slice(0, 2).map((l) => veilOf(l, all)).filter((p, i, o) => o.findIndex((q) => dist(p, q) < 260) === i);
+  }
+  const stands = {} as Ground['stands']; for (const id of SITE_IDS) { const k = id === 'A' ? 'a' : 'b', near = posts.filter((q) => q[k] < 950).sort((p, q) => p.def - p.att - (q.def - q.att)), own = near.filter((q) => q.def < q.att * 1.05); stands[id] = own.length >= 8 ? own : near.slice(0, 8); /* where the attackers are nearer, at least the farthest places from them */ }
+  g = { posts, places, home, far: { A: at(2, mid.A), B: at(2, mid.B) }, need: Math.abs(gap) > 300 ? [weak, other, weak, other, weak, 'M'] : null, lanes, guards, veils, stands }; KNOWN.set(n, g); return g;
+}
+
+/** So long a piece of the way has to be hidden from the site to wait there, and so far from the site it is at least and at most, HU. */
+const HIDDEN = 130, CLOSE = 260, DISTANT = 2000;
+function laneOf(n: NavMesh, w: CollisionWorld, r: Pick<Lane, 'way' | 'at' | 'len'>, samples: readonly V3[], more: readonly V3[], watch: readonly V3[], on: (p: V3) => boolean): Lane {
+  const seen = (p: V3): boolean => samples.some((s) => w.visible(eye(p), s)), { way, at, len } = r; let i = way.length - 1, gate = -1, from = -1;
+  for (; i > 0 && len - at[i]! < DISTANT; i--) { if (len - at[i]! < CLOSE || seen(way[i]!) || on(way[i]!)) { from = -1; continue; } if (from < 0) from = i; if (at[from]! - at[i]! >= HIDDEN) { gate = Math.min(way.length - 1, from + 1); break; } }
+  if (gate < 0) gate = Math.max(1, at.findIndex((x) => x >= Math.max(len * 0.4, len - 900))); const camps: V3[] = [], rest: V3[] = [];
+  for (let k = gate - 1; k > 0 && at[gate]! - at[k]! < 620 && camps.length < 6; k--) {
+    const p = way[k]!, q = way[k - 1]!, l = Math.max(1, flat(p, q)), nx = -(p.y - q.y) / l, ny = (p.x - q.x) / l; for (const off of [0, 54, -54, 108, -108]) {
+      const c = v3(p.x + nx * off, p.y + ny * off, p.z), a = n.find(c, 18); if (!a || a.crouch) continue; c.z = n.height(a, c.x, c.y); if (Math.abs(c.z - p.z) > 40 || on(c) || w.overlaps(v3(c.x, c.y, c.z + 38), 16, 16, 35, C.SOLID) || [...camps, ...rest].some((o) => flat(o, c) < 50) || !w.visible(eye(c), eye(p))) continue;
+      if (seen(c) || more.some((s) => w.visible(eye(c), s))) { if (rest.length < 6) rest.push(c); } else if (camps.length < 6) camps.push(c);
+    }
+  }
+  // out of the way of those who watch over the site comes first
+  camps.sort((p, q) => Number(watch.some((x) => w.visible(eye(p), x))) - Number(watch.some((x) => w.visible(eye(q), x)))); while (camps.length < 3 && rest.length) camps.push(rest.shift()!); if (!camps.length) camps.push({ ...way[Math.max(0, gate - 1)]! });
+  return { way, at, len, gate: { ...way[gate]! }, gateAt: at[gate]!, camps };
+}
+/** Smoke closes the way there where the defenders come out, but not over those who plant. */
+function veilOf(l: Lane, places: readonly V3[]): V3 { let i = l.way.indexOf(l.way.find((_, k) => l.at[k]! >= l.gateAt)!); while (i > 1 && places.some((p) => flat(p, l.way[i]!) < 170)) i--; return { ...l.way[i]! }; }

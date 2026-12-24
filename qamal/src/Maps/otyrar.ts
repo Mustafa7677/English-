@@ -6,7 +6,7 @@
 import { v3 } from '../Physics/vec.ts';
 import { MapBuilder, type Skin } from './builder.ts';
 import { dress } from './dress.ts';
-import { arcade, balcony, dome, garland, leaf, minaret, shade, type BuildStyle } from './kit.ts';
+import { arcade, balcony, dome, garland, leaf, minaret, screen, shade, type BuildStyle } from './kit.ts';
 import { Plan } from './plan.ts';
 import { TEAM, type MapData, type MapMeta } from './types.ts';
 
@@ -86,8 +86,8 @@ export function buildOtyrar(): MapData {
   // ---------------------------------------------------------------- landmarks
   // mausoleum beside site A: its dome tells the way from everywhere
   dome(b, 930, 1270, 330, 96, { drum: 60, h: 128, ribs: 24 }); for (const x of [800, 1060]) minaret(b, x, 1130, 330, 210, 24);
-  // half of the gate in the middle stands open
-  leaf(b, -184, 404, M, 64, 104, 82, [1.05, 0.9, 0.72]); leaf(b, -56, 404, M, 64, 104, 150, [1.05, 0.9, 0.72]);
+  // one leaf of the gate in the middle is shut, and behind the open one stands a wall, as in the gates of old fortresses: nobody looks through from one home to the other
+  leaf(b, -186, 404, M, 68, 152, 0, [1.05, 0.9, 0.72]); leaf(b, -56, 404, M, 64, 104, 97, [1.05, 0.9, 0.72]); screen(b, -152, 540, 20, 570, M, 160, fort);
   // arcades of the caravanserai at site B
   const col: Skin = { mat: 'brick', tint: [1.5, 1.26, 1] };
   arcade(b, -1500 + 92, 1000, -1500 + 92, 640, 0, 150, 3, { sk: col, t: 28, arch: 'pointed', spring: 70, col: 'pier' }); b.box(-1500, 640, 150, -1380, 1000, 164, { mat: 'plaster', tint: [1.05, 0.92, 0.74] }, { n: null, w: null, s: STONE, bottom: WOOD, top: { mat: 'adobe', lm: 48 }, kind: 'roof' }); b.clip(-1500, 640, 164, -1380, 1000, 420);
@@ -103,7 +103,7 @@ export function buildOtyrar(): MapData {
   // ---------------------------------------------------------------- cover
   const crates = (z: number, ...list: (readonly [number, number, number?, number?])[]): void => { for (const [x, y, up = 0, yaw = 0] of list) b.prop('crate', x, y, z + up * 64, yaw); };
   // lane: the box beside the catwalk with a small one as a step, cover behind the gate
-  crates(M, [-14, 40, 0, 0], [-14, 40, 0, 0]); b.props.pop(); b.prop('crate_small', -14, -10, M, 6); crates(M, [-226, -500, 0, 4]); b.prop('barrel', -240, 250, M); b.prop('barrel', -214, 262, M); b.prop('cart', -200, 560, M, 82); b.prop('sandbags', -40, 700, M, 90); b.prop('crate_long', 84, -735, M, 2); b.prop('crate_small', 104, -737, M + 40, 14);
+  crates(M, [-14, 40, 0, 0], [-14, 40, 0, 0]); b.props.pop(); b.prop('crate_small', -14, -10, M, 6); crates(M, [-226, -500, 0, 4]); b.prop('barrel', -240, 250, M); b.prop('barrel', -214, 262, M); b.prop('cart', -60, 640, M, 82); b.prop('sandbags', -40, 700, M, 90); b.prop('crate_long', 84, -735, M, 2); b.prop('crate_small', 104, -737, M + 40, 14);
   // long street
   b.prop('stall', 1208, -250, 0, 90, { variant: 5 }); crates(0, [1384, 330, 0, 0], [1384, 396, 0, 3], [1384, 360, 1, 10], [1196, 520, 0, 0]); b.prop('crate_long', 1196, 140, 0, 90); b.prop('barrel', 1396, -420, 0); b.prop('barrel', 1392, -392, 0); b.prop('sandbags', 1290, -690, 0, 0); crates(0, [912, -760, 0, 0], [912, -760, 1, 8], [1086, -980, 0, 0]);
   crates(0, [836, -1300, 0, 0], [836, -1300, 1, 14]); b.prop('barrel', 1076, -1310, 0);

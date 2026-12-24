@@ -7,7 +7,7 @@
 import { v3 } from '../Physics/vec.ts';
 import { MapBuilder, type Opening, type Skin } from './builder.ts';
 import { dress } from './dress.ts';
-import { dome, garland, moulding, type BuildStyle } from './kit.ts';
+import { dome, garland, moulding, screen, type BuildStyle } from './kit.ts';
 import { Plan, type Dir } from './plan.ts';
 import { TEAM, type MapData, type MapMeta } from './types.ts';
 
@@ -77,8 +77,8 @@ export function buildTortbaq(): MapData {
   b.prop('fountain', 0, 0, 0, 0, { scale: 0.92 }); for (const s of [1, -1]) { b.water(...at(s, -18, -400, 18, -M), W + 8, 8, [0.08, 0.36, 0.4], [0, -0.35 * s]); b.water(...at(s, -340, -18, -M, 18), W + 8, 8, [0.08, 0.36, 0.4], [-0.35 * s, 0]); }
   for (const s of [1, -1]) {
     const put = (kind: string, x: number, y: number, z: number, yaw: number, o: { variant?: number; scale?: number; solid?: boolean } = {}): void => { b.prop(kind, s * x, s * y, z, yaw + (s > 0 ? 0 : 180), o); };
-    // two crates and one on top end the view through the middle; one beside a garden, one below an arch to climb in by
-    put('crate', -34, -472, 0, 0); put('crate', 34, -474, 0, 3); put('crate', -2, -472, 64, 8); put('crate', -390, -250, 0, 0); put('crate', -486, 326, 0, 0); put('crate_small', 430, -372, 0, 12);
+    // a wall of tiles ends the view through the middle, another one that along the gallery; a crate beside a garden, one below an arch to climb in by
+    screen(b, ...at(s, -140, -514, 140, -486), 0, 118, portal); screen(b, ...at(s, -760, 214, -660, 238), G, 118, palace); put('crate', -390, -250, 0, 0); put('crate', -486, 326, 0, 0); put('crate_small', 430, -372, 0, 12);
     put('sandbags', -300, -540, 0, 8); put('sandbags', 330, -560, 0, -10); put('crate_long', 470, -470, 0, 90); put('barrel', -500, -600, 0, 0); put('barrel', -478, -612, 0, 40); put('jar', 566, -478, 0, 0, { variant: 1, scale: 1.2 }); put('jar', -566, -478, 0, 0, { variant: 0, scale: 1.2 });
     for (const y of [-330, -190]) { put('bench', -M + 13, y, 0, 90, { variant: 1 }); put('bench', M - 13, y, 0, 90, { variant: 1 }); }
     // gardens: one big tree each, roses and bushes around it
@@ -92,7 +92,7 @@ export function buildTortbaq(): MapData {
     for (const x of [-740, 740]) put('poplar', x, -742, -2, x, { scale: 0.95 }); for (const x of [-460, 460]) put('lamp_post', x, -738, 0, 0);
   }
   const flags: [number, number, number][] = [[0.2, 0.52, 0.56], [0.86, 0.82, 0.72], [0.72, 0.24, 0.16], [0.86, 0.62, 0.22]]; garland(b, v3(-520, -430, 262), v3(-120, -762, 236), 60, flags); garland(b, v3(520, -430, 262), v3(120, -762, 236), 60, flags); garland(b, v3(-520, 430, 262), v3(-150, 762, 290), 60, flags); garland(b, v3(520, 430, 262), v3(150, 762, 290), 60, flags);
-  dress(b, p, { things: ['pot_plant', 'pot_plant', 'flower_box'], often: 1.6, weeds: ['grass', 'fern'], green: 2, lamps: 0.8, wires: 0, coolers: 0, clear: [[-690, -540, 110], [690, -540, 110], [690, 540, 110], [-690, 540, 110], [-520, 0, 140], [520, 0, 140], [0, 740, 130], [0, -740, 120], ...[-1, 1].flatMap((x) => [-1, 1].map((y): [number, number, number] => [x * 440, y * 250, 220]))] });
+  dress(b, p, { things: ['pot_plant', 'pot_plant', 'flower_box'], often: 1.6, weeds: ['grass', 'fern'], green: 2, lamps: 0.8, wires: 0, coolers: 0, clear: [[-690, -540, 110], [690, -540, 110], [690, 540, 110], [-690, 540, 110], [-520, 0, 140], [520, 0, 140], [0, 740, 230], [0, -740, 230], ...[-1, 1].flatMap((x) => [-1, 1].map((y): [number, number, number] => [x * 440, y * 250, 220]))] });
 
   // ---------------------------------------------------------------- signs
   const gold: [number, number, number] = [0.98, 0.86, 0.56], lapis: [number, number, number] = [0.1, 0.26, 0.5];

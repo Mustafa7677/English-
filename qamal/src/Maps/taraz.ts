@@ -7,7 +7,7 @@
 import { v3 } from '../Physics/vec.ts';
 import { MapBuilder, type Skin } from './builder.ts';
 import { dress } from './dress.ts';
-import { arcade, balcony, column, dome, garland, shade, type BuildStyle } from './kit.ts';
+import { arcade, balcony, column, dome, garland, screen, shade, type BuildStyle } from './kit.ts';
 import { Plan } from './plan.ts';
 import { TEAM, type MapData, type MapMeta } from './types.ts';
 
@@ -95,6 +95,8 @@ export function buildTaraz(): MapData {
   b.water(-860, 1032, -40, 1080, BEDS + 8, 8, [0.12, 0.34, 0.34], [0.3, 0]); b.water(992, 240, 1040, 700, BEDS + 8, 8, [0.12, 0.34, 0.34], [0, -0.3]);
 
   // ---------------------------------------------------------------- cover
+  // a wall where the long street comes out at site A: from there one looked right through to the defenders' home
+  screen(b, 474, -704, 504, -548, A, 124, palace);
   const crates = (z: number, ...list: (readonly [number, number, number?, number?])[]): void => { for (const [x, y, up = 0, yaw = 0] of list) b.prop('crate', x, y, z + up * 64, yaw); };
   // site A: three crates in the middle, one below the balcony, sandbags before the tomb, a stall for the corner
   crates(A, [-60, -700, 0, 0], [6, -700, 0, 3], [-28, -698, 1, 9], [-120, -640, 0, 0], [440, -980, 0, 0], [-520, -900, 0, 4], [300, -500, 0, 0]); b.prop('crate_small', 60, -752, A, 12); b.prop('sandbags', 240, -900, A, 30); b.prop('stall', -430, -1000, A, 180, { variant: 2 }); b.prop('cart', -280, -520, A, 14); b.prop('barrel', 590, -1010, A); b.prop('barrel', 566, -1016, A);

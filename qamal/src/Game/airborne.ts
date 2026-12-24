@@ -1,4 +1,4 @@
-/** What has been thrown and still flies, and the smoke that hangs in the air. Belongs to the town, whoever plays in it. */
+/** What has been thrown and still flies, the smoke that hangs in the air, and what burns on the floor. Belongs to the town, whoever plays in it. */
 import { DT, LOB } from '../Config/index.ts';
 import { C } from '../Physics/surfaces.ts';
 import { clamp, copy, dist, dot, forwardVec, norm, smooth, v3, type V3 } from '../Physics/vec.ts';
@@ -6,6 +6,7 @@ import type { CollisionWorld } from '../Physics/world.ts';
 import type { WeaponDef } from '../Weapons/defs.ts';
 import { stepBody, thrown, type Body, type Launch } from '../Weapons/lob.ts';
 import type { Fighter } from './fighter.ts';
+import { Blaze } from './flames.ts';
 import { Cloud } from './smoke.ts';
 
 /** One grenade on its way. */
@@ -13,7 +14,8 @@ export interface Shell { readonly n: number; readonly w: WeaponDef; readonly by:
 export type AirEvent =
   | { type: 'bounce'; w: WeaponDef; p: V3; n: V3; surface: number; speed: number; /** Into water. */ wet: boolean }
   | { type: 'burst'; w: WeaponDef; p: V3; by: Fighter | null }
-  | { type: 'cloud'; cloud: Cloud; by: Fighter | null };
+  | { type: 'cloud'; cloud: Cloud; by: Fighter | null }
+  | { type: 'blaze'; blaze: Blaze; by: Fighter | null };
 /** Of the town only this much is needed. */
 export interface Place { readonly world: CollisionWorld; readonly map: { bounds: { z0: number } }; smash(brush: number, p: V3, dir: V3): boolean }
 type Hear = (e: AirEvent) => void;
@@ -22,25 +24,29 @@ type Hear = (e: AirEvent) => void;
 const LOUD = 60;
 
 export class Airborne {
-  shells: Shell[] = []; clouds: Cloud[] = []; private place: Place; private count = 0;
+  shells: Shell[] = []; clouds: Cloud[] = []; fires: Blaze[] = []; private place: Place; private count = 0;
   constructor(place: Place) { this.place = place; }
-  clear(): void { this.shells = []; this.clouds = []; }
+  clear(): void { this.shells = []; this.clouds = []; this.fires = []; }
 
   /** Something leaves a hand. A page that hears of it `late` seconds afterwards runs it ahead; what is over by then is never seen. */
   toss(w: WeaponDef, from: Launch, by: Fighter | null, hear: Hear, late = 0): void {
-    const body = thrown(from), s: Shell = { n: ++this.count, w, by, from, body, was: { ...body.pos } }; this.shells.push(s); let t = 0; const quiet: Hear = (e) => { if (e.type === 'cloud') e.cloud.ahead(late - t); };
-    for (; t < late - DT / 2 && this.shells.includes(s); t += DT) this.fly(s, quiet); this.clouds = this.clouds.filter((c) => !c.over);
+    const body = thrown(from), s: Shell = { n: ++this.count, w, by, from, body, was: { ...body.pos } }; this.shells.push(s); let t = 0; const quiet: Hear = (e) => { if (e.type === 'cloud') e.cloud.ahead(late - t); else if (e.type === 'blaze') e.blaze.ahead(late - t); };
+    for (; t < late - DT / 2 && this.shells.includes(s); t += DT) this.fly(s, quiet); this.clouds = this.clouds.filter((c) => !c.over); this.fires = this.fires.filter((f) => !f.over);
   }
-  tick(hear: Hear): void { for (const c of this.clouds) c.step(DT); if (this.clouds.some((c) => c.over)) this.clouds = this.clouds.filter((c) => !c.over); for (const s of [...this.shells]) this.fly(s, hear); }
+  tick(hear: Hear): void { for (const c of this.clouds) c.step(DT); if (this.clouds.some((c) => c.over)) this.clouds = this.clouds.filter((c) => !c.over); if (this.fires.length) { const thick = this.clouds.length ? (p: V3): number => this.clouds.reduce((k, c) => Math.max(k, c.at(p.x, p.y, p.z)), 0) : undefined; for (const f of this.fires) f.step(DT, thick); this.fires = this.fires.filter((f) => !f.over); } for (const s of [...this.shells]) this.fly(s, hear); }
   private fly(s: Shell, hear: Hear): void {
-    const b = s.body, g = s.w.grenade!, { world, map } = this.place; copy(s.was, b.pos);
+    const b = s.body, g = s.w.grenade!, { world, map } = this.place; copy(s.was, b.pos); let down = false;
     stepBody(b, world, DT, (t, speed) => {
       if (t.contents & C.GLASS && t.brush && this.place.smash(t.brush.id, { ...t.end }, norm(b.vel))) return true;
-      if (speed > LOUD) hear({ type: 'bounce', w: s.w, p: { ...t.end }, n: { ...t.normal }, surface: t.surface, speed, wet: (t.contents & C.WATER) !== 0 }); return false;
+      if (g.trigger === 'impact' && t.normal.z > 0.7) { down = true; return false; } if (speed > LOUD) hear({ type: 'bounce', w: s.w, p: { ...t.end }, n: { ...t.normal }, surface: t.surface, speed, wet: (t.contents & C.WATER) !== 0 }); return false;
     });
-    if (b.pos.z < map.bounds.z0) { this.drop(s); return; } if (g.trigger === 'rest' ? !(b.still && b.age > 0.3) && b.age < LOB.patience : b.age < g.fuse - DT / 2) return;
-    this.drop(s); const p = { ...b.pos }; hear({ type: 'burst', w: s.w, p, by: s.by }); if (!g.duration || g.trigger !== 'rest') return; const cloud = new Cloud(world, p, g); this.clouds.push(cloud); hear({ type: 'cloud', cloud, by: s.by });
+    if (b.pos.z < map.bounds.z0) { this.drop(s); return; } if (g.trigger === 'rest' ? !(b.still && b.age > 0.3) && b.age < LOB.patience : !down && b.age < g.fuse - DT / 2) return;
+    this.drop(s); const p = { ...b.pos }; hear({ type: 'burst', w: s.w, p, by: s.by }); if (g.trigger === 'impact') { if (!b.wet) this.ignite(s, p, hear); return; } if (!g.duration || g.trigger !== 'rest') return; const cloud = new Cloud(world, p, g); this.clouds.push(cloud); hear({ type: 'cloud', cloud, by: s.by });
   }
+  /** The floor below catches fire, unless it is too far away. */
+  private ignite(s: Shell, p: V3, hear: Hear): void { const t = this.place.world.ray(v3(p.x, p.y, p.z + 2), v3(p.x, p.y, p.z - LOB.sink), C.SOLID | C.DETAIL | C.WATER); if (!t.hit || t.startSolid || t.contents & C.WATER) return; const blaze = new Blaze(this.place.world, v3(t.end.x, t.end.y, t.end.z), s.w.grenade!); blaze.by = s.by; blaze.w = s.w; if (this.clouds.length) blaze.step(0, (q) => this.clouds.reduce((k, c) => Math.max(k, c.at(q.x, q.y, q.z)), 0)); if (blaze.over) return; this.fires.push(blaze); hear({ type: 'blaze', blaze, by: s.by }); }
+  /** Is there fire at somebody's feet, or so near to them? */
+  burns(feet: V3, wide?: number): boolean { return this.fires.some((f) => f.at(feet, wide) > 0.15); }
   private drop(s: Shell): void { this.shells = this.shells.filter((x) => x !== s); }
 
   /** How much smoke is between two points: 1 leaves a third of the light. */
