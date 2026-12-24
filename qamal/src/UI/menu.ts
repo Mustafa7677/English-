@@ -121,9 +121,14 @@ export class Menu {
   // ---------------------------------------------------------------- controls
   private line(box: HTMLElement, key: TextKey, control: HTMLElement): void { const l = el('span', '', say(key)); l.id = `set-${key}`; control.setAttribute('aria-labelledby', l.id); box.append(el('div', 'line', l, control)); }
   private tick(box: HTMLElement, key: TextKey, k: 'invertY' | 'rate'): void { const i = el('input'); i.type = 'checkbox'; i.checked = this.s[k]; i.addEventListener('change', () => this.d.change({ [k]: i.checked })); this.line(box, key, i); }
-  private slide(box: HTMLElement, key: TextKey, k: keyof typeof RANGE, step: number, show: (v: number) => string, lo: number = RANGE[k][0]): void {
-    const hi = RANGE[k][1], i = el('input'), o = el('output'), put = (): void => { i.style.setProperty('--share', `${((+i.value - lo) / (hi - lo)) * 100}%`); o.textContent = show(+i.value); }; i.type = 'range'; i.min = String(lo); i.max = String(hi); i.step = String(step); i.value = String(this.s[k]); put(); i.addEventListener('input', () => { put(); this.d.change({ [k]: +i.value }); }); i.addEventListener('change', () => { if (k !== 'sensitivity' && k !== 'brightness') this.d.signal('press'); });
+  private slide(box: HTMLElement, key: TextKey, k: keyof typeof RANGE, step: number, show: (v: number) => string): void {
+    const [lo, hi] = RANGE[k], i = el('input'), o = el('output'), put = (): void => { i.style.setProperty('--share', `${((+i.value - lo) / (hi - lo)) * 100}%`); o.textContent = show(+i.value); }; i.type = 'range'; i.min = String(lo); i.max = String(hi); i.step = String(step); i.value = String(this.s[k]); put(); i.addEventListener('input', () => { put(); this.d.change({ [k]: +i.value }); }); i.addEventListener('change', () => { if (k !== 'sensitivity' && k !== 'brightness') this.d.signal('press'); });
     const l = el('span', '', say(key)); l.id = `set-${key}`; i.setAttribute('aria-labelledby', l.id); box.append(el('div', 'line', l, el('div', 'slide', i, o)));
+  }
+  /** A small number between two buttons. */
+  private count(box: HTMLElement, key: TextKey, k: 'bots' | 'roomBots', lo: number): void {
+    const hi = RANGE[k][1], o = el('output'), less = button('less', () => put(-1), '−'), more = button('more', () => put(1), '+'), put = (by: number): void => { const v = Math.min(hi, Math.max(lo, this.s[k] + by)); if (v !== this.s[k]) this.d.change({ [k]: v }); o.textContent = String(v); less.setAttribute('aria-disabled', String(v <= lo)); more.setAttribute('aria-disabled', String(v >= hi)); };
+    less.setAttribute('aria-label', say('fewer')); more.setAttribute('aria-label', say('greater')); put(0); const c = el('div', 'steps', less, o, more); c.setAttribute('role', 'group'); this.line(box, key, c);
   }
   private choice<T extends string | number>(box: HTMLElement, key: TextKey, all: readonly (readonly [T, string])[], now: () => T, pick: (v: T) => void): void {
     const c = el('div', 'choice'), see = (): void => mark(c, 'value', String(now())); c.setAttribute('role', 'group'); c.append(...all.map(([v, name]) => { const b = button('', () => { pick(v); see(); }, name); b.dataset.value = String(v); return b; })); see(); this.line(box, key, c);
@@ -156,7 +161,7 @@ export class Menu {
     const s = this.s, k = room ? 'roomMode' : 'mode', kinds = group('kinds', 'mode'), rule = el('p', 'lead'), set = el('div', 'settings'), go = button('go', () => (room ? this.d.meet(null, true) : this.d.fight()), say(room ? 'openRoom' : 'begin'));
     const see = (): void => {
       const m = s[k]; mark(kinds, 'mode', m); rule.textContent = say(RULE[m], m === 'practice' ? '' : this.d.goal(m)); set.replaceChildren(); if (m === 'practice') return;
-      this.choice(set, 'strength', LEVEL_NAMES.map((n, i) => [i, say(n)] as const), () => s.level, (level) => this.d.change({ level })); if (m !== 'bomb') this.slide(set, 'howMany', room ? 'roomBots' : 'bots', 1, String, m === 'together' ? 1 : undefined);
+      this.choice(set, 'strength', LEVEL_NAMES.map((n, i) => [i, say(n)] as const), () => s.level, (level) => this.d.change({ level })); if (m !== 'bomb') this.count(set, 'howMany', room ? 'roomBots' : 'bots', m === 'together' || !room ? 1 : 0);
     };
     kinds.append(...PLAYS.filter(([m]) => m !== (room ? 'practice' : 'together')).map(([m, icon]) => { const b = button('kind', () => { this.d.change({ [k]: m, ...(m === 'together' && !s.roomBots ? { roomBots: 4 } : {}) }); see(); }, sign(icon), el('span', '', say(m))); b.dataset.mode = m; if (m === s[k]) b.dataset.start = ''; return b; }));
     see(); return [kinds, el('div', 'choose', this.towns(() => s.map, (map) => this.d.change({ map })), rule, el('div', 'last', set, go))];
@@ -198,7 +203,7 @@ export class Menu {
   }
   private words(): Node[] {
     const w = weapon(this.shown), fact = (key: TextKey, v: string): HTMLElement => el('div', '', el('dt', '', say(key)), el('dd', '', v)), hits = w.pellets > 1 ? `${w.pellets} × ${w.damage}` : String(w.damage);
-    return [el('h2', '', w.name), el('p', 'lead', `${say(w.type)}. ${say(w.info)}`), el('dl', 'facts', fact('damage', hits), fact('magazine', String(w.mag)), fact('rate', number(60 / Math.max(w.interval, w.time.cycle ?? 0), 0)), fact('speed', `${number((w.speed * HU_MM) / 1000, 1)} ${{ kk: 'м/с', ru: 'м/с', en: 'm/s' }[language()]}`), w.zoom.length ? el('div', '', el('dt', '', say('scoped'))) : null), el('p', 'lead soft', say('rackNote')), ...(this.home === 'pause' ? [button('go', () => this.d.play(), say('resume'))] : [])];
+    return [el('h2', '', w.name), el('p', 'lead', `${say(w.type)}. ${say(w.info)}`), el('dl', 'facts', fact('damage', hits), fact('magazine', String(w.mag)), fact('rate', number(60 / Math.max(w.interval, w.time.cycle ?? 0), 0)), fact('speed', `${number((w.speed * HU_MM) / 1000, 1)} ${{ kk: 'м/с', ru: 'м/с', en: 'm/s' }[language()]}`)), this.home === 'pause' ? button('go', () => this.d.play(), say('resume')) : el('p', 'lead soft', say('rackNote'))];
   }
 }
 /** A mouse with the button that is meant. */

@@ -10,7 +10,7 @@ import { boardOf, fallOf, type FallLine, type Named } from './boardMath.ts';
 import { BoardView } from './boardView.ts';
 import { el, put } from './dom.ts';
 import { Lines, nameOf, sideOf } from './lines.ts';
-import { aimedAt, atLast, deedOf, endOf, foremost, linesOf, onScreen, rowsOf, wonBy, woundAt } from './matchMath.ts';
+import { aimedAt, atLast, endOf, foremost, linesOf, onScreen, rowsOf, wonBy, woundAt } from './matchMath.ts';
 import { SHOW } from './siegeMath.ts';
 import type { Mark } from './radar.ts';
 import { shape, sign } from './signs.ts';
@@ -37,7 +37,7 @@ export class MatchHud {
       case 'kill': this.line(fallOf(e, m.me)); if (e.who === m.me) { this.lost = m.me.kills < this.kills; this.by = { f: e.by, w: e.w }; this.from = this.t + (endOf(this.by, m.me) === 'bombedYou' ? SHOW : 0); } else if (e.by === m.me && !m.siege) this.tell(say('downed', nameOf(e.who))); break;
       case 'hurt': if (e.from) this.wound(woundAt(this.c.controls.yaw, m.player.pos, e.from), e.amount); break;
       case 'spawn': this.by = null; break;
-      case 'bomb': { const f = e.who, mine = f === m.me; if (!f) break; if (e.what === 'planted' || e.what === 'defused') this.feed.add(this.t, mine ? 'did' : '', sign(e.what === 'planted' ? 'bomb' : 'pliers'), el('b', `${this.side(f)} long`, say(deedOf(e.what, mine), nameOf(f)))); else if (e.what === 'taken' && mine && m.siege?.stage === 'hunt') this.tell(say('haveBomb')); else if (e.what === 'dropped' && !mine && m.me.team === ATTACK) this.tell(say('bombLies')); break; }
+      case 'bomb': { const f = e.who, mine = f === m.me; if (!f) break; if (e.what === 'taken' && mine && m.siege?.stage === 'hunt') this.tell(say('haveBomb')); else if (e.what === 'dropped' && !mine && m.me.team === ATTACK) this.tell(say('bombLies')); break; }
       case 'visit': this.feed.add(this.t, '', el('b', `${this.side(e.who)} long`, say(e.here ? 'cameIn' : 'wentOut', nameOf(e.who)))); break;
       case 'restart': this.feed.clear(); this.loud.clear(); break;
       default:

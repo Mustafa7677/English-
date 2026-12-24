@@ -32,14 +32,14 @@ export function plateOf(m: Field, s: Siege): Plate {
 export const SHOW = 1.3;
 /** The occasions on which something is called out over the picture. */
 export type News = 'ready' | 'planted' | 'over';
-/** `team`: the side in whose colour it stands; `note`: what is special about this round. */
-export interface Call { head: TextKey; line: TextKey; site: SiteId | null; team: number; note: TextKey | null; best: { name: string; me: boolean; feat: TextKey; n: number } | null }
+/** `team`: the side in whose colour it stands; `note`: what is special about this round, or who has planted the bomb; `whose`: the name that belongs into it. */
+export interface Call { head: TextKey; line: TextKey; site: SiteId | null; team: number; note: TextKey | null; whose: string; best: { name: string; me: boolean; feat: TextKey; n: number } | null }
 const FEAT = { falls: 'bestFalls', planted: 'bestPlanted', defused: 'bestDefused' } as const;
 /** `changed`: the player was on the other side before. */
 export function callOf(n: News, s: Siege, m: Match, changed: boolean): Call {
-  const { me } = m, attack = me.team === ATTACK, { goal } = m.rules, plain = { site: null, note: null, best: null };
+  const { me } = m, attack = me.team === ATTACK, { goal } = m.rules, plain = { site: null, note: null, whose: '', best: null };
   if (n === 'ready') return { ...plain, head: attack ? (changed ? 'nowAttack' : 'youAttack') : changed ? 'nowDefend' : 'youDefend', line: attack ? (s.bomb.by === me ? 'youCarry' : 'plantTask') : 'guardTask', team: me.team, note: s.wins.some((w) => w >= goal - 1) ? 'matchPoint' : s.fresh ? 'pistolRound' : !s.flipped && s.round === goal - 1 ? 'lastOfHalf' : null };
-  if (n === 'planted') return { ...plain, head: 'plantedAt', line: attack ? 'keepIt' : 'defuseIt', site: s.bomb.site, team: ATTACK };
+  if (n === 'planted') { const f = s.deed; return { ...plain, head: 'plantedAt', line: attack ? 'keepIt' : 'defuseIt', site: s.bomb.site, team: ATTACK, note: f && (f === me ? 'youPlanted' : 'hePlanted'), whose: f?.name ?? '' }; }
   const b = s.best, f = b && m.all.find((o) => o.id === b.who); return { ...plain, head: s.winner === ATTACK ? 'attWin' : 'defWin', line: s.cause === 'fallen' ? (s.winner === ATTACK ? 'defFell' : 'attFell') : s.cause === 'time' ? 'timeUp' : s.cause === 'blown' ? 'hasBlown' : 'hasDefused', team: s.winner, best: b && f ? { name: f.name, me: f === me, feat: FEAT[b.feat], n: b.n } : null };
 }
 

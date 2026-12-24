@@ -45,7 +45,7 @@ export class Stall {
     press(main, () => this.tap(x.id)); press(undo, () => this.back(x.id)); main.addEventListener('contextmenu', (e) => { e.preventDefault(); this.back(x.id); }); this.tiles.set(x.id, { root, main, undo, price, many }); return root;
   }
   private paint(o: Shown, x: Tile): void {
-    const has = x.why === 'have'; o.root.className = `ware${x.many ? ' has' : ''}${x.why === 'money' ? ' dear' : ''}${x.why === 'full' ? ' none' : ''}`; put(o.price, has ? say('whyHave') : cash(x.price)); o.price.classList.toggle('word', has); put(o.many, x.many > 1 ? `×${x.many}` : ''); o.undo.hidden = !x.back; o.main.setAttribute('aria-disabled', String(!tap(x))); o.main.title = x.why === 'money' ? say('whyMoney') : x.why === 'full' ? say('whyFull') : '';
+    const has = x.why === 'have'; o.root.className = `ware${x.many ? ' has' : ''}${x.why === 'money' ? ' dear' : ''}${x.why === 'full' ? ' none' : ''}`; if (!has) put(o.price, cash(x.price)); else if (!o.price.firstElementChild) o.price.replaceChildren(sign('check')); if (has) o.main.setAttribute('aria-description', say('whyHave')); else o.main.removeAttribute('aria-description'); put(o.many, x.many > 1 ? `×${x.many}` : ''); o.undo.hidden = !x.back; o.main.setAttribute('aria-disabled', String(!tap(x))); o.main.title = x.why === 'money' ? say('whyMoney') : x.why === 'full' ? say('whyFull') : '';
   }
   private of(id: Ware): Tile | undefined { return this.view?.columns.flatMap((c) => c.tiles).find((t) => t.id === id); }
   /** What is not possible: the thing that was meant shakes its head. */

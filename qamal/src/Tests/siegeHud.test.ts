@@ -4,7 +4,7 @@ import { ATTACK, DEFEND, turn } from '../Game/siege.ts';
 import { B } from '../Input/buttons.ts';
 import { v3 } from '../Physics/vec.ts';
 import { atRim } from '../UI/hudMath.ts';
-import { deedOf, endOf } from '../UI/matchMath.ts';
+import { endOf } from '../UI/matchMath.ts';
 import { apart, blipsOf, callOf, clock, plateOf, pointersOf, type Plate } from '../UI/siegeMath.ts';
 import { language, say, setLanguage } from '../UI/text.ts';
 import { weapon } from '../Weapons/defs.ts';
@@ -33,7 +33,7 @@ describe('what is called out', () => {
     const p = new Pilot({ goal: 13 }), { s, m } = p, note = (round: number, wins: [number, number], flipped: boolean): string | null => { s.round = round; s.wins = wins; s.flipped = flipped; return callOf('ready', s, m, false).note; };
     expect(note(1, [0, 0], false)).toBe('pistolRound'); expect(note(2, [1, 0], false)).toBeNull(); expect(note(12, [6, 5], false)).toBe('lastOfHalf'); expect(note(13, [5, 7], true)).toBe('pistolRound'); expect(note(20, [12, 7], true)).toBe('matchPoint'); expect(note(25, [12, 12], true)).toBe('matchPoint');
   });
-  it('that the bomb ticks, and what is to be done now', () => { const p = new Pilot().planted('A'), { s, m } = p; expect(callOf('planted', s, m, false)).toMatchObject({ head: 'plantedAt', site: 'A', line: 'keepIt', team: ATTACK }); turn(m.me); expect(callOf('planted', s, m, false).line).toBe('defuseIt'); });
+  it('that the bomb ticks, and what is to be done now', () => { const p = new Pilot().planted('A'), { s, m } = p; expect(callOf('planted', s, m, false)).toMatchObject({ head: 'plantedAt', site: 'A', line: 'keepIt', team: ATTACK }); expect(callOf('planted', s, m, false), 'and who has planted it').toMatchObject({ note: 'youPlanted', whose: m.me.name }); turn(m.me); expect(callOf('planted', s, m, false).line).toBe('defuseIt'); const q = new Pilot().go(), mate = q.side(ATTACK).find((f) => f !== q.m.me)!; q.s.bomb.by = mate; q.put(mate, q.at('B')).tick(); q.m.asleep = false; q.m.command = (f) => ({ buttons: f === mate ? B.USE : 0, pressed: 0, yaw: 90, pitch: 0, select: null }); q.wait(BOMB.plant + 0.2); expect(q.s.stage).toBe('ticking'); expect(callOf('planted', q.s, q.m, false)).toMatchObject({ note: 'hePlanted', whose: mate.name }); });
   it('which side has won a round and why', () => {
     const p = new Pilot().go(), { s, m } = p, says = (winner: number, cause: typeof s.cause): (string | number)[] => { s.winner = winner; s.cause = cause; const c = callOf('over', s, m, false); return [c.head, c.line, c.team]; };
     expect(says(ATTACK, 'fallen')).toEqual(['attWin', 'defFell', ATTACK]); expect(says(DEFEND, 'fallen')).toEqual(['defWin', 'attFell', DEFEND]); expect(says(DEFEND, 'time')).toEqual(['defWin', 'timeUp', DEFEND]); expect(says(ATTACK, 'blown')).toEqual(['attWin', 'hasBlown', ATTACK]); expect(says(DEFEND, 'defused')).toEqual(['defWin', 'hasDefused', DEFEND]);
@@ -67,8 +67,8 @@ describe('what the picture and the small map point out', () => {
 describe('words', () => {
   it('whoever falls through the bomb is told so', () => { const p = new Pilot(); expect(endOf({ f: null, w: weapon('resonator') }, p.m.me)).toBe('bombedYou'); expect(endOf({ f: null, w: null }, p.m.me)).toBe('fellFar'); });
   it('the player is spoken to, others are called by their name', () => {
-    const was = language(); setLanguage('kk'); expect(say(deedOf('planted', true), 'Алия')).toBe('Сіз бомбаны қойдыңыз'); expect(say(deedOf('defused', true), 'Алия')).toBe('Сіз бомбаны залалсыздандырдыңыз'); expect(say(deedOf('planted', false), 'Алия')).toBe('Алия бомбаны қойды'); expect(say(deedOf('defused', false), 'Алия')).toBe('Алия бомбаны залалсыздандырды');
-    for (const l of ['ru', 'en'] as const) { setLanguage(l); expect(say(deedOf('planted', true), 'Алия')).not.toContain('Алия'); } setLanguage(was);
+    const was = language(); setLanguage('kk'); expect(say('youPlanted', 'Алия')).toBe('Сіз бомбаны қойдыңыз'); expect(say('hePlanted', 'Алия')).toBe('Алия бомбаны қойды'); expect(say('bestDefused', 'Алия')).toContain('Алия');
+    for (const l of ['ru', 'en'] as const) { setLanguage(l); expect(say('youPlanted', 'Алия')).not.toContain('Алия'); } setLanguage(was);
   });
   it('all that is called out exists in three languages', () => {
     const was = language(), keys = ['youAttack', 'youDefend', 'nowAttack', 'nowDefend', 'youCarry', 'plantTask', 'guardTask', 'plantedAt', 'keepIt', 'defuseIt', 'attWin', 'defWin', 'attFell', 'defFell', 'timeUp', 'hasBlown', 'hasDefused', 'bombedYou', 'pistolRound', 'lastOfHalf', 'matchPoint'] as const;

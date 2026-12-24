@@ -32,6 +32,7 @@ const down = (p: Page): void => { p.m.hurt(p.m.me, 500, null, 'chest', null, v3(
 
 describe('a room with the bomb', () => {
   it('gives the bomb to a person, never to a bot that happens to stand where it lies at first', () => { for (const label of ['aaa', 'bcd', 'cdf', 'dgh', 'eij', 'fkl', 'gmn', 'hop']) { const r = new Room(), a = r.add(label, 'Алия', { ...RULES, bots: 8 }); a.m.enter(); r.wait(1.2); expect(a.m.me.team).toBe(1); expect(sg(a).bomb.by, label).toBe(a.m.me); } });
+  it('takes it from a bot again when a person comes in before the round, because they have looked at the page of the room first', () => { const r = new Room(), a = r.add('bcd', 'Алия', { ...RULES, bots: 8 }); r.wait(4); expect(sg(a).bomb.by?.kind).toBe('bot'); a.m.enter(); r.wait(0.4); expect(sg(a)).toMatchObject({ stage: 'ready', round: 1 }); expect(sg(a).bomb.by).toBe(a.m.me); r.wait(2); expect(words(a, 'taken'), 'only once').toBe(2); });
 
   it('has bots that make room for friends, and that take their places again when they go', () => {
     const r = new Room(), a = r.add('aaa', 'Алия', { ...RULES, bots: 9 }), b = r.add('bbb', 'Болат'); a.m.enter(); r.wait(0.5); expect([n(a, 1), n(a, 2), bots(a).length]).toEqual([5, 5, 9]); b.m.enter(); r.wait(0.6); expect(a.m.me.team).not.toBe(b.m.me.team); for (const p of [a, b]) expect([n(p, 1), n(p, 2), bots(p).length], p.m.me.name).toEqual([5, 5, 8]); expect(sg(a).round).toBe(1); const lost = (): void => { for (const f of a.m.people) if (f.kind === 'bot' && f.team !== a.m.me.team) a.m.hurt(f, 500, null, 'chest', null, v3(1, 0, 0)); down(b); r.wait(BOMB.shown + 1); };
@@ -96,6 +97,10 @@ describe('a room with the bomb', () => {
   it('goes on when the page that keeps the room is gone, with everything as it was', () => {
     const { r, a, b } = planted({ bots: 4 }), c = r.add('ccc', 'Сәуле'); r.wait(0.6); expect(plain(c)).toEqual(plain(a)); const bot = b.m.people.find((f) => f.kind === 'far' && f.id !== b.who('Алия').id && f.team === 2)!, fallen = a.who(bot.name); a.m.hurt(fallen, 500, null, 'chest', null, v3(1, 0, 0)); r.wait(0.6); expect(bot.dead).toBe(Infinity); const before = plain(b), left = sg(b).left; r.drop(a); r.wait(4.5); expect(b.m.keeper).toBe(true); expect(b.who(bot.name).kind).toBe('bot'); expect(bot.dead, 'whoever has fallen waits for the next round').toBe(Infinity); expect(plain(b)).toEqual(before); expect(plain(c)).toEqual(before); expect(sg(b).left).toBeLessThan(left - 4);
     r.wait(sg(b).left + 0.5); for (const p of [b, c]) { expect(sg(p)).toMatchObject({ stage: 'over', winner: 1, cause: 'blown' }); expect(words(p, 'blown')).toBe(1); } r.wait(BOMB.shown + 0.5); for (const p of [b, c]) { expect(sg(p)).toMatchObject({ round: 2, stage: 'ready' }); expect(p.m.all.every((f) => f.dead === 0 || f === c.m.me || f.name === 'Сәуле')).toBe(true); }
+  });
+
+  it('goes on with the same score when that page goes before a later round', () => {
+    const { r, a, b } = off({ bots: 4, goal: 6 }); for (const f of a.m.people) if (f.kind === 'bot' && f.team === 2) a.m.hurt(f, 500, null, 'chest', null, v3(1, 0, 0)); down(b); r.wait(BOMB.shown + 1); expect(sg(b)).toMatchObject({ stage: 'ready', round: 2, match: 1, wins: [1, 0] }); r.drop(a); r.wait(5); expect(b.m.keeper).toBe(true); expect(sg(b)).toMatchObject({ stage: 'ready', round: 2, match: 1, wins: [1, 0] }); r.wait(BOMB.ready); expect(sg(b)).toMatchObject({ stage: 'hunt', round: 2, match: 1, wins: [1, 0] });
   });
 
   it('lets the bomb fall where its carrier has fallen, has put it down or has left the room, and somebody else take it', () => {

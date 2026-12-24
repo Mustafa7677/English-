@@ -8,7 +8,7 @@ import { sign, type SignName } from './signs.ts';
 import { cash } from './stall.ts';
 import { say } from './text.ts';
 
-/** What stands above and below the table. */
+/** What stands above the table; `foot`: when it goes on. */
 export interface Frame { head: string; /** The player or their side has won. */ won: boolean; note: string; foot: string }
 const CAUSES: Readonly<Record<Cause, SignName>> = { fallen: 'skull', time: 'clock', blown: 'blast', defused: 'pliers' };
 const cell = (text: string | number, kind = ''): HTMLElement => el('td', kind, String(text));
@@ -18,7 +18,7 @@ export class BoardView {
   /** Draws it anew the next time in any case. */
   clear(): void { this.was = ''; }
   private changed(...all: unknown[]): boolean { const now = JSON.stringify(all); if (now === this.was) return false; this.was = now; return true; }
-  private fill(f: Frame, ...inside: HTMLElement[]): void { this.root.replaceChildren(...(f.head || f.note ? [el('header', '', el('h2', f.won ? 'won' : '', f.head), el('span', '', f.note))] : []), ...inside, ...(f.foot ? [el('p', 'foot', f.foot)] : [])); }
+  private fill(f: Frame, ...inside: HTMLElement[]): void { this.root.replaceChildren(...(f.head || f.note || f.foot ? [el('header', '', el('h2', f.won ? 'won' : '', f.head), f.foot ? el('p', 'foot', f.foot) : null, el('span', '', f.note))] : []), ...inside); }
 
   siege(b: Board, f: Frame): void {
     if (!this.changed(b, f)) return; this.root.className = 'board rounds'; const most = Math.max(b.half * 2, b.past.length), strip = el('ol', 'past', ...Array.from({ length: most }, (_, i) => { const p = b.past[i], e = el('li', p ? sideOf(p.side) : '', p ? sign(CAUSES[p.cause]) : null); if (i === b.half) e.classList.add('turn'); return e; })); strip.style.setProperty('--n', String(most));

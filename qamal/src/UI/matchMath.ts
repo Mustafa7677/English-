@@ -46,8 +46,6 @@ export function onScreen(c: CameraState, aspect: number, p: V3): { x: number; y:
 export function foremost(l: readonly { x: number; y: number; d: number }[], w: number, h: number): boolean[] {
   const on = l.map(() => false), first = l.map((_, i) => i).sort((a, b) => l[a]!.d - l[b]!.d); for (const i of first) on[i] = first.every((j) => !on[j] || Math.abs(l[j]!.x - l[i]!.x) >= w || Math.abs(l[j]!.y - l[i]!.y) >= h); return on;
 }
-/** What is said of whoever has planted or defused the bomb; `mine`: it was the player. */
-export const deedOf = (what: 'planted' | 'defused', mine: boolean): 'youPlanted' | 'youDefused' | 'hePlanted' | 'heDefused' => (what === 'planted' ? (mine ? 'youPlanted' : 'hePlanted') : mine ? 'youDefused' : 'heDefused');
 /** What to say to whoever has fallen. */
 export const endOf = (by: { f: Fighter | null; w: WeaponDef | null }, me: Fighter): 'downedBy' | 'ownNade' | 'bombedYou' | 'fellFar' => (by.f && by.f !== me ? 'downedBy' : by.w?.grenade ? 'ownNade' : by.w ? 'bombedYou' : 'fellFar');
 /** Whoever stands in the middle of the picture. `w` knows whether one point is seen from another. */
