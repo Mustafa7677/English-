@@ -3,7 +3,7 @@
   "id": "dauyl",
   "name": "DAUYL-762",
   "type": {"kk": "Мерген мылтығы", "ru": "Снайперская винтовка", "en": "Sniper rifle"},
-  "info": {"kk": "Дауылдай үздіксіз: мерген мылтығы, бірақ тоқтамай атады.", "ru": "Как буря: снайперская винтовка, которая бьёт без остановки.", "en": "Relentless as a storm: a sniper rifle that does not pause."},
+  "info": {"kk": "Дауылдай үздіксіз: бірінен соң бірін атады, бірақ өте қымбат.", "ru": "Как буря: бьёт без остановки, но стоит дорого.", "en": "Relentless as a storm: no pause between shots, but very expensive."},
   "class": "sniper",
   "slot": 1,
   "team": 0,

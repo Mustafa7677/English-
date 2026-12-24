@@ -3,7 +3,7 @@
   "id": "tulki",
   "name": "TULKI",
   "type": {"kk": "Тапанша", "ru": "Пистолет", "en": "Pistol"},
-  "info": {"kk": "Бөрінің жеңіл тапаншасы: оқжатары үлкен, атысы жылдам.", "ru": "Лёгкий пистолет Бөрі: ёмкий магазин и быстрый огонь.", "en": "Light Böri sidearm: deep magazine, quick follow-ups."},
+  "info": {"kk": "Бөрінің жеңіл қаруы: оқжатары үлкен, атысы жылдам.", "ru": "Лёгкое оружие Бөрі: ёмкий магазин и быстрый огонь.", "en": "Light Böri sidearm: deep magazine, quick follow-ups."},
   "class": "pistol",
   "slot": 2,
   "team": 1,

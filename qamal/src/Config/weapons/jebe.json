@@ -3,7 +3,7 @@
   "id": "jebe",
   "name": "JEBE",
   "type": {"kk": "Мерген мылтығы", "ru": "Снайперская винтовка", "en": "Sniper rifle"},
-  "info": {"kk": "Жеңіл мерген мылтығы: қозғалғыш мергенге арналған.", "ru": "Лёгкая снайперка для подвижного стрелка.", "en": "Light bolt-action for a mobile marksman."},
+  "info": {"kk": "Жеңіл: көп қозғалатын мергенге арналған.", "ru": "Лёгкая: для подвижного стрелка.", "en": "Light bolt-action for a mobile marksman."},
   "class": "sniper",
   "slot": 1,
   "team": 0,

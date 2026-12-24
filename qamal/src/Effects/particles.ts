@@ -10,10 +10,10 @@ export const GRAVITY = 800;
 export interface Grain {
   kind: number; p: V3; v: V3; /** Radius (width of a streak), HU, and its growth per second. */ size: number; grow: number; life: number;
   /** Radiance, and how much of what is behind is hidden: 0 adds light only. */ color: RGB; alpha: number; /** Share of the life spent fading in. */ rise: number;
-  /** Share of gravity. */ gravity: number; /** Speed lost per second. */ drag: number; spin: number; /** Height at which it stays lying. */ floor: number; /** Length of a streak, seconds of flight. */ trail: number;
+  /** Share of gravity. */ gravity: number; /** Speed lost per second. */ drag: number; spin: number; /** Height at which it stays lying. */ floor: number; /** Length of a streak, seconds of flight. */ trail: number; /** Where a streak ends that does not fly but stays between two places. */ to: V3 | null;
 }
 interface Live extends Grain { age: number; turn: number; seed: number; n: number }
-const PLAIN: Grain = { kind: KIND.PUFF, p: v3(), v: v3(), size: 1, grow: 0, life: 1, color: [1, 1, 1], alpha: 1, rise: 0.05, gravity: 0, drag: 0, spin: 0, floor: -Infinity, trail: 0.02 };
+const PLAIN: Grain = { kind: KIND.PUFF, p: v3(), v: v3(), size: 1, grow: 0, life: 1, color: [1, 1, 1], alpha: 1, rise: 0.05, gravity: 0, drag: 0, spin: 0, floor: -Infinity, trail: 0.02, to: null };
 
 export class Particles {
   readonly max: number; /** Per grain: place and size | far end and kind, or turn, seed and kind | colour times alpha and alpha. */ readonly a: Float32Array; readonly b: Float32Array; readonly c: Float32Array;
@@ -34,7 +34,7 @@ export class Particles {
   write(veil?: (p: V3) => number): number {
     const { a, b, c, live } = this; for (let i = 0; i < live.length; i++) {
       const g = live[i]!, o = i * 4, t = g.age / g.life, up = g.rise > 0 ? Math.min(1, t / g.rise) : 1, down = g.kind === KIND.CHIP ? Math.min(1, (1 - t) * 6) : (1 - t) ** 1.4, k = up * down;
-      if (g.kind === KIND.STREAK) { const s = Math.min(g.trail, g.age); a[o] = g.p.x - g.v.x * s; a[o + 1] = g.p.y - g.v.y * s; a[o + 2] = g.p.z - g.v.z * s; b[o] = g.p.x; b[o + 1] = g.p.y; b[o + 2] = g.p.z; } else { a[o] = g.p.x; a[o + 1] = g.p.y; a[o + 2] = g.p.z; b[o] = g.turn; b[o + 1] = g.seed; b[o + 2] = t; }
+      if (g.to) { a[o] = g.p.x; a[o + 1] = g.p.y; a[o + 2] = g.p.z; b[o] = g.to.x; b[o + 1] = g.to.y; b[o + 2] = g.to.z; } else if (g.kind === KIND.STREAK) { const s = Math.min(g.trail, g.age); a[o] = g.p.x - g.v.x * s; a[o + 1] = g.p.y - g.v.y * s; a[o + 2] = g.p.z - g.v.z * s; b[o] = g.p.x; b[o + 1] = g.p.y; b[o + 2] = g.p.z; } else { a[o] = g.p.x; a[o + 1] = g.p.y; a[o + 2] = g.p.z; b[o] = g.turn; b[o + 1] = g.seed; b[o + 2] = t; }
       a[o + 3] = g.size; b[o + 3] = g.kind; const w = veil ? veil(g.p) : 1, m = (g.alpha > 0 ? g.alpha * k : k) * w; c[o] = g.color[0] * m; c[o + 1] = g.color[1] * m; c[o + 2] = g.color[2] * m; c[o + 3] = g.alpha * k * w;
     }
     return live.length;

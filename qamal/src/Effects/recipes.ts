@@ -122,6 +122,18 @@ export function wick(p: V3, _light: RGB, r: Rng, _much: number, _floor: number, 
   const k = r.next(); add({ kind: KIND.GLOW, p: v3(p.x + r.range(-0.3, 0.3), p.y + r.range(-0.3, 0.3), p.z + r.range(0, 0.7)), v: v3(r.range(-3, 3), r.range(-3, 3), r.range(14, 26)), size: r.range(0.9, 1.7), life: r.range(0.09, 0.2), color: k > 0.7 ? [9, 5.2, 1.4] : [6.4, 2, 0.3], alpha: 0.2, rise: 0.1 });
 }
 
+/** How long a spark keeps one shape, seconds; its bright thread and the glow around it. */
+const HOLD = [0.03, 0.05] as const, THREAD: RGB = [15, 21, 33], AURA: RGB = [0.9, 2.4, 8];
+/** A spark jumps from one place to another: a jagged thread with a few dead ends, and drops of light where it arrives. It looks for another way whenever this is called. */
+export function bolt(a: V3, b: V3, r: Rng, much: number, add: Add): void {
+  const d = v3(b.x - a.x, b.y - a.y, b.z - a.z), len = Math.max(1, Math.hypot(d.x, d.y, d.z)), n = Math.max(3, Math.min(14, Math.round(len / 13))), dir = v3(d.x / len, d.y / len, d.z / len), u = norm(Math.abs(dir.z) < 0.9 ? v3(-dir.y, dir.x, 0) : v3(1, 0, 0)), w = cross(dir, u), life = r.range(...HOLD);
+  // a line is brighter at its end, so each piece is drawn there and back
+  const line = (p: V3, q: V3, k: number): void => { for (const [x, y] of [[p, q], [q, p]] as const) { add({ kind: KIND.STREAK, p: x, to: y, size: 0.3 * k, life, color: THREAD, alpha: 0, rise: 0 }); add({ kind: KIND.STREAK, p: x, to: y, size: 1.7 * k, life, color: AURA, alpha: 0, rise: 0 }); } }, step = (p: V3, x: number, y: number, z: number): V3 => v3(p.x + dir.x * x + u.x * y + w.x * z, p.y + dir.y * x + u.y * y + w.y * z, p.z + dir.z * x + u.z * y + w.z * z);
+  const knots = [a]; for (let i = 1; i < n; i++) { const far = Math.sin((i / n) * Math.PI) * Math.min(9, 2 + len * 0.06); knots.push(step(a, (len * i) / n, r.range(-far, far), r.range(-far, far))); } knots.push(b); for (let i = 1; i <= n; i++) line(knots[i - 1]!, knots[i]!, 1);
+  for (let i = r.int(1, 3); i > 0; i--) { let p = knots[r.int(1, n - 1)]!; for (let j = r.int(1, 3); j > 0; j--) { const q = step(p, r.range(1, 8), r.range(-7, 7), r.range(-7, 7)); line(p, q, 0.6); p = q; } }
+  add({ kind: KIND.GLOW, p: b, size: 9, life, color: [2.4, 5, 12], alpha: 0, rise: 0 }); for (let i = Math.max(2, Math.round(8 * much)); i > 0; i--) { const s = r.range(40, 190), o = around(v3(-dir.x, -dir.y, -dir.z), 1, r); add({ kind: KIND.STREAK, p: b, v: v3(o.x * s, o.y * s, o.z * s), size: r.range(0.1, 0.2), life: r.range(0.12, 0.35), color: [5, 9, 20], alpha: 0, gravity: 0.7, drag: 2, trail: 0.03, rise: 0 }); }
+}
+
 /** Flash and smoke of a shot, at the muzzle. */
 export function muzzleFire(p: V3, dir: V3, vel: V3, power: number, smoke: number, light: RGB, r: Rng, much: number, add: Add): void {
   if (power > 0) {

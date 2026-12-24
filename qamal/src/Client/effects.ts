@@ -3,7 +3,7 @@ import { Rng } from '../Engine/random.ts';
 import { Cases, type CaseKind } from '../Effects/cases.ts';
 import { MARK, Marks } from '../Effects/marks.ts';
 import { KIND, Particles } from '../Effects/particles.ts';
-import { breakPane, embers, erupt, explode, glare, hitDust, Loose, markOf, muzzleFire, smash, splash, trickle, wick } from '../Effects/recipes.ts';
+import { bolt, breakPane, embers, erupt, explode, glare, hitDust, Loose, markOf, muzzleFire, smash, splash, trickle, wick } from '../Effects/recipes.ts';
 import { Ripples } from '../Effects/ripples.ts';
 import { glowOf } from '../Effects/tongues.ts';
 import type { Blaze } from '../Game/flames.ts';
@@ -19,6 +19,7 @@ import type { LayerOf } from '../Rendering/meshBuffers.ts';
 import type { GameRenderer, PointLight } from '../Rendering/renderer.ts';
 import { SignView } from '../Rendering/signView.ts';
 import type { Flight, Impact } from '../Weapons/ballistics.ts';
+import { once } from '../Weapons/arms.ts';
 import type { WeaponDef } from '../Weapons/defs.ts';
 import type { FirstPerson } from './firstPerson.ts';
 
@@ -26,7 +27,9 @@ import type { FirstPerson } from './firstPerson.ts';
 const TRACER = { speed: 9000, length: 340 };
 interface Glow { p: V3; power: number; /** HU. */ far: number; tint: RGB }
 interface Flash extends Glow { age: number; /** Seconds. */ life: number }
-const FIRE: RGB = [30, 19, 9], WHITE: RGB = [30, 29, 27], EMBER: RGB = [30, 10, 2];
+const FIRE: RGB = [30, 19, 9], WHITE: RGB = [30, 29, 27], EMBER: RGB = [30, 10, 2], SPARK: RGB = [7, 14, 32];
+/** A stun gun: seconds for which its spark is seen, and between two of its shapes. */
+const ARC = 0.17, NEW = 0.028;
 /** Largest and smallest spot of soot under a blast, HU. */
 const SOOT = [52, 14] as const, PIT = 130;
 /** Whose shot it is, if not the player's: where the muzzle is and how the body moves. */
@@ -55,6 +58,7 @@ export class Effects {
 
   /** `by` tells about the weapon when it is somebody else's. */
   shot(w: WeaponDef, flights: readonly Flight[], tracer: boolean, by: Muzzle | null = null): void {
+    if (once(w)) { this.arcs.push({ from: () => by?.p ?? this.first.muzzle, to: { ...flights[0]!.end }, left: ARC, due: 0 }); return; }
     const m = by?.p ?? this.first.muzzle, s = by?.v ?? this.first.vel, d = flights[0]!.dir, scoped = !by && this.first.scope > 0.5; if (!scoped) { muzzleFire(m, d, s, w.fx.flash, w.fx.smoke, this.light(m), this.r, this.much * (by ? this.share(m) : 1), this.parts.add); if (w.fx.flash > 0) this.flashes.push({ p: ma(m, d, 10), power: w.fx.flash, age: 0, life: 0.05, far: 330, tint: FIRE }); }
     if (tracer) { const f = flights[0]!, a = by?.p ?? this.first.tracerFrom, l = sub(f.end, a), len = Math.hypot(l.x, l.y, l.z); if (len > 250) { const k = TRACER.speed / len; this.parts.add({ kind: KIND.STREAK, p: ma(a, l, 30 / len), v: v3(l.x * k, l.y * k, l.z * k), size: 0.42, life: Math.max(0.02, (len - 30) / TRACER.speed), color: [15, 9.5, 4], alpha: 0, trail: TRACER.length / TRACER.speed, rise: 0 }); } }
     let budget = 26; for (const f of flights) for (const i of f.impacts) if (budget-- > 0) this.impact(i.p, i.n, f.dir, i.surface, i.kind === 'body' ? i.body! : 0, flights.length > 1 ? 0.45 : i.kind === 'exit' ? 0.7 : 1, i.kind, w, i.wet);
@@ -95,7 +99,7 @@ export class Effects {
   /** Puts one of everything in front of the eyes. */
   rehearse(): void { const c = this.first.cam, f = forwardVec(c.pitch, c.yaw), p = ma(c, f, 60), n = v3(-f.x, -f.y, -f.z); for (const kind of Object.values(KIND)) this.parts.add({ kind, p, v: v3(), size: 1, life: 9, color: [1, 1, 1] }); for (const m of Object.values(MARK)) this.marks.add(p, n, m, 2, 0); for (const k of ['pistol', 'magnum', 'rifle', 'long', 'shell'] as const) this.cases.eject(k, p, n, v3(), this.r); }
   /** Takes away every trace of what happened. */
-  clear(): void { this.ripples.clear(); this.parts.clear(); this.marks.clear(); this.cases.clear(); this.glass.close(); this.dummies.clear(); this.flashes.length = 0; this.burning.clear(); }
+  clear(): void { this.ripples.clear(); this.parts.clear(); this.marks.clear(); this.cases.clear(); this.glass.close(); this.dummies.clear(); this.flashes.length = this.arcs.length = 0; this.burning.clear(); }
   /** Dust from under something that falls or lands. */
   puff(p: V3, surface: number, power: number): void { const l = this.light(v3(p.x, p.y, p.z + 6)), c: RGB = ['sand', 'dirt', 'grass'].includes(surfaceName(surface)) ? [0.6, 0.48, 0.32] : [0.52, 0.47, 0.4]; for (let i = Math.round(9 * this.much * Math.min(1.6, power)); i > 0; i--) { const a = this.r.range(0, 6.283), s = this.r.range(25, 85) * power; this.parts.add({ p: v3(p.x + Math.cos(a) * 5, p.y + Math.sin(a) * 5, p.z + 1), v: v3(Math.cos(a) * s, Math.sin(a) * s, this.r.range(4, 22)), size: this.r.range(2, 4), grow: this.r.range(9, 18), life: this.r.range(0.5, 1.1), color: [c[0] * l[0], c[1] * l[1], c[2] * l[2]], alpha: this.r.range(0.12, 0.26), drag: 3.4, spin: this.r.range(-1, 1), rise: 0.12 }); } }
 
@@ -116,9 +120,11 @@ export class Effects {
     const hand = this.first.flame, lit = air.shells.filter((s) => s.w.id === 'molotov'); if (!hand && !lit.length) { this.rag = 0; return; } this.rag += dt * WICK; for (; this.rag > 1; this.rag--) for (const s of lit) wick(s.body.pos, WHITE, this.r, 1, -Infinity, (g) => this.parts.add({ ...g, size: g.size! * 3, life: g.life! * 1.6 }));
     const wave = 1 + 0.18 * Math.sin(this.t * 19) + 0.1 * Math.sin(this.t * 43); if (hand) this.little.push({ p: hand, power: 0.05 * wave, far: 130, tint: FIRE }); for (const s of lit) this.little.push({ p: { ...s.body.pos }, power: 0.35 * wave, far: 260, tint: FIRE });
   }
-  private little: Glow[] = [];
+  private little: Glow[] = []; private arcs: { from: () => V3; to: V3; left: number; due: number }[] = [];
+  /** The spark of a stun gun, which looks for a new way all the time. */
+  private crackle(dt: number): void { for (const a of this.arcs) { a.left -= dt; if ((a.due -= dt) > 0) continue; a.due = NEW; const p = a.from(); bolt(p, a.to, this.r, this.much * this.share(p), this.parts.add); this.little.push({ p: v3((p.x + a.to.x) / 2, (p.y + a.to.y) / 2, (p.z + a.to.z) / 2 + 4), power: this.r.range(0.5, 1), far: 300, tint: SPARK }); } this.arcs = this.arcs.filter((a) => a.left > 0); }
   frame(dt: number): void {
-    this.t += dt; this.run(dt); this.little.length = 0; this.burn(dt); this.parts.step(dt); this.ripples.step(dt); for (let t = dt; t > 1e-6; t -= 1 / 60) this.cases.step(Math.min(t, 1 / 60)); this.lights.length = 0;
+    this.t += dt; this.run(dt); this.little.length = 0; this.burn(dt); this.parts.step(dt); this.crackle(dt); this.ripples.step(dt); for (let t = dt; t > 1e-6; t -= 1 / 60) this.cases.step(Math.min(t, 1 / 60)); this.lights.length = 0;
     // the graphics card takes few lights, so the nearest count
     this.flashes = this.flashes.filter((f) => f.age <= f.life); const all: Glow[] = [...this.flashes.map((f) => ({ ...f, power: (1 - f.age / (f.life * 1.2)) * f.power })), ...this.game.air.fires.flatMap((f) => { const g = glowOf(f, this.t); return g ? [{ ...g, tint: FIRE }] : []; }), ...this.little]; for (const f of this.flashes) f.age += dt;
     if (all.length > MOST_LIGHTS) all.sort((a, b) => this.off(a.p) / a.far - this.off(b.p) / b.far).splice(MOST_LIGHTS); for (const { p, power: k, far, tint: [r, g, b] } of all) this.lights.push({ x: p.x, y: p.y, z: p.z, radius: far, r: r * k, g: g * k, b: b * k }); this.g.setLights(this.lights);

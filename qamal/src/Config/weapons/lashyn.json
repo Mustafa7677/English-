@@ -3,7 +3,7 @@
   "id": "lashyn",
   "name": "LASHYN-556",
   "type": {"kk": "Көздеуіші бар автомат", "ru": "Автомат с прицелом", "en": "Scoped rifle"},
-  "info": {"kk": "Лашындай дәл: көздеуішімен алыстан қысқа-қысқа атуға ыңғайлы.", "ru": "Точен, как сокол: с прицелом удобен на дальних дистанциях.", "en": "Precise as a falcon: scoped and steady at long range."},
+  "info": {"kk": "Лашындай дәл: алыстан қысқа-қысқа атуға ыңғайлы.", "ru": "Точен, как сокол: удобен издалека короткими очередями.", "en": "Precise as a falcon: steady at long range in short bursts."},
   "class": "rifle",
   "slot": 1,
   "team": 2,

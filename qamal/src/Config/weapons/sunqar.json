@@ -3,7 +3,7 @@
   "id": "sunqar",
   "name": "SUNQAR-556",
   "type": {"kk": "Автомат", "ru": "Автомат", "en": "Assault rifle"},
-  "info": {"kk": "Қалқанның негізгі автоматы: дәл, тез және басқаруға жеңіл.", "ru": "Основной автомат Қалқан: точный, быстрый и послушный.", "en": "The main Qalqan rifle: precise, quick and easy to control."},
+  "info": {"kk": "Қалқанның негізгі қаруы: дәл, тез және басқаруға жеңіл.", "ru": "Основное оружие Қалқан: точное, быстрое и послушное.", "en": "The mainstay of Qalqan: precise, quick and easy to control."},
   "class": "rifle",
   "slot": 1,
   "team": 2,

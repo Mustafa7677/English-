@@ -6,8 +6,8 @@ import { lengthOf, scaleIn, sideView } from './sideView.ts';
 export class Gallery {
   private made = new Map<string, HTMLCanvasElement>(); private queue: string[]; private ids: readonly string[]; /** Width of a tile, CSS pixels. */ private tile = 0;
   constructor(ids: readonly string[]) { this.ids = ids; this.queue = []; }
-  /** Tells how wide a tile is; drawings for another width are made again. */
-  fit(tile: number): void { if (Math.abs(tile - this.tile) < 2) return; this.tile = tile; this.queue = [...this.ids]; }
+  /** Tells how wide a tile is; drawings that are too small for it, or far too large, are made again. */
+  fit(tile: number): void { if (tile < this.tile + 2 && tile > this.tile * 0.55) return; this.tile = tile; this.queue = [...this.ids]; }
   of(id: string): HTMLCanvasElement { let c = this.made.get(id); if (!c) { c = el('canvas'); c.width = c.height = 1; this.made.set(id, c); } return c; }
   /** Makes the next drawing. False when all are there. */
   work(): boolean {

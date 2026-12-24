@@ -35,7 +35,7 @@ function finish(o: Wave, level: number, out = 0.012): Wave {
 /** What the machine of a self-loading weapon adds to its shot. */
 const MECH: Record<string, readonly [number, Tone[], number]> = { pistol: [0.027, steel(2350, 0.018), 0.1], smg: [0.03, steel(1750, 0.02), 0.13], rifle: [0.036, steel(1240, 0.03), 0.14] };
 export function shot(s: SoundDef, r: Rng): Wave {
-  const dur = 0.42 + s.tail * 1.05, o = blank(dur), k = s.size, b = s.bright;
+  if (s.mech === 'arc') return arc(s, r); const dur = 0.42 + s.tail * 1.05, o = blank(dur), k = s.size, b = s.bright;
   hiss(o, 0, 0.014, r, 'high', 2400, 0.7, (t) => 1.5 * b * Math.exp(-t / 0.0017)); // the crack
   hiss(o, 0, 0.18 + 0.22 * k, r, 'low', (t) => 400 + (2400 + 8400 * b) * Math.exp(-t / (0.01 + 0.016 * k)), 0.8, (t) => 2.2 * Math.exp(-t / (0.026 + 0.044 * k))); // the gas
   thump(o, 0, 0.34, s.body * 2.2, s.body * 0.5, 0.02 + 0.012 * k, (t) => 1.7 * k * Math.exp(-t / (0.036 + 0.052 * k)));
@@ -45,6 +45,12 @@ export function shot(s: SoundDef, r: Rng): Wave {
   hiss(o, 0.016, dur - 0.02, r, 'low', (t) => 300 + 1500 * b * Math.exp(-t / 0.2), 0.6, (t) => 0.36 * s.tail * (1 - Math.exp(-t / 0.012)) * Math.exp(-t / (0.08 + 0.19 * s.tail)));
   const m = MECH[s.mech]; if (m) { tap(o, m[0], m[2] * 1.4, r, 4200); ring(o, m[0], m[1], m[2], r); }
   return finish(o, 0.55 + 0.42 * s.loud, 0.05);
+}
+/** A spark jumps over: the cap bursts off, and then it cracks on, some seventy times in a second, over a low hum. */
+function arc(s: SoundDef, r: Rng): Wave {
+  const go = 0.24 + s.tail, o = blank(go + 0.24), low = 68; hiss(o, 0, 0.02, r, 'high', 2600, 0.7, (t) => 1.3 * Math.exp(-t / 0.002)); hiss(o, 0, 0.09, r, 'band', (t) => s.body * 1.4 + 2600 * Math.exp(-t / 0.012), 0.7, (t) => 1.5 * Math.exp(-t / 0.018)); thump(o, 0, 0.12, s.body, s.body * 0.34, 0.016, (t) => 0.6 * Math.exp(-t / 0.024));
+  const loud = (t: number): number => (1 - Math.exp(-t / 0.012)) * (t < go ? 1 - 0.45 * (t / go) : 0.55 * Math.exp(-(t - go) / 0.02)); for (let t = 0.03; t < go; t += r.range(0.75, 1.35) / low) { const a = r.range(0.5, 1) * loud(t); hiss(o, t, 0.007, r, 'high', r.range(1900, 4200) * s.bright, 0.8, (x) => 2.4 * a * Math.exp(-x / 0.0013)); ring(o, t, [[r.range(2300, 4700), 0.002, 1], [r.range(780, 1300), 0.0017, 0.8]], a * 0.7, r); }
+  for (let i = 0; i < o.length; i++) { const t = i / RATE; o[i] = Math.tanh(1.8 * (o[i]! + 0.13 * loud(t) * Math.tanh(3 * Math.sin(TAU * low * 2 * t)))); } return finish(o, 0.55 + 0.3 * s.loud, 0.06);
 }
 export function dryClick(r: Rng): Wave { const o = blank(0.12); tap(o, 0.001, 0.5, r, 4600); ring(o, 0.001, steel(2300, 0.014), 0.6, r); return finish(o, 0.4); }
 

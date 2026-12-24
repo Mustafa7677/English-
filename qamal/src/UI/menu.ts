@@ -1,41 +1,41 @@
 /** The pages of the game: the first one, what is played and where, friends, weapons, settings, pause, and what is said when something goes wrong. */
 import { goalOf, LANGUAGES, RANGE, type Language, type Play, type Settings } from '../Client/settings.ts';
-import { HU_MM } from '../Config/index.ts';
 import { kitFor } from '../Game/kit.ts';
 import type { Mode, Rules } from '../Game/match.ts';
 import { NAME, tidy } from '../Game/names.ts';
 import { MAP_IDS, MAPS } from '../Maps/registry.ts';
 import { CODE, isCode } from '../Net/link.ts';
 import type { Guests } from '../Net/rooms.ts';
-import { weapon, WEAPONS } from '../Weapons/defs.ts';
+import { weapon } from '../Weapons/defs.ts';
 import { ATTACK, DEFEND } from '../Game/siege.ts';
 import { brand } from './bricks.ts';
 import { button, el } from './dom.ts';
 import { Gallery } from './gallery.ts';
 import { sideOf } from './lines.ts';
 import { benchesOf, type Bench, type Guest } from './lobby.ts';
+import { Outfit } from './outfit.ts';
+import { RACK, type View } from './outfitMath.ts';
 import { sign, type SignName } from './signs.ts';
 import { steer, type Way } from './steer.ts';
-import { language, number, percent, say, setLanguage, type TextKey } from './text.ts';
+import { number, percent, say, setLanguage, type TextKey } from './text.ts';
 
 export type Page = 'main' | 'side' | 'pause' | 'settings' | 'sign' | 'buttons' | 'rack' | 'maps' | 'bots' | 'friend' | 'rules' | 'room';
 /** Pages that are reached from another one than the first. */
 const PARENT: Partial<Record<Page, Page>> = { rules: 'friend', sign: 'settings', buttons: 'settings' };
-const TITLE: Partial<Record<Page, TextKey>> = { side: 'chooseSide', settings: 'settings', sign: 'signIn', rack: 'weapons', maps: 'town', rules: 'roomRules', room: 'room' };
+const TITLE: Partial<Record<Page, TextKey>> = { side: 'chooseSide', settings: 'settings', sign: 'signIn', rack: 'loadout', maps: 'town', rules: 'roomRules', room: 'room' };
 /** What stands in the bar before one plays. */
-const TABS: readonly (readonly [Page, TextKey])[] = [['bots', 'modes'], ['friend', 'friends'], ['rack', 'weapons'], ['settings', 'settings']];
+const TABS: readonly (readonly [Page, TextKey])[] = [['bots', 'modes'], ['friend', 'friends'], ['rack', 'loadout'], ['settings', 'settings']];
 /** The room with friends, or the way there. */
 export interface Hall { code: string; /** This page has opened it. */ mine: boolean; state: 'going' | 'empty' | 'open' | 'failed'; /** What went wrong. */ why: TextKey | null; rules: Rules | null; people: Guest[]; /** This page keeps the room, so it can begin a new round. */ keeper: boolean; /** The match with the bomb has not begun yet. */ warm: boolean }
 /** What the pages can ask for. */
 export interface Deeds {
   /** Goes on with what was played. */ play(): void; /** Begins what was chosen, in the town that was chosen; with the bomb it asks for the side first. */ fight(): void; /** Begins on this side; 0 leaves it to chance. */ pick(side: number): void; /** In a room: the side on which the player would like to play. */ stand(side: number): void; again(): void; /** Back to the first page; the match is over. */ leave(): void;
-  take(id: string): void; /** The rules of what is played choose the weapons, so the rack is of no use. */ issued(): boolean; change(s: Partial<Settings>): void; /** In rounds with the bomb: whether the player goes over to the other side, and a way to change that. */ side(): { other: boolean; turn(): void } | null; /** The same for a timeout of the own side: how many are left, whether the player has asked for one, and whether nobody else has to agree. */ rest(): { left: number; asked: boolean; alone: boolean; turn(): void } | null; /** Loads the town anew with another picture quality. */ apply(): void; reload(): void;
+  take(id: string): void; /** The rules of what is played choose the weapons, so the rack is of no use. */ issued(): boolean; change(s: Partial<Settings>): void; /** In rounds with the bomb: whether the player goes over to the other side, and a way to change that. */ side(): { /** The one on which the player is. */ team: number; other: boolean; turn(): void } | null; /** The same for a timeout of the own side: how many are left, whether the player has asked for one, and whether nobody else has to agree. */ rest(): { left: number; asked: boolean; alone: boolean; turn(): void } | null; /** Loads the town anew with another picture quality. */ apply(): void; reload(): void;
   /** Goes to full screen or back; false if that is refused here. */ full(): Promise<boolean>; isFull(): boolean; /** There is a screen to fill: the game does not run as an app of its own that has all of it. */ canFull(): boolean; signal(kind: 'press' | 'hover'): void; /** Lets the player move the buttons for fingers, or ends that. */ arrange(on: boolean): void; /** What is played. */ now(): 'practice' | 'match';
   /** The town that is there. */ town(): string; /** Takes everybody in the room to another one, then shows the page `back`. */ travel(id: string, back: Page): void;
   /** Enters the room with this code, or opens it, a new one if there is no code. */ meet(code: string | null, mine: boolean): void; /** Goes out of the room before playing. */ part(): void; hall(): Hall | null; /** Sends a friend the address of the room; true if it was only copied. Nothing where friends cannot open it. */ share: (() => Promise<boolean>) | null; /** Ties a button to the sheet for inviting friends to the page; gives what a press has to do. Nothing where everybody can open the page. */ invite(at: HTMLElement, change: (g: Guests) => void): (() => void) | null;
   signed(): boolean; /** True if name and word belong together. */ signIn(name: string, word: string): Promise<boolean>; signOut(): void;
 }
-const PRIMARIES = WEAPONS.filter((w) => w.slot === 1).map((w) => w.id), SIDEARMS = WEAPONS.filter((w) => w.slot === 2).map((w) => w.id);
 export const LEVEL_NAMES: readonly TextKey[] = ['easy', 'middling', 'hard', 'pro'];
 /** All that can be played, in the order in which it is offered, and the sign of each. */
 const PLAYS: readonly (readonly [Play, SignName])[] = [['bomb', 'bomb'], ['teams', 'people'], ['together', 'shield'], ['free', 'duel'], ['race', 'steps'], ['snipers', 'scope'], ['practice', 'target']];
@@ -51,12 +51,12 @@ const mark = (box: HTMLElement, key: string, value: string): void => box.querySe
 const group = (name: string, about: TextKey, ...inside: Node[]): HTMLElement => { const g = el('div', name, ...inside); g.setAttribute('role', 'group'); g.setAttribute('aria-label', say(about)); return g; };
 
 export class Menu {
-  readonly root = el('main', 'menu'); readonly gallery = new Gallery([...PRIMARIES, ...SIDEARMS]); page: Page | 'trouble' | null = null; /** The weapon that is looked at. */ shown = '';
+  readonly root = el('main', 'menu'); readonly gallery = new Gallery([...RACK.primary, ...RACK.sidearm]); readonly outfit: Outfit; page: Page | 'trouble' | null = null;
   /** Settings as they were when the town was loaded. */ loaded: Settings['quality'] = 'auto';
   private s: Settings; private d: Deeds; private touch: boolean; private home: 'main' | 'pause' | 'room' = 'main'; /** The code that was typed last. */ code = ''; /** Looks again at what others change. */ look: () => void = () => {}; /** The town that is looked at by whoever keeps a room, and the page from which one came there. */ private place = ''; private from: Page = 'room'; /** The page from which one came to choose a side. */ private before: Page = 'main'; /** Why another town could not be reached. */ sorry: TextKey | null = null; private invite: HTMLButtonElement | null = null; private guests: Guests = null; private word = el('p', 'notice'); private quiet = 0;
 
   constructor(settings: Settings, deeds: Deeds, touch: boolean) {
-    this.s = settings; this.d = deeds; this.touch = touch; this.root.hidden = true; this.word.setAttribute('role', 'status'); const { root } = this;
+    this.s = settings; this.d = deeds; this.touch = touch; this.outfit = new Outfit(settings, deeds, this.gallery); this.outfit.onSize = () => this.fit(); this.root.hidden = true; this.word.setAttribute('role', 'status'); const { root } = this;
     root.addEventListener('pointerover', (e) => { const b = (e.target as Element).closest('button'); if (b && e.pointerType === 'mouse' && !b.contains(e.relatedTarget as Node | null)) deeds.signal('hover'); }); root.addEventListener('click', (e) => { if ((e.target as Element).closest('button')) deeds.signal('press'); });
     addEventListener('keydown', (e) => this.key(e)); const b = button('row tall', () => ask?.()), ask = deeds.invite(b, (g) => { this.guests = g; this.offer(); }); if (ask) { this.invite = b; this.offer(); }
   }
@@ -72,7 +72,7 @@ export class Menu {
 
   show(page: Page): void {
     this.look = () => {}; if (page === 'main' || page === 'pause' || page === 'room') this.home = page; const was = this.page, back = was && was !== 'trouble' && was !== this.home ? was : null; this.speak(); this.turn(page); this.root.hidden = page === 'buttons'; if (page === 'buttons') return;
-    this.fill(page, page === 'settings' ? this.settings() : page === 'sign' ? this.sign() : page === 'rack' ? this.weapons() : page === 'maps' ? this.maps() : page === 'bots' || page === 'rules' ? this.match(page === 'rules') : page === 'friend' ? this.friend() : page === 'room' ? this.room() : page === 'pause' ? this.pause() : page === 'side' ? this.choose() : this.first(), page === 'pause' ? null : this.top(page));
+    this.fill(page, page === 'settings' ? this.settings() : page === 'sign' ? this.sign() : page === 'rack' ? this.outfit.open(this.home === 'pause' ? this.d.side()?.team ?? 0 : null, () => (this.home === 'pause' ? button('go', () => this.d.play(), say('resume')) : null)) : page === 'maps' ? this.maps() : page === 'bots' || page === 'rules' ? this.match(page === 'rules') : page === 'friend' ? this.friend() : page === 'room' ? this.room() : page === 'pause' ? this.pause() : page === 'side' ? this.choose() : this.first(), page === 'pause' ? null : this.top(page));
     this.fit(); this.look(); if (this.sorry) { this.tell(say(this.sorry)); this.sorry = null; }
     // back from a page: to the button that led there; else to what is chosen or leads on. A finger needs no place to start from
     const { root } = this, up = back !== null && (page === this.home || this.up(back) === page), at = up ? root.querySelector<HTMLElement>(`.page [data-to=${back}]`) ?? root.querySelector<HTMLElement>(`[data-to=${back}]`) : root.querySelector<HTMLElement>('[data-start]') ?? root.querySelector<HTMLElement>('.go') ?? root.querySelector<HTMLElement>('.page button'); if (up || !this.touch) at?.focus({ preventScroll: true });
@@ -82,7 +82,7 @@ export class Menu {
   /** Says something for a moment, over whatever page there is. */
   private tell(text: string): void { clearTimeout(this.quiet); this.word.textContent = text; this.root.append(this.word); this.quiet = window.setTimeout(() => this.word.remove(), STAYS); }
   /** The page is new, or the screen has another shape. In a row of towns that is wider than the screen the chosen one comes to the middle; a field in which somebody types stays in sight when the keyboard takes its part. */
-  fit(): void { const tile = this.root.querySelector<HTMLElement>('.gun'); if (tile?.clientWidth) this.gallery.fit(tile.clientWidth); const town = this.root.querySelector('.town[aria-pressed=true]'), row = town?.parentElement; if (row) { const a = town!.getBoundingClientRect(), b = row.getBoundingClientRect(); row.scrollLeft += a.left + a.width / 2 - b.left - b.width / 2; } const at = document.activeElement; if (at instanceof HTMLInputElement && at.matches('[type=text], [type=password], :not([type])')) at.scrollIntoView({ block: 'nearest' }); }
+  fit(): void { const tile = this.root.querySelector<HTMLElement>('.gun'); if (tile?.clientWidth) { this.gallery.fit(tile.clientWidth); this.outfit.measure(); } const town = this.root.querySelector('.town[aria-pressed=true]'), row = town?.parentElement; if (row) { const a = town!.getBoundingClientRect(), b = row.getBoundingClientRect(); row.scrollLeft += a.left + a.width / 2 - b.left - b.width / 2; } const at = document.activeElement; if (at instanceof HTMLInputElement && at.matches('[type=text], [type=password], :not([type])')) at.scrollIntoView({ block: 'nearest' }); }
   hide(): void { this.turn(null); this.root.hidden = true; }
   /** `why`: the reason in the words of the machine, so that a picture of the screen tells enough to repair it. */
   trouble(key: TextKey, why = ''): void { this.turn('trouble'); this.speak(); this.root.hidden = false; const p = el('p', 'lead', say(key)); p.setAttribute('role', 'alert'); this.fill('trouble', [el('section', 'panel', p, button('go', () => this.d.reload(), say('reload')), why ? el('p', 'why', why) : null, this.tongues(() => this.trouble(key, why)))], null); }
@@ -112,7 +112,7 @@ export class Menu {
     card.dataset.to = 'bots'; go.dataset.to = 'side'; go.dataset.start = ''; return [el('h1', 'unseen', 'ҚАМАЛ'), card, go];
   }
   private pause(): (Node | null)[] {
-    const hall = this.d.hall(), full = this.screen('row'), side = el('section', 'panel', el('h2', '', townName(this.d.town())), el('p', 'lead', hall ? say('goesOn', hall.code) : say('paused')), button('go', () => this.d.play(), say('resume')), el('div', 'rows', this.sides(), this.breath(), hall?.keeper ? this.road() : null, this.d.issued() ? null : this.row('weapons', () => this.show('rack'), this.arms(), 'rack'), this.row('settings', () => this.show('settings'), '', 'settings'), full, hall && !hall.keeper ? null : this.row('again', () => this.d.again(), '', 'again'), this.row(hall ? 'leaveRoom' : this.d.now() === 'match' ? 'leaveMatch' : 'toFirst', () => this.d.leave(), '', 'leave'))); return [side, this.touch ? null : this.keys()];
+    const hall = this.d.hall(), full = this.screen('row'), side = el('section', 'panel', el('h2', '', townName(this.d.town())), el('p', 'lead', hall ? say('goesOn', hall.code) : say('paused')), button('go', () => this.d.play(), say('resume')), el('div', 'rows', this.sides(), this.breath(), hall?.keeper ? this.road() : null, this.d.side() ? this.row('loadout', () => this.show('rack'), '', 'rack') : this.d.issued() ? null : this.row('weapons', () => this.show('rack'), this.arms(), 'rack'), this.row('settings', () => this.show('settings'), '', 'settings'), full, hall && !hall.keeper ? null : this.row('again', () => this.d.again(), '', 'again'), this.row(hall ? 'leaveRoom' : this.d.now() === 'match' ? 'leaveMatch' : 'toFirst', () => this.d.leave(), '', 'leave'))); return [side, this.touch ? null : this.keys()];
   }
   /** Goes over to the other side with the next round. */
   private sides(): HTMLElement | null { const s = this.d.side(); if (!s) return null; const b = this.row('changeSides', () => { s.turn(); this.show('pause'); }, s.other ? say('fromNext') : '', 'side'); b.setAttribute('aria-pressed', String(s.other)); return b; }
@@ -206,18 +206,6 @@ export class Menu {
   private bench(b: Bench): Node[] {
     const over = b.free ? button('over', () => { this.d.stand(b.team); this.look(); }, say('comeOver')) : null; if (over) over.dataset.side = String(b.team);
     return [el('h3', '', el('b', '', say(b.team === ATTACK ? 'att' : 'def')), el('span', '', `${b.people} / ${b.seats.length}`)), el('ol', 'seats', ...b.seats.map((p) => (p ? el('li', `${p.me ? 'mine ' : ''}${p.mood}`, sign(p.mood === 'isReady' ? 'check' : b.team === ATTACK ? 'att' : 'def'), el('b', '', p.name || say(p.me ? 'you' : 'friend')), el('span', '', say(p.mood))) : el('li', 'bot', sign(b.team === ATTACK ? 'att' : 'def'), el('span', '', say('botSeat')))))), ...(over ? [over] : [])];
-  }
-
-  // ---------------------------------------------------------------- weapons
-  /** All weapons side by side; the words about the one that was touched last stand beside them. */
-  private weapons(): Node[] {
-    if (![this.s.primary, this.s.sidearm].includes(this.shown)) this.shown = this.s.primary; const about = el('section', 'panel'), box = el('div', 'guns'), see = (): void => { box.querySelectorAll<HTMLElement>('.gun').forEach((g) => { const { id } = g.dataset; g.setAttribute('aria-pressed', String(id === this.s.primary || id === this.s.sidearm)); g.classList.toggle('seen', id === this.shown); }); about.replaceChildren(...this.words()); };
-    const tile = (id: string): HTMLButtonElement => { const b = button('gun', () => { this.shown = id; this.d.take(id); see(); }, this.gallery.of(id), el('span', '', weapon(id).name)); b.dataset.id = id; if (id === this.shown) b.dataset.start = ''; return b; };
-    box.append(el('h3', '', say('primary')), ...PRIMARIES.map(tile), el('h3', '', say('sidearm')), ...SIDEARMS.map(tile)); see(); return [box, about];
-  }
-  private words(): Node[] {
-    const w = weapon(this.shown), fact = (key: TextKey, v: string): HTMLElement => el('div', '', el('dt', '', say(key)), el('dd', '', v)), hits = w.pellets > 1 ? `${w.pellets} × ${w.damage}` : String(w.damage);
-    return [el('h2', '', w.name), el('p', 'lead', `${say(w.type)}. ${say(w.info)}`), el('dl', 'facts', fact('damage', hits), fact('magazine', String(w.mag)), fact('rate', number(60 / Math.max(w.interval, w.time.cycle ?? 0), 0)), fact('speed', `${number((w.speed * HU_MM) / 1000, 1)} ${{ kk: 'м/с', ru: 'м/с', en: 'm/s' }[language()]}`)), this.home === 'pause' ? button('go', () => this.d.play(), say('resume')) : el('p', 'lead soft', say('rackNote'))];
   }
 }
 /** A mouse with the button that is meant. */

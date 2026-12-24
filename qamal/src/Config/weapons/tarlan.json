@@ -3,7 +3,7 @@
   "id": "tarlan",
   "name": "TARLAN",
   "type": {"kk": "Автомат", "ru": "Автомат", "en": "Assault rifle"},
-  "info": {"kk": "Бөрінің арзан әрі сенімді автоматы.", "ru": "Недорогой и надёжный автомат Бөрі.", "en": "Cheap and dependable Böri rifle."},
+  "info": {"kk": "Бөрінің арзан әрі сенімді қаруы.", "ru": "Недорогое и надёжное оружие Бөрі.", "en": "Cheap and dependable, a favourite of Böri."},
   "class": "rifle",
   "slot": 1,
   "team": 1,

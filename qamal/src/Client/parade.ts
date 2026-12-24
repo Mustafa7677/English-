@@ -41,6 +41,8 @@ export function shotOf(town: string, aspect: number, t: number, both = false): S
   const [x, y, z, way] = spot(town), yaw = way + 3 * Math.sin(t * 0.16), d = forwardVec(0, yaw), fov = Math.max(ANGLE, (2 * Math.atan(HALF / aspect / FAR)) / DEG), pitch = (Math.atan(TOP * Math.tan((fov / 2) * DEG)) - Math.atan((TALL - HIGH) / FAR)) / DEG;
   return { x: x - d.x * FAR, y: y - d.y * FAR, z: z + HIGH, yaw, pitch, roll: 0, fov, mid: aspect > 1.5 && !both ? 0.16 : 0 };
 }
+/** Where the lens has to look so that one of the two, 0 or 1, stands at this place of the screen: -1 at its left edge to 1 at the right one, as `mid` is. */
+export const midFor = (who: number, x: number, s: Pick<Shot, 'fov'>, aspect: number): number => x - STAND[who]![0] / (FAR * Math.tan((s.fov / 2) * DEG) * aspect);
 /** Where the two stand and which way they face. */
 export function standsOf(town: string): (V3 & { yaw: number })[] { const [x, y, z, way] = spot(town), d = forwardVec(0, way); return STAND.map(([side, turn]) => ({ x: x + d.y * side, y: y - d.x * side, z, yaw: way + 180 + turn })); }
 

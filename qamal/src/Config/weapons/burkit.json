@@ -3,7 +3,7 @@
   "id": "burkit",
   "name": "BURKIT-545",
   "type": {"kk": "Көздеуіші бар автомат", "ru": "Автомат с прицелом", "en": "Scoped rifle"},
-  "info": {"kk": "Бүркіттей қырағы: көздеуіші бар, сауыт оған кедергі емес.", "ru": "Зорок, как беркут: с прицелом, и броня ему не помеха.", "en": "Sharp-eyed as a golden eagle: scoped, and armour does not stop it."},
+  "info": {"kk": "Бүркіттей қырағы: алыстан да дәл, сауыт оған кедергі емес.", "ru": "Зорок, как беркут: точен издалека, и броня ему не помеха.", "en": "Sharp-eyed as a golden eagle: accurate from afar, and armour does not stop it."},
   "class": "rifle",
   "slot": 1,
   "team": 1,

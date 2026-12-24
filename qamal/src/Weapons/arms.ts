@@ -47,7 +47,7 @@ export interface ArmsContext {
 /** From here on a number asks for one kind of grenade. */
 export const KIND = 100;
 /** It has one charge, and nothing loads it again. */
-const once = (w: WeaponDef): boolean => w.class === 'taser';
+export const once = (w: WeaponDef): boolean => w.class === 'taser';
 /** What to ask for to get this weapon. The stun gun shares the key of the blade and lies right behind it. */
 export const codeOf = (w: WeaponDef): number => (w.grenade ? KIND + w.n : w.slot + (once(w) ? 0.5 : 0));
 /** A throw from below, and the share of the motion after which the grenade is out of the hand. */

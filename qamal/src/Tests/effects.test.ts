@@ -3,7 +3,7 @@ import { Rng } from '../Engine/random.ts';
 import { Cases } from '../Effects/cases.ts';
 import { Marks, MARK } from '../Effects/marks.ts';
 import { KIND, Particles, type Grain } from '../Effects/particles.ts';
-import { breakPane, embers, erupt, explode, glare, hitDust, Loose, markOf, smash, splash, wick } from '../Effects/recipes.ts';
+import { bolt, breakPane, embers, erupt, explode, glare, hitDust, Loose, markOf, smash, splash, wick } from '../Effects/recipes.ts';
 import { hazeOf } from '../Effects/haze.ts';
 import { Cloud } from '../Game/smoke.ts';
 import { weapon } from '../Weapons/defs.ts';
@@ -23,6 +23,14 @@ describe('particles', () => {
   it('fade out softly', () => { const p = new Particles(5); p.add({ life: 1, color: [1, 1, 1], alpha: 0.8 }); run(p, 0.5); p.write(); const mid = p.c[3]!; run(p, 0.45); p.write(); expect(mid).toBeGreaterThan(0.2); expect(p.c[3]).toBeLessThan(mid * 0.35); });
   it('are dimmed by what hangs before them', () => { const p = new Particles(5); for (const x of [0, 100]) p.add({ life: 1, p: v3(x, 0, 0), color: [2, 2, 2], alpha: 1, rise: 0 }); p.write(); const free = [...p.c.slice(0, 8)]; p.write((q) => (q.x > 50 ? 0.25 : 1)); expect([...p.c.slice(0, 4)]).toEqual(free.slice(0, 4)); for (let i = 4; i < 8; i++) expect(p.c[i]).toBeCloseTo(free[i]! * 0.25, 5); });
   it('stretch a streak behind its head', () => { const p = new Particles(5); p.add({ kind: KIND.STREAK, life: 1, v: v3(1000, 0, 0), trail: 0.1 }); run(p, 0.2); p.write(); expect(p.b[0]! - p.a[0]!).toBeCloseTo(100, 0); expect(p.b[0]).toBeCloseTo(200, -1); expect(p.b[7 - 4]).toBe(KIND.STREAK); });
+  it('can be a line that stays between two places', () => { const p = new Particles(5); p.add({ kind: KIND.STREAK, life: 1, p: v3(1, 2, 3), to: v3(40, 50, 60), rise: 0 }); p.write(); expect([...p.a.slice(0, 3), ...p.b.slice(0, 3)]).toEqual([1, 2, 3, 40, 50, 60]); run(p, 0.3); p.write(); expect([...p.a.slice(0, 3), ...p.b.slice(0, 3)]).toEqual([1, 2, 3, 40, 50, 60]); p.add({ kind: KIND.STREAK, life: 2, p: v3(9, 9, 9), v: v3(100, 0, 0), trail: 0.1 }); run(p, 0.9); p.write(); expect(p.b[0]! - p.a[0]!, 'the next one flies again').toBeCloseTo(10, 0); });
+});
+
+describe('the spark of a stun gun', () => {
+  const A = v3(10, 0, 50), B = v3(150, 60, 40), of = (seed: number, much = 1): Grain[] => { const l: Grain[] = []; bolt(A, B, new Rng(seed), much, (x) => l.push(x as Grain)); return l; }, off = (p: V3): number => { const d = v3(B.x - A.x, B.y - A.y, B.z - A.z), k = dot(v3(p.x - A.x, p.y - A.y, p.z - A.z), d) / dot(d, d); return Math.hypot(p.x - A.x - d.x * k, p.y - A.y - d.y * k, p.z - A.z - d.z * k); }, same = (a: V3, b: V3): boolean => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) < 1e-6;
+  it('leads from the muzzle to what it meets without a gap', () => { const l = of(1).filter((x) => x.kind === KIND.STREAK && x.to); let at = A, n = 0; while (!same(at, B) && n++ < 60) { const next = l.find((x) => same(x.p, at) && dot(v3(x.to!.x - at.x, x.to!.y - at.y, x.to!.z - at.z), v3(B.x - A.x, B.y - A.y, B.z - A.z)) > 0); expect(next, `after ${n} pieces`).toBeDefined(); at = next!.to!; } expect(same(at, B)).toBe(true); expect(n).toBeGreaterThan(6); });
+  it('is jagged, blue, and another one every time, but keeps near the straight line', () => { const l = of(2).filter((x) => x.to), far = l.map((x) => off(x.p)); expect(Math.max(...far)).toBeGreaterThan(2.5); expect(Math.max(...far)).toBeLessThan(26); for (const x of l) { expect(x.color[2]).toBeGreaterThan(x.color[0] * 1.4); expect(x.life).toBeLessThan(0.09); } expect(of(3).map((x) => x.p)).not.toEqual(of(2).map((x) => x.p)); });
+  it('ends in sparks that fall, fewer on weak machines', () => { const fly = (much: number): Grain[] => of(4, much).filter((x) => !x.to && x.kind === KIND.STREAK); expect(fly(1).length).toBeGreaterThan(5); expect(fly(0.4).length).toBeLessThan(fly(1).length); for (const x of fly(1)) { expect(Math.hypot(x.p.x - B.x, x.p.y - B.y, x.p.z - B.z)).toBeLessThan(6); expect(x.gravity).toBeGreaterThan(0.3); } });
 });
 
 describe('what a bullet throws up', () => {

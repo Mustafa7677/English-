@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Figure } from '../Animation/figure.ts';
 import { Xf } from '../Animation/xf.ts';
-import { Parade, shotOf, standsOf, type Shot } from '../Client/parade.ts';
+import { midFor, Parade, shotOf, standsOf, type Shot } from '../Client/parade.ts';
 import type { Dolls } from '../Client/crowd.ts';
 import { Arena } from '../Game/arena.ts';
 import { loadMap, MAP_IDS } from '../Maps/registry.ts';
@@ -39,6 +39,7 @@ describe('the two who stand behind the menu', () => {
   });
   it('leave the left side of a wide window to the words', () => { for (const a of [1.78, 2.6]) for (const s of standsOf('sarai')) expect(seenAt(shotOf('sarai', a, 0), a, v3(s.x, s.y, s.z + 44))[0]).toBeGreaterThan(-0.25); });
   it('stand on both sides of the middle where one chooses between them, whatever shape the window has', () => { for (const id of MAP_IDS) for (const a of SHAPES) for (let t = 0; t < 60; t += 5) { const c = shotOf(id, a, t, true), [att, def] = standsOf(id).map((s) => seenAt(c, a, v3(s.x, s.y, s.z + 44))[0]); expect(att, `${id} ${a}`).toBeLessThan(-0.1); expect(att).toBeGreaterThan(-0.75); expect(def, `${id} ${a}`).toBeGreaterThan(0.1); expect(def).toBeLessThan(0.75); } });
+  it('can be brought one at a time to where the page leaves room', () => { for (const a of SHAPES.filter((x) => x > 1)) for (const t of [0, 7, 21]) for (const who of [0, 1] as const) { const c = shotOf('taraz', a, t), s = standsOf('taraz')[who]!, p = v3(s.x, s.y, s.z + 44); expect(seenAt({ ...c, mid: midFor(who, 0.3, c, a) }, a, p)[0]).toBeCloseTo(0.3, 1); expect(seenAt({ ...c, mid: midFor(who, -0.1, c, a) }, a, p)[0]).toBeCloseTo(-0.1, 1); } });
   it('turn to the camera, one from each side', () => { const c = shotOf('sarai', 1.8, 0), [a, b] = standsOf('sarai').map((s) => { const to = Math.atan2(c.y - s.y, c.x - s.x) / DEG; return ((s.yaw - to + 540) % 360) - 180; }); expect(Math.abs(a!)).toBeLessThan(50); expect(Math.abs(b!)).toBeLessThan(50); expect(a! * b!, 'mirrored').toBeLessThan(0); });
   it('hold what was chosen, lower than somebody who aims, and hardly ever stand quite still', () => {
     const p = new Paper(), q = new Parade(p); q.hold(0, 'qasqyr'); q.hold(1, 'sunqar'); for (let i = 0; i < 120; i++) q.draw('sarai', CAM, 1 / 60); const all = [...p.drawn.values()]; expect(all.map((d) => d.id)).toEqual(['qasqyr', 'sunqar']); expect([...p.all].map((d) => d.look)).toEqual(['att', 'def']); expect(p.shades).toHaveLength(2);

@@ -3,7 +3,7 @@
   "id": "susar",
   "name": "SUSAR",
   "type": {"kk": "Тапанша", "ru": "Пистолет", "en": "Pistol"},
-  "info": {"kk": "Сауыт тесетін оғы бар, жұмсақ тебетін тапанша.", "ru": "Бронебойный пистолет с мягкой отдачей.", "en": "Armour-piercing pistol with a soft kick."},
+  "info": {"kk": "Сауыт тесетін оғы бар, әрі жұмсақ тебеді.", "ru": "Пробивает броню, а отдача мягкая.", "en": "Pierces armour and kicks softly."},
   "class": "pistol",
   "slot": 2,
   "team": 2,

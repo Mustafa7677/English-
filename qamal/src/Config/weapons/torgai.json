@@ -3,7 +3,7 @@
   "id": "torgai",
   "name": "TORGAI-9",
   "type": {"kk": "Тапанша", "ru": "Пистолет", "en": "Pistol"},
-  "info": {"kk": "Қалқанның қызметтік тапаншасы: алғашқы оғы өте дәл.", "ru": "Табельный пистолет Қалқан: первый выстрел очень точный.", "en": "Qalqan sidearm with a very accurate first shot."},
+  "info": {"kk": "Қалқанның қызметтік қаруы: алғашқы оғы өте дәл.", "ru": "Табельное оружие Қалқан: первый выстрел очень точный.", "en": "Qalqan sidearm with a very accurate first shot."},
   "class": "pistol",
   "slot": 2,
   "team": 2,
