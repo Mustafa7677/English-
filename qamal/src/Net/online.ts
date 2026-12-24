@@ -14,6 +14,7 @@ import { kitOf } from '../Game/kit.ts';
 import { AGAIN, alone, Match, type Rules } from '../Game/match.ts';
 import { BOT_NAMES } from '../Game/names.ts';
 import type { Thing } from '../Game/loot.ts';
+import { voiceOf } from '../Game/lure.ts';
 import type { Command, GameEvent } from '../Game/session.ts';
 import { partOf } from '../Game/format.ts';
 import { startOf, turn } from '../Game/siege.ts';
@@ -168,7 +169,7 @@ export class Online extends Match {
   /** Somebody who is played by that page. */
   private of(p: Peer, id: number): Fighter | null { const o = this.folk.get(id); return o && o.by === p.label ? o.f : null; }
   /** A grenade of another page takes the same way here. */
-  private fly(p: Peer, x: Toss): void { let s = this.shown.get(p.label); if (!s) this.shown.set(p.label, (s = new Set())); if (s.has(x.n)) return; s.add(x.n); this.air.toss(weapon(x.w), { pos: x.pos, vel: x.vel }, this.of(p, x.by), this.onAir, x.age + WAY); }
+  private fly(p: Peer, x: Toss): void { let s = this.shown.get(p.label); if (!s) this.shown.set(p.label, (s = new Set())); if (s.has(x.n)) return; s.add(x.n); const by = this.of(p, x.by); this.air.toss(weapon(x.w), { pos: x.pos, vel: x.vel }, by, this.onAir, x.age + WAY, by && voiceOf(this.belongings(by))); }
   /** Something lies there that somebody elsewhere has let go. */
   private lies(x: Laid): void { const who = this.all.find((f) => f.id === x.by) ?? null, at = who?.player.pos ?? x.p, t: Thing = { ...x, w: x.w ? weapon(x.w) : null, from: v3(at.x, at.y, at.z + 40), age: 0 }; if (this.loot.lay(t)) this.emit({ type: 'loot', what: 'laid', thing: t, who }); }
   private struckBy(p: Peer, h: Hit): void { const by = this.of(p, h.by), o = this.all.find((f) => f.id === h.who && f.kind !== 'far'), w = weapon(h.w); if (by && o && this.share(by, o, w)) this.hurt(o, h.damage, by, h.group, w, h.dir, w.grenade ? ma(o.player.pos, h.dir, -100) : undefined, h.how); }

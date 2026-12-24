@@ -33,7 +33,7 @@ const kit = (f: Fighter): string[] => f.arms.items.map((i) => i.w.id);
 
 describe('what the rules put into the hands', () => {
   it('is every gun once and the blade at the end in a race, one rifle for snipers, and nothing in the other modes', () => {
-    expect(new Set(LADDER).size).toBe(LADDER.length); expect(LADDER).toHaveLength(15); expect(LADDER.at(-1)).toBe('qanjar'); for (const id of LADDER.slice(0, -1)) expect([1, 2], id).toContain(weapon(id).slot);
+    expect(new Set(LADDER).size).toBe(LADDER.length); expect(LADDER).toHaveLength(15); expect(LADDER.at(-1)).toBe('qanjar'); expect(new Set(LADDER.map((id) => weapon(id).class)), 'something of every kind').toEqual(new Set(['smg', 'rifle', 'lmg', 'shotgun', 'sniper', 'pistol', 'melee'])); for (const id of LADDER.slice(0, -1)) expect([1, 2], id).toContain(weapon(id).slot);
     expect(issues('race')).toEqual(LADDER); expect(issues('snipers')).toEqual(['jebe', 'qanjar']); for (const m of ['race', 'snipers'] as const) for (let n = 0; n < 20; n++) for (const id of kitFor(m, n)!) expect(issues(m)).toContain(id); expect(issues('bomb')).toEqual([]);
     expect(kitFor('race', 0)).toEqual([LADDER[0], 'qanjar']); expect(kitFor('race', 9)).toEqual([LADDER[9], 'qanjar']); expect(kitFor('race', 14)).toEqual(['qanjar']); expect(kitFor('race', 99)).toEqual(['qanjar']); for (const n of [0, 7, 50]) expect(kitFor('snipers', n)).toEqual(['jebe', 'qanjar']); for (const m of ['free', 'teams', 'together', 'bomb'] as const) expect(kitFor(m, 3)).toBeNull();
   });

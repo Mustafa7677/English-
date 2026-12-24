@@ -83,10 +83,13 @@ export class Effects {
   /** A grenade goes off. */
   burst(w: WeaponDef, p: V3): void {
     const { world, map } = this.game, blinds = w.grenade!.trigger === 'time', up = v3(p.x, p.y, p.z + 4), l = this.light(v3(p.x, p.y, p.z + 14)), floor = this.ground(up), k = Math.max(0.7, this.much) * Math.max(0.6, this.share(p)), pool = world.contentsAt(p) & C.WATER ? map.waters.find((q) => p.x > q.x0 && p.x < q.x1 && p.y > q.y0 && p.y < q.y1) : undefined; if (pool) this.splash(v3(p.x, p.y, pool.z), w.damage ? 6 : 2);
-    if (w.grenade!.trigger === 'impact') { if (!pool) smash(p, l, this.r, k, floor, this.parts.add); this.flashes.push({ p: v3(p.x, p.y, p.z + 20), power: 2.6, age: 0, life: 0.3, far: 520, tint: FIRE }); }
+    if (w.grenade!.trigger === 'lure') { if (!pool) this.puff(p, 0, 1.1); this.pretend(p, 0.55); }
+    else if (w.grenade!.trigger === 'impact') { if (!pool) smash(p, l, this.r, k, floor, this.parts.add); this.flashes.push({ p: v3(p.x, p.y, p.z + 20), power: 2.6, age: 0, life: 0.3, far: 520, tint: FIRE }); }
     else if (w.damage) { if (!pool) { explode(p, l, this.r, k, floor, this.parts.add); this.soot(up); } this.flashes.push({ p: v3(p.x, p.y, p.z + 24), power: 9, age: 0, life: 0.17, far: 950, tint: FIRE }); }
     else if (blinds) { glare(p, l, this.r, k, floor, this.parts.add); this.flashes.push({ p: v3(p.x, p.y, p.z + 24), power: 22, age: 0, life: 0.13, far: 1500, tint: WHITE }); } else if (!pool) this.puff(p, 0, 0.9);
   }
+  /** A decoy fires: a small flame leaps out of the thing that lies there. */
+  pretend(p: V3, power = 0.24): void { const a = this.r.range(0, 6.283), up = v3(p.x, p.y, p.z + 3); muzzleFire(up, v3(Math.cos(a) * 0.6, Math.sin(a) * 0.6, 0.8), v3(), power, power, this.light(v3(p.x, p.y, p.z + 10)), this.r, this.much * this.share(p), this.parts.add); this.flashes.push({ p: v3(p.x, p.y, p.z + 12), power: power * 3, age: 0, life: 0.05, far: 210, tint: FIRE }); }
   /** The bomb goes off. */
   erupt(p: V3): void { const up = v3(p.x, p.y, p.z + 6), l = this.light(v3(p.x, p.y, p.z + 40)); erupt(p, l, this.r, Math.max(0.6, this.much), this.ground(up), this.parts.add); this.soot(up, PIT); this.flashes.push({ p: v3(p.x, p.y, p.z + 70), power: 30, age: 0, life: 0.55, far: 2800, tint: FIRE }); }
   /** It lights up its surroundings with every beep. */

@@ -18,6 +18,7 @@ import { blastOn, dazzleOf, type Airborne, type AirEvent } from './airborne.ts';
 import { Arena, equip } from './arena.ts';
 import { bodyOf, hurtDummy, newDummy, resetDummy, stepDummy, type Dummy } from './dummies.ts';
 import { singe } from './flames.ts';
+import { voiceOf } from './lure.ts';
 import type { Command, GameEvent, Mark, Session } from './session.ts';
 import { SPOTS } from './spots.ts';
 
@@ -27,7 +28,7 @@ export interface Stats { shots: number; hits: number; heads: number; kills: numb
 /** Rest of the session rules: seconds until a new start, seconds until healing begins, health per second. */
 const AGAIN = 1.4, HEAL_AFTER = 4, HEAL = 18;
 /** What nobody has in other modes but at a price, to try it out. */
-const TRIAL = ['molotov'];
+const TRIAL = ['molotov', 'decoy'];
 
 export class Practice implements Session {
   readonly map: MapData; readonly world: CollisionWorld; readonly arena: Arena; readonly people = []; player: MoveState; arms: ArmsState; readonly dummies: Dummy[]; readonly stats: Stats = { shots: 0, hits: 0, heads: 0, kills: 0 };
@@ -67,13 +68,13 @@ export class Practice implements Session {
   private onArms(e: ArmsEvent): void {
     this.emit(e);
     if (e.type === 'fire') { const flights = this.arena.volley(eyePos(this.player), e.dirs, e.w, this.dummies); this.stats.shots++; this.emit({ type: 'shot', w: e.w, flights, tracer: e.tracer }); this.land(flights); } else if (e.type === 'strike') this.strike(e.w, e.stab);
-    else if (e.type === 'toss') this.air.toss(e.w, this.cmd.lob?.(e.w, e.power) ?? launchOf(this.world, eyePos(this.player), this.cmd.yaw, this.cmd.pitch, e.power, this.player.vel), null, this.onAir);
+    else if (e.type === 'toss') this.air.toss(e.w, this.cmd.lob?.(e.w, e.power) ?? launchOf(this.world, eyePos(this.player), this.cmd.yaw, this.cmd.pitch, e.power, this.player.vel), null, this.onAir, 0, voiceOf(this.arms.items));
   }
   private readonly onAir = (e: AirEvent): void => { this.emit(e); if (e.type === 'burst') this.burst(e.w, e.p); };
   /** A grenade goes off: a blast wounds dummies and the player, a flash blinds. */
   private burst(w: WeaponDef, p: V3): void {
     if (w.grenade!.trigger === 'impact') return; /* see scorch */ const me = this.player; if (!w.damage) { if (w.grenade!.trigger === 'time' && this.dead <= 0) this.blind = Math.max(this.blind, dazzleOf(this.air, p, w, eyePos(me), this.cmd.yaw, this.cmd.pitch) * this.shade); return; }
-    this.arena.blast(p, w.grenade!.radius); for (const d of this.dummies) { const b = d.state === 'up' ? blastOn(this.world, p, w, d.pos, 72) : null; if (b) this.score(d.id, 'chest', b.damage, hurtDummy(d, b.damage, 'chest', b.dir), b.p); }
+    if (w.grenade!.trigger !== 'lure') this.arena.blast(p, w.grenade!.radius); for (const d of this.dummies) { const b = d.state === 'up' ? blastOn(this.world, p, w, d.pos, 72) : null; if (b) this.score(d.id, 'chest', b.damage, hurtDummy(d, b.damage, 'chest', b.dir), b.p); }
     const b = this.dead <= 0 ? blastOn(this.world, p, w, me.pos, hullHeight(me)) : null; if (b) this.hurt(b.damage, p, w);
   }
   private beat = 0;

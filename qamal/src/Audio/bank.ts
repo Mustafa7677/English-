@@ -24,7 +24,7 @@ export function compose(key: string, n: number): Wave {
     case 'shatter': return shatter(r);
     case 'thud': return thud(r);
     case 'clink': return clink(a === 'hard', r);
-    case 'blast': return blast(a === 'he' ? 'he' : a === 'flash' ? 'flash' : a === 'resonator' ? 'bomb' : a === 'incendiary' ? 'pop' : 'smoke', r);
+    case 'blast': return blast(a === 'he' ? 'he' : a === 'flash' ? 'flash' : a === 'resonator' ? 'bomb' : a === 'incendiary' || a === 'decoy' ? 'pop' : 'smoke', r);
     case 'flare': return flare(r);
     case 'beep': return beep(r);
     case 'go': return strum(r, 0.5, [D * 2, 0, 0.35, 0.9], [D * 3, 0.09, 0.6, 1]);

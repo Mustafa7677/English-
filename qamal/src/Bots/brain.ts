@@ -36,6 +36,10 @@ const AVOID = 40, DETOUR = 2500;
 const DAZED = 0.5;
 /** Somebody of the own side who falls so near tells it where the enemy is, HU. */
 const BESIDE = 950;
+/** From here one can tell a thing that lies on the ground from somebody who stands there, HU. */
+const PLAIN = 700;
+/** Beyond this distance they look through the sight of a rifle that has one, HU. */
+const SIGHT = 780;
 /** It keeps so far away from fire, and goes so much farther around it, HU. */
 const SINGED = 24, ROUND = 900;
 /** Whoever holds a place and is no farther from it than this still waits there for the others, HU. */
@@ -62,10 +66,13 @@ export class Brain {
   wake(): void { this.pick = this.rng.int(0, 1000); this.foe = null; this.clue = null; this.way = []; this.goal = null; this.wait = this.hold = this.burst = this.jump = this.stuck = this.aside.t = 0; this.hand.rest(); this.keys = 0; this.gaze = null; this.skill = LEVELS[clamp(this.m.rules.level, 0, LEVELS.length - 1)]!; this.shots = this.f.arms.shots; this.lobber.rest(this.t); this.task = null; this.thrown.clear(); this.peeked.clear(); this.shun.clear(); this.probe.t = this.t; }
 
   // ---------------------------------------------------------------- what it notices
-  hear(o: Fighter, reach: number): void {
-    const a = this.f.player.pos, b = o.player.pos, d = Math.hypot(a.x - b.x, a.y - b.y) + Math.abs(a.z - b.z) * 1.5, r = reach * this.skill.ears; if (this.foe || d > r || this.f.dead > 0) return; if (d > 900 && !this.rng.chance(0.12)) return;
+  /** Somebody is heard, or a thing that sounds like them. Whoever sees it lying there knows better from then on. */
+  hear(o: Fighter, reach: number, lure: { n: number; p: V3 } | null = null): void {
+    const a = this.f.player.pos, b = lure?.p ?? o.player.pos, d = Math.hypot(a.x - b.x, a.y - b.y) + Math.abs(a.z - b.z) * 1.5, r = reach * this.skill.ears; if (this.foe || d > r || this.f.dead > 0) return; if (lure && this.knows(lure, o)) return; if (d > 900 && !this.rng.chance(0.12)) return;
     if (this.clue && this.clue.sure && this.t - this.clue.at < 1.5) return; const blur = d * 0.14; this.clue = { p: v3(b.x + this.rng.range(-blur, blur), b.y + this.rng.range(-blur, blur), b.z), at: this.t, who: o, sure: false }; if (d < 900) { this.wait = 0; this.mission.heard(o, this.clue.p); }
   }
+  private wise = new Set<number>();
+  private knows(l: { n: number; p: V3 }, o: Fighter): boolean { if (this.wise.has(l.n)) return true; const e = eyePos(this.f.player), q = v3(l.p.x, l.p.y, l.p.z + 4), t = towards(e, q.x, q.y, q.z); if (t.d > PLAIN || Math.abs(angleDelta(this.f.yaw, t.yaw)) > this.skill.view / 2 || !this.m.air.sees(e, q)) return false; this.wise.add(l.n); const c = this.clue; if (c && !c.sure && c.who === o && Math.hypot(c.p.x - q.x, c.p.y - q.y) < 200) this.clue = null; return true; }
   /** Somebody of the own side has fallen near it: that is where the enemy is. */
   grieve(o: Fighter, by: Fighter): void { const a = this.f.player.pos, b = o.player.pos, p = by.player.pos; if (this.foe || this.f.dead > 0 || Math.hypot(a.x - b.x, a.y - b.y) > BESIDE || !this.rng.chance(0.3 + 0.7 * this.skill.wits)) return; const blur = 40 + Math.hypot(p.x - b.x, p.y - b.y) * 0.05; this.clue = { p: v3(p.x + this.rng.range(-blur, blur), p.y + this.rng.range(-blur, blur), p.z), at: this.t, who: by, sure: true }; this.wait = 0; }
   /** Is it on the way to something that lies there? */
@@ -123,11 +130,11 @@ export class Brain {
     recoilAt(w, a.spray, R); const far = Math.min(1, 260 / d + 0.35), toYaw = at.yaw + (this.err[0] + this.noise[0]) * far - R[1] * s.recoil, toPitch = at.pitch + (this.err[1] + this.noise[1]) * far + R[0] * s.recoil;
     if (saw > s.react * 0.45) { const [y, x] = this.hand.step(c.yaw, c.pitch, toYaw, toPitch, s.snap, s.turn, DT, [this.ride[0] * s.lead, this.ride[1] * s.lead]); c.yaw += y; c.pitch = clamp(c.pitch + x, -88, 88); }
     // ---- fire: when the shot would go near enough
-    const size = Math.atan((up > 55 && this.want === 'head' ? 5 : 8) / d) / DEG, off = Math.hypot(angleDelta(c.yaw + R[1], at.yaw) * Math.cos(at.pitch * DEG), at.pitch - (c.pitch - R[0])), scope = w.class === 'sniper' && d > 300, close = w.melee ? d < w.melee.slashRange * 0.92 : !w.grenade, speed = len2D(f.player.vel), steady = w.spread.move < 2.5 || speed < w.speed * 0.36 || d < 180 || !(this.pick % 100 < s.stop * 100);
+    const size = Math.atan((up > 55 && this.want === 'head' ? 5 : 8) / d) / DEG, off = Math.hypot(angleDelta(c.yaw + R[1], at.yaw) * Math.cos(at.pitch * DEG), at.pitch - (c.pitch - R[0])), long = w.class === 'sniper', scope = long ? d > 300 : w.zoom.length > 0 && d > SIGHT, close = w.melee ? d < w.melee.slashRange * 0.92 : !w.grenade, speed = len2D(f.player.vel), steady = w.spread.move < 2.5 || speed < w.speed * 0.36 || d < 180 || !(this.pick % 100 < s.stop * 100);
     if (a.shots !== this.shots) { this.burst += a.shots - this.shots; this.shots = a.shots; } if (this.hold > 0 && (this.hold -= DT) <= 0) this.burst = 0;
     const most = w.auto ? (d < 320 ? 14 : d < 720 ? 6 : 3) : 1; if (this.burst >= most && this.hold <= 0) this.hold = (w.auto ? (d < 320 ? 0.12 : d < 720 ? 0.28 : 0.42) : w.class === 'sniper' ? 0.05 : 0.09 + d / 6000) * s.pause * this.rng.range(0.7, 1.4);
-    if (scope && a.zoom === 0 && a.cycle <= 0 && a.cycleIn <= 0 && a.phase === 'ready' && saw > 0.12) c.buttons |= (this.keys & B.ALT) === 0 ? B.ALT : 0; if (!scope && w.class === 'sniper' && a.zoom > 0) c.buttons |= (this.keys & B.ALT) === 0 ? B.ALT : 0;
-    const ready = saw > s.react && a.phase === 'ready' && this.hold <= 0 && close && (!scope || (a.zoom > 0 && saw > s.react + 0.22)); if (ready && steady && off < Math.max(size * s.loose, 0.32 * s.loose)) { if (this.covered(c, d)) { if (!this.strafe) { this.strafe = this.rng.sign(); this.strafeFor = this.rng.range(0.3, 0.7); } } else if (w.auto || w.melee || (this.keys & B.FIRE) === 0) c.buttons |= B.FIRE; }
+    if (scope && a.zoom === 0 && a.cycle <= 0 && a.cycleIn <= 0 && a.phase === 'ready' && saw > 0.12) c.buttons |= (this.keys & B.ALT) === 0 ? B.ALT : 0; if (!scope && a.zoom > 0) c.buttons |= (this.keys & B.ALT) === 0 ? B.ALT : 0;
+    const ready = saw > s.react && a.phase === 'ready' && this.hold <= 0 && close && (!scope || !long || (a.zoom > 0 && saw > s.react + 0.22)); if (ready && steady && off < Math.max(size * s.loose, 0.32 * s.loose)) { if (this.covered(c, d)) { if (!this.strafe) { this.strafe = this.rng.sign(); this.strafeFor = this.rng.range(0.3, 0.7); } } else if (w.auto || w.melee || (this.keys & B.FIRE) === 0) c.buttons |= B.FIRE; }
     // ---- a pistol is quicker than a new magazine
     if (w.grenade) { if (a.phase !== 'throw' || a.loaded) c.select = this.full(1) ? 1 : this.full(2) ? 2 : 3; } // one whose pin is out goes towards them
     else if (w.slot === 1 && g.mag === 0 && ((d < 700 && s.head > 0.1 && f.arms.items.some((i) => i.w.slot === 2 && i.mag > 0)) || !this.full(1))) c.select = this.full(2) ? 2 : 3; else if (w.slot === 2 && g.mag === 0 && (this.full(1) || !this.full(2))) c.select = this.full(1) ? 1 : 3; else if (w.melee && (this.full(1) || this.full(2)) && d > w.melee.slashRange) c.select = this.full(1) ? 1 : 2;

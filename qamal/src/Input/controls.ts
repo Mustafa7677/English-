@@ -13,7 +13,7 @@ export const BINDINGS: Readonly<Record<string, number>> = {
   KeyW: B.FWD, KeyS: B.BACK, KeyA: B.LEFT, KeyD: B.RIGHT, ArrowUp: B.FWD, ArrowDown: B.BACK, ArrowLeft: B.LEFT, ArrowRight: B.RIGHT,
   Space: B.JUMP, ControlLeft: B.DUCK, KeyC: B.DUCK, ShiftLeft: B.WALK, Mouse0: B.FIRE, Mouse2: B.ALT, KeyR: B.RELOAD, KeyE: B.USE, KeyF: B.INSPECT, KeyG: B.DROP,
 };
-const SLOTS: Readonly<Record<string, number>> = { Digit1: 1, Digit2: 2, Digit3: 3, Numpad1: 1, Numpad2: 2, Numpad3: 3, Digit4: SLOT.UTILITY, Numpad4: SLOT.UTILITY, Digit6: codeOf(weapon('he')), Digit7: codeOf(weapon('flash')), Digit8: codeOf(weapon('smoke')) };
+const SLOTS: Readonly<Record<string, number>> = { Digit1: 1, Digit2: 2, Digit3: 3, Numpad1: 1, Numpad2: 2, Numpad3: 3, Digit4: SLOT.UTILITY, Numpad4: SLOT.UTILITY, Digit6: codeOf(weapon('he')), Digit7: codeOf(weapon('flash')), Digit8: codeOf(weapon('smoke')), Digit9: codeOf(weapon('decoy')), Numpad9: codeOf(weapon('decoy')) };
 /** Each side has a fire of its own; one key takes whichever there is. */
 const FIRES = [codeOf(weapon('molotov')), codeOf(weapon('incendiary'))];
 /** Some systems report a jump of the pointer when the window takes it; no hand moves this far between two events. */

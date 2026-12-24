@@ -68,7 +68,7 @@ describe('practice on the map "Sarai"', () => {
     const p = new Pilot(), g = p.g, d = g.dummies.find((x) => x.spot.x === 110)!, rail = g.dummies.find((x) => x.spot.to)!, i = g.map.glass.findIndex((x) => x.breakable), pane = g.map.glass[i]!, c = pane.corners.reduce((a, q) => v3(a.x + q.x / 4, a.y + q.y / 4, a.z + q.z / 4), v3());
     p.stand(-120, -1580, 1).wait(1.2).look(v3(d.pos.x, d.pos.y, d.pos.z + 65)).tick(B.FIRE); g.shoot(v3(c.x + pane.n.x * 60, c.y + pane.n.y * 60, c.z + pane.n.z * 60), v3(-pane.n.x, -pane.n.y, -pane.n.z)); g.give('ayu'); p.wait(0.6); g.hp = 40; expect(d.state).not.toBe('up'); expect(rail.pos).not.toEqual(v3(rail.spot.x, rail.spot.y, rail.spot.z)); p.log.length = 0;
     g.restart(); expect(p.of('restart')).toHaveLength(1); expect(p.of('spawn')).toHaveLength(1); expect(g.stats).toEqual({ shots: 0, hits: 0, heads: 0, kills: 0 }); expect(g.hp).toBe(100); expect(g.world.brushes[pane.brush]!.enabled).toBe(true); expect(rail.pos).toEqual(v3(rail.spot.x, rail.spot.y, rail.spot.z));
-    for (const x of g.dummies) { expect(x.state).toBe('up'); expect(x.hit(v3(x.pos.x - 60, x.pos.y, x.pos.z + 49.5), v3(x.pos.x + 60, x.pos.y, x.pos.z + 49.5))).not.toBeNull(); } expect(g.arms.items.map((x) => x.w.id)).toEqual([...kitOf('ayu', 'tulki'), 'molotov']); for (const x of g.arms.items) expect(x.mag).toBe(carried(x.w).mag);
+    for (const x of g.dummies) { expect(x.state).toBe('up'); expect(x.hit(v3(x.pos.x - 60, x.pos.y, x.pos.z + 49.5), v3(x.pos.x + 60, x.pos.y, x.pos.z + 49.5))).not.toBeNull(); } expect(g.arms.items.map((x) => x.w.id)).toEqual([...kitOf('ayu', 'tulki'), 'molotov', 'decoy']); for (const x of g.arms.items) expect(x.mag).toBe(carried(x.w).mag);
     p.look(v3(d.pos.x, d.pos.y, d.pos.z + 49)).wait(1.2).tick(B.FIRE); expect(p.of('fire')).toHaveLength(1); // everything works as before
   });
 
@@ -77,7 +77,7 @@ describe('practice on the map "Sarai"', () => {
   });
 
   it('hands out any weapon', () => {
-    const p = new Pilot().wait(1.2); p.g.give('naizagai'); p.tick(); expect(p.g.arms.items[p.g.arms.active]!.w.id).toBe('naizagai'); expect(p.g.arms.items.map((i) => i.w.slot)).toEqual([1, 2, 3, 4, 4, 4, 4]); p.g.give('aibalta'); p.tick(); expect(p.g.arms.items.map((i) => i.w.id)).toEqual([...kitOf('naizagai', 'aibalta'), 'molotov']);
+    const p = new Pilot().wait(1.2); p.g.give('naizagai'); p.tick(); expect(p.g.arms.items[p.g.arms.active]!.w.id).toBe('naizagai'); expect(p.g.arms.items.map((i) => i.w.slot)).toEqual([1, 2, 3, 4, 4, 4, 4, 4]); p.g.give('aibalta'); p.tick(); expect(p.g.arms.items.map((i) => i.w.id)).toEqual([...kitOf('naizagai', 'aibalta'), 'molotov', 'decoy']);
   });
 
   it('takes a weapon that is carried already into the hands with the rounds it has left', () => {

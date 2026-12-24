@@ -77,7 +77,8 @@ export class Client implements Stage {
       case 'shot': this.volley(e); break;
       case 'cut': this.fx.cut(e.p, e.n, e.surface, e.body); break;
       case 'glass': this.fx.pane(e.pane, e.p, e.dir); break;
-      case 'burst': this.fx.burst(e.w, e.p); if (e.w.damage && e.w.grenade!.trigger !== 'impact') this.first.quake.hit(shockOf(dist(e.p, this.first.cam), e.w.grenade!.radius)); break;
+      case 'burst': this.fx.burst(e.w, e.p); if (e.w.damage && !['impact', 'lure'].includes(e.w.grenade!.trigger)) this.first.quake.hit(shockOf(dist(e.p, this.first.cam), e.w.grenade!.radius)); break;
+      case 'lure': this.fx.pretend(e.p); break;
       case 'bounce': if (e.wet) this.fx.splash(e.p, Math.min(1.6, e.speed / 260)); else if (e.speed > 180 && e.n.z > 0.5) this.fx.puff(e.p, e.surface, Math.min(0.6, e.speed / 900)); break;
       case 'thud': this.fx.puff(e.p, 2, Math.min(1.4, e.speed / 3)); break;
       case 'rise': this.dummies.mend(e.id); break;

@@ -36,8 +36,8 @@ export function stepBody(b: Body, w: CollisionWorld, dt: number, met?: Met): voi
 }
 
 /** Where a throw will be after some seconds, or before that where it lies still, or where it meets the floor. Panes on the way are taken for broken, but none is. */
-export function foresee(l: Launch, w: CollisionWorld, sec: number, until: boolean | 'rest' | 'time' | 'impact' = 'time'): Body {
-  const b = thrown(l), n = Math.round(sec / DT), open: Brush[] = [], rest = until === true || until === 'rest', floor = until === 'impact'; let down = false;
+export function foresee(l: Launch, w: CollisionWorld, sec: number, until: boolean | 'rest' | 'time' | 'impact' | 'lure' = 'time'): Body {
+  const b = thrown(l), n = Math.round(sec / DT), open: Brush[] = [], rest = until === true || until === 'rest' || until === 'lure', floor = until === 'impact'; let down = false;
   for (let i = 0; i < n && !(rest && b.still) && !down; i++) stepBody(b, w, DT, (t) => { if (!t.brush || !(t.contents & C.GLASS)) { if (floor && t.normal.z > floorish) down = true; return false; } t.brush.enabled = false; open.push(t.brush); return true; });
   for (const o of open) o.enabled = true; return b;
 }

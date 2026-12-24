@@ -2,7 +2,7 @@
  * A match: the player among bots, and friends if a room is open. Everybody comes back a few seconds after a fall; the first
  * to reach the goal wins the round. Knows nothing about screens or networks.
  */
-import { BOMB, CAM, DT, LOB, MONEY, SHOOT } from '../Config/index.ts';
+import { BOMB, CAM, DT, HEAR, LOB, MONEY, SHOOT } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import { TEAM, type MapData } from '../Maps/types.ts';
 import { angleDelta, DEG, v3, type V3 } from '../Physics/vec.ts';
@@ -26,6 +26,7 @@ import { singe } from './flames.ts';
 import { reachOf } from './hearing.ts';
 import { kitFor, kitOf } from './kit.ts';
 import { legacy, Loot, restOf, type Thing } from './loot.ts';
+import { voiceOf } from './lure.ts';
 import { BOT_NAMES } from './names.ts';
 import { HOW, type Command, type GameEvent, type Mark, type Session } from './session.ts';
 import { basket, buy, pocketsOf, refuse, sell, startKit } from './shop.ts';
@@ -48,7 +49,7 @@ const SHED = 0.3;
 /** Seconds until healing begins, health per second. */
 const HEAL_AFTER = 5, HEAL = 14;
 /** What bots like to carry; the more often a name stands here, the more often it is seen. */
-const TASTE = ['qasqyr', 'qasqyr', 'qasqyr', 'sunqar', 'sunqar', 'sunqar', 'tarlan', 'tarpan', 'tarpan', 'saryshaian', 'saryshaian', 'ara', 'ayu', 'jebe'];
+const TASTE = ['qasqyr', 'qasqyr', 'qasqyr', 'qasqyr', 'qasqyr', 'sunqar', 'sunqar', 'sunqar', 'sunqar', 'sunqar', 'tarlan', 'tarpan', 'burkit', 'lashyn', 'lashyn', 'saryshaian', 'ara', 'qarlygash', 'borsyq', 'shegirtke', 'ayu', 'kirpi', 'qodas', 'nar', 'jebe', 'jebe'], HANDS = ['tulki', 'torgai', 'susar', 'aibalta', 'bodene', 'qarsaq'];
 /** How many of those who warm up have the long rifle. */
 const LONG = 0.15;
 /** So far a gun is thrown to somebody, and so near to them it has to come to lie, HU. */
@@ -101,7 +102,7 @@ export class Match implements Session {
     const { wanted } = this, siege = this.rules.mode === 'bomb', mine = this.people.filter((f) => f.kind === 'bot'); for (; mine.length > wanted;) { const many = 3 - this.smaller(), side = siege ? mine.filter((f) => f.team === many) : mine, f = side.find((o) => siege && o.dead > 0) ?? side.at(-1) ?? mine.at(-1)!; mine.splice(mine.indexOf(f), 1); this.drop(f); }
     for (let n = mine.length; n < wanted; n++) {
       const used = new Set(this.all.map((f) => f.name)), name = this.rng.pick(BOT_NAMES.filter((x) => !used.has(x))) ?? `Бот ${n + 1}`, team = alone(this.rules.mode) ? 0 : this.rules.mode === 'together' ? 2 : this.smaller(), look = team ? lookOf(team) : n % 3 === 1 ? 'att' : 'def';
-      const f = newFighter({ id: this.newId(), name, team, look, kind: 'bot' }, siege ? startKit(team) : kitOf(this.rng.pick(TASTE), this.rng.pick(['tulki', 'torgai', 'susar', 'aibalta']))); f.dead = this.siege && !this.warm ? Infinity : 0.01; if (siege) f.money = this.purse(team); this.people.push(f); if (this.nav) this.brains.set(f, new Brain(f, this, this.rng.int(1, 1e9)));
+      const f = newFighter({ id: this.newId(), name, team, look, kind: 'bot' }, siege ? startKit(team) : kitOf(this.rng.pick(TASTE), this.rng.pick(HANDS))); f.dead = this.siege && !this.warm ? Infinity : 0.01; if (siege) f.money = this.purse(team); this.people.push(f); if (this.nav) this.brains.set(f, new Brain(f, this, this.rng.int(1, 1e9)));
     }
   }
   drop(f: Fighter): void { this.people = this.people.filter((x) => x !== f); this.brains.delete(f); this.keeps.delete(f); }
@@ -187,7 +188,7 @@ export class Match implements Session {
   /** Where the events of somebody go. */
   protected voice(f: Fighter): (e: GameEvent) => void { return f === this.me ? this.emit : (e) => this.emit({ type: 'person', who: f, e }); }
   /** Bots prick up their ears. */
-  noise(f: Fighter, reach: number): void { for (const [o, b] of this.brains) if (foes(f, o)) b.hear(f, reach); }
+  noise(f: Fighter, reach: number, lure: { n: number; p: V3 } | null = null): void { for (const [o, b] of this.brains) if (foes(f, o)) b.hear(f, reach, lure); }
 
   /** How much of a blow counts: all of it for an enemy, for somebody of the own side nothing or a part. */
   protected share(by: Fighter, o: Fighter, w: WeaponDef): number { return foes(by, o) ? 1 : this.siege && this.rules.friendly && !this.warm && by !== o ? (w.grenade ? SHOOT.mateBlast : w.melee ? SHOOT.mateBlade : SHOOT.mateBullet) : 0; }
@@ -199,11 +200,11 @@ export class Match implements Session {
   }
   /** A grenade leaves somebody's hand. */
   private lob(f: Fighter, w: WeaponDef, power: number, c: Command): void { f.safe = 0; this.toss(f, w, c.lob?.(w, power) ?? launchOf(this.world, eyePos(f.player), f.yaw, f.pitch, power, f.player.vel)); }
-  protected toss(f: Fighter, w: WeaponDef, l: Launch): void { this.air.toss(w, l, f, this.onAir); }
-  protected readonly onAir = (e: AirEvent): void => { this.emit(e); if (e.type === 'burst') this.burst(e.w, e.p, e.by); };
+  protected toss(f: Fighter, w: WeaponDef, l: Launch): void { this.air.toss(w, l, f, this.onAir, 0, voiceOf(this.belongings(f))); }
+  protected readonly onAir = (e: AirEvent): void => { this.emit(e); if (e.type === 'burst') this.burst(e.w, e.p, e.by); else if (e.type === 'lure' && e.by) this.noise(e.by, HEAR.shot, e); };
   /** A grenade goes off: a blast wounds enemies, the thrower and perhaps their own side, a flash blinds enemies and the thrower, on every page, so that others can see it through their eyes. */
   private burst(w: WeaponDef, p: V3, by: Fighter | null): void {
-    if (w.grenade!.trigger === 'impact') return; /* fire burns for some time, see scorch */ if (w.damage) this.arena.blast(p, w.grenade!.radius); if (!by) return;
+    if (w.grenade!.trigger === 'impact') return; /* fire burns for some time, see scorch */ if (w.damage && w.grenade!.trigger !== 'lure') this.arena.blast(p, w.grenade!.radius); if (!by) return;
     for (const o of this.all) {
       const k = o === by ? 1 : w.damage ? this.share(by, o, w) : +foes(by, o); if (o.dead > 0 || !k) continue; if (!w.damage) { if (w.grenade!.trigger === 'time' && o.safe <= 0) { const sec = dazzleOf(this.air, p, w, eyePos(o.player), o.yaw, o.pitch) * (o === this.me ? this.shade : 1); if (sec > o.blind) { o.blind = sec; o.dazed = by.id; } } continue; }
       const b = by.kind === 'far' ? null : blastOn(this.world, p, w, o.player.pos, hullHeight(o.player)); if (b) { if (o === by) this.hurt(o, b.damage, by, 'chest', w, b.dir, p); else this.strike(by, o, b.damage * k, 'chest', w, b.dir, b.p, p); }

@@ -34,7 +34,7 @@ export class Lineup {
 
   /** One tick with the grenade `w` in hand. */
   think(g: Session, w: WeaponDef, view: Aim, all: readonly Mark[], dt: number): void {
-    if (this.w !== w) { this.w = w; this.best = null; } this.follow(all, dt); const e = eyePos(g.player), smoke = w.grenade!.trigger === 'rest', aim = smoke ? this.spot(g, e, view) : null, of = smoke ? [] : this.targets(g, w, e, view, all); if (!aim && !of.length) { this.best = null; return; }
+    if (this.w !== w) { this.w = w; this.best = null; } this.follow(all, dt); if (w.grenade!.trigger === 'lure') return; const e = eyePos(g.player), smoke = w.grenade!.trigger === 'rest', aim = smoke ? this.spot(g, e, view) : null, of = smoke ? [] : this.targets(g, w, e, view, all); if (!aim && !of.length) { this.best = null; return; }
     const judge = (t: Throw): Throw => this.judge(g, w, e, view, t, aim, of), at = aim && towards(e, aim.x, aim.y, aim.z), r = this.rng; if (this.best) this.best = judge(this.best);
     for (let i = 0; i < MANY; i++) {
       const b = this.best, o = at ?? of[Math.min(of.length - 1, Math.floor(Math.abs(r.gauss()) * 0.8))]!; let t: Throw; if (!b || r.chance(WILD)) t = { yaw: o.yaw + r.gauss() * 7, pitch: r.range(-76, 26), power: r.chance(0.5) ? 1 : r.range(0.1, 1), worth: 0, good: false }; else { const k = r.range(0.2, 3.5); t = { yaw: b.yaw + r.gauss() * k, pitch: clamp(b.pitch + r.gauss() * k * 1.5, -84, 60), power: clamp(b.power + r.gauss() * k * 0.04, 0, 1), worth: 0, good: false }; }

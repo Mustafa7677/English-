@@ -41,7 +41,7 @@ import tulki from '../Config/weapons/tulki.json' with { type: 'json' };
 export type WeaponClass = 'pistol' | 'smg' | 'rifle' | 'sniper' | 'shotgun' | 'lmg' | 'taser' | 'melee' | 'utility' | 'objective';
 export const SLOT = { PRIMARY: 1, SIDEARM: 2, MELEE: 3, UTILITY: 4, OBJECTIVE: 5 } as const;
 export interface Spread { stand: number; crouch: number; move: number; air: number; land: number; ladder: number; shot: number; max: number; recover: number; scoped?: number; pellet?: number }
-export interface GrenadeDef { fuse: number; trigger: 'time' | 'rest' | 'impact'; radius: number; duration: number; grow: number; fade: number }
+export interface GrenadeDef { fuse: number; /** When it goes off: after its time, when it lies still, or on the ground; a lure lies still for its `duration` and fires like a gun. */ trigger: 'time' | 'rest' | 'impact' | 'lure'; radius: number; duration: number; grow: number; fade: number }
 export interface MeleeDef { slash: number; slashBack: number; stab: number; stabBack: number; slashInterval: number; stabInterval: number; slashRange: number; stabRange: number }
 export interface SoundDef { body: number; size: number; bright: number; tail: number; mech: string; loud: number }
 export interface FxDef { flash: number; case: 'pistol' | 'magnum' | 'rifle' | 'long' | 'shell' | 'none'; tracer: number; smoke: number }

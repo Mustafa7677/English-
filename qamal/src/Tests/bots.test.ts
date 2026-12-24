@@ -64,6 +64,16 @@ describe('bots', () => {
 
   it('leaves its friends alone', () => { const { m, log } = make({ mode: 'teams', bots: 3 }), f = m.people.find((x) => x.team === 1)!; for (const o of m.people) if (o !== f) o.dead = 1e9; put(m.me, v3(-350, -1380, 0.1), -90); put(f, v3(-350, -1640, 0.1), 90); run(m, 4); expect(m.hp).toBe(100); expect(log.filter((e) => e.type === 'person' && e.e.type === 'shot')).toHaveLength(0); });
 
+  it('looks through the sight of a rifle only at somebody far away, and still fires', () => {
+    const look = (gun: string, far: boolean): { eye: number; shots: number; seen: number } => {
+      const { m, log } = make({ level: 2 }), bot = m.people[0]!, a = far ? v3(56, -1656, 0.1) : v3(-350, -1380, 0.1), b = far ? v3(-1064, -1496, 0.1) : v3(-350, -1640, 0.1), yaw = (Math.atan2(a.y - b.y, a.x - b.x) * 180) / Math.PI; equip(bot.arms, gun); m.asleep = true; run(m, 1.5); put(m.me, a, yaw + 180); put(bot, b, yaw); m.brains.get(bot)!.wake(); m.asleep = false; let eye = 0, seen = 0;
+      for (let t = 0; t < 4; t += DT) { m.me.hp = 9999; Object.assign(m.me.player.pos, a); m.tick(REST); if (bot.arms.zoom > 0) eye++; if (m.brains.get(bot)!.foe) seen++; } return { eye, seen, shots: log.filter((e) => e.type === 'person' && e.e.type === 'fire').length };
+    };
+    for (const gun of ['burkit', 'lashyn', 'dauyl']) { const f = look(gun, true); expect(f.seen, gun).toBeGreaterThan(60); expect(f.eye, `${gun}: far away`).toBeGreaterThan(60); expect(f.shots, gun).toBeGreaterThan(3); } for (const gun of ['burkit', 'lashyn']) { const n = look(gun, false); expect(n.eye, `${gun}: near`).toBe(0); expect(n.shots, gun).toBeGreaterThan(3); } expect(look('qasqyr', true).eye).toBe(0);
+  });
+
+  it('carries what it likes, of every kind of gun', () => { const guns = new Map<string, number>(), hands = new Set<string>(); for (let s = 1; s <= 60; s++) for (const f of make({ bots: 9 }, s).m.people) { const [a, b] = f.arms.items; expect([a!.w.slot, b!.w.slot]).toEqual([1, 2]); guns.set(a!.w.id, (guns.get(a!.w.id) ?? 0) + 1); hands.add(b!.w.id); } expect(guns.size).toBeGreaterThanOrEqual(13); expect(new Set([...guns.keys()].map((id) => weapon(id).class)).size, 'rifles, small ones, shotguns, a long one, a heavy one').toBe(5); const often = [...guns].sort((a, b) => b[1] - a[1]).slice(0, 2).map((x) => x[0]); expect(often.sort()).toEqual(['qasqyr', 'sunqar']); expect(hands.size).toBe(6); expect([...guns.keys()], 'nobody waits for somebody with the longest one').not.toContain('naizagai'); });
+
   it('goes where shots are heard', () => { const { m, bot } = meet(2, 260, -90), b = m.brains.get(bot)!; m.noise(m.me, 2600); expect(b.clue).not.toBeNull(); expect(Math.hypot(b.clue!.p.x - m.player.pos.x, b.clue!.p.y - m.player.pos.y)).toBeLessThan(200); });
 
   it('keeps a match going: people meet, fall and come back, and it costs little time', () => {
