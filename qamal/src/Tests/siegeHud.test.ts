@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BOMB } from '../Config/index.ts';
+import { BOMB, MONEY } from '../Config/index.ts';
 import { ATTACK, DEFEND, turn } from '../Game/siege.ts';
 import { B } from '../Input/buttons.ts';
 import { v3 } from '../Physics/vec.ts';
 import { atRim } from '../UI/hudMath.ts';
 import { endOf } from '../UI/matchMath.ts';
-import { apart, blipsOf, callOf, clock, plateOf, pointersOf, type Plate } from '../UI/siegeMath.ts';
+import { apart, blipsOf, breakOf, callOf, clock, plateOf, pointersOf, type Plate } from '../UI/siegeMath.ts';
 import { language, say, setLanguage } from '../UI/text.ts';
 import { weapon } from '../Weapons/defs.ts';
 import { Pilot } from './pilot.ts';
@@ -29,10 +29,16 @@ describe('what is called out', () => {
     const p = new Pilot(), { s, m } = p; expect(callOf('ready', s, m, false)).toMatchObject({ head: 'youAttack', line: 'youCarry', team: ATTACK }); s.bomb.by = m.people.find((f) => f.team === ATTACK)!; expect(callOf('ready', s, m, false).line).toBe('plantTask');
     turn(m.me); expect(callOf('ready', s, m, false)).toMatchObject({ head: 'youDefend', line: 'guardTask', team: DEFEND }); expect(callOf('ready', s, m, true).head, 'after the sides have changed').toBe('nowDefend'); turn(m.me); expect(callOf('ready', s, m, true).head).toBe('nowAttack');
   });
-  it('which kind of round it is: with pistols, the last before the change, one that may decide the match', () => {
-    const p = new Pilot({ goal: 13 }), { s, m } = p, note = (round: number, wins: [number, number], flipped: boolean): string | null => { s.round = round; s.wins = wins; s.flipped = flipped; return callOf('ready', s, m, false).note; };
-    expect(note(1, [0, 0], false)).toBe('pistolRound'); expect(note(2, [1, 0], false)).toBeNull(); expect(note(12, [6, 5], false)).toBe('lastOfHalf'); expect(note(13, [5, 7], true)).toBe('pistolRound'); expect(note(20, [12, 7], true)).toBe('matchPoint'); expect(note(25, [12, 12], true)).toBe('matchPoint');
+  it('which kind of round it is: with pistols, the last before the change, one that may decide the match, the beginning of an overtime', () => {
+    const p = new Pilot({ goal: 13 }), { s, m } = p, note = (round: number, wins: [number, number]): string | null => { s.round = round; s.wins = wins; return callOf('ready', s, m, false).note; };
+    expect(note(1, [0, 0])).toBe('pistolRound'); expect(note(2, [1, 0])).toBeNull(); expect(note(12, [6, 5])).toBe('lastOfHalf'); expect(note(13, [5, 7])).toBe('pistolRound'); expect(note(20, [12, 7])).toBe('matchPoint'); expect(note(24, [11, 12])).toBe('matchPoint');
+    expect(note(25, [12, 12])).toBe('extraTime'); expect(note(26, [13, 12])).toBeNull(); expect(note(27, [13, 13])).toBe('lastOfHalf'); expect(note(28, [14, 13]), 'they have only changed sides').toBeNull(); expect(note(29, [13, 15])).toBe('matchPoint'); expect(note(31, [15, 15])).toBe('extraTime');
   });
+  it('what the break is for: the sides change or an overtime begins, with how much money, and how long it lasts', () => {
+    const p = new Pilot({ goal: 13, bots: 9 }), { s, m } = p, at = (round: number, stage: 'half' | 'over' = 'half'): ReturnType<typeof breakOf> => { s.round = round; s.stage = stage; s.left = 11.2; return breakOf(s, m); };
+    expect(at(12, 'over')).toBeNull(); expect(at(12)).toEqual({ head: 'sidesChange', sum: MONEY.start, left: 12, waits: false }); expect(at(24)).toEqual({ head: 'extraTime', sum: MONEY.last, left: 12, waits: false }); expect(at(27)).toMatchObject({ head: 'sidesChange', sum: MONEY.last }); expect(at(30)).toMatchObject({ head: 'extraTime' }); m.me.ready = true; expect(at(12)!.waits, 'bots need no time').toBe(false); m.people[0]!.kind = 'far'; expect(at(12)!.waits).toBe(true); m.people[0]!.ready = true; expect(at(12)!.waits).toBe(false); m.me.ready = m.people[0]!.ready = false; expect(at(12)!.waits, 'they could say so themselves').toBe(false);
+  });
+  it('nothing about the bomb once a round is over', () => { const p = new Pilot().planted('A'); for (const stage of ['over', 'half'] as const) { p.s.stage = stage; expect(pointersOf(p.m, p.s, p.m.me, true)).toEqual([]); expect(blipsOf(p.m, p.s, p.m.me, true).filter((x) => x.kind === 'bomb')).toEqual([]); } });
   it('that the bomb ticks, and what is to be done now', () => { const p = new Pilot().planted('A'), { s, m } = p; expect(callOf('planted', s, m, false)).toMatchObject({ head: 'plantedAt', site: 'A', line: 'keepIt', team: ATTACK }); expect(callOf('planted', s, m, false), 'and who has planted it').toMatchObject({ note: 'youPlanted', whose: m.me.name }); turn(m.me); expect(callOf('planted', s, m, false).line).toBe('defuseIt'); const q = new Pilot().go(), mate = q.side(ATTACK).find((f) => f !== q.m.me)!; q.s.bomb.by = mate; q.put(mate, q.at('B')).tick(); q.m.asleep = false; q.m.command = (f) => ({ buttons: f === mate ? B.USE : 0, pressed: 0, yaw: 90, pitch: 0, select: null }); q.wait(BOMB.plant + 0.2); expect(q.s.stage).toBe('ticking'); expect(callOf('planted', q.s, q.m, false)).toMatchObject({ note: 'hePlanted', whose: mate.name }); });
   it('which side has won a round and why', () => {
     const p = new Pilot().go(), { s, m } = p, says = (winner: number, cause: typeof s.cause): (string | number)[] => { s.winner = winner; s.cause = cause; const c = callOf('over', s, m, false); return [c.head, c.line, c.team]; };

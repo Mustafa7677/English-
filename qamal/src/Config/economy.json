@@ -17,8 +17,9 @@
     "tools": { "value": 400, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "With them defusing takes half the time." },
     "grenades": { "value": 4, "unit": "", "source": "own", "confidence": "DESIGN", "note": "More of them nobody can carry." },
     "open": { "value": 20, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "For so long after the start of a round one can still buy at home." },
-    "last": { "value": 10000, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "Everybody has at least this in the one round that decides a match in which both sides have won the same number." },
+    "last": { "value": 10000, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "Everybody begins each half of an overtime with this and nothing else." },
     "wear": { "value": 0.5, "unit": "", "source": "own", "confidence": "DESIGN", "note": "Share of what armor holds back that it loses itself." },
-    "helped": { "value": 40, "unit": "hp", "source": "own", "confidence": "DESIGN", "note": "Whoever has taken so much from somebody has helped to bring them down." }
+    "helped": { "value": 40, "unit": "hp", "source": "own", "confidence": "DESIGN", "note": "Whoever has taken so much from somebody has helped to bring them down." },
+    "mateFell": { "value": 300, "unit": "$", "source": "own", "confidence": "DESIGN", "note": "Whoever brings down somebody of their own side pays this." }
   }
 }

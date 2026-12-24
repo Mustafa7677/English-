@@ -11,9 +11,10 @@ import { BoardView } from './boardView.ts';
 import { el, put } from './dom.ts';
 import { Lines, nameOf, sideOf } from './lines.ts';
 import { aimedAt, atLast, endOf, foremost, linesOf, onScreen, rowsOf, wonBy, woundAt } from './matchMath.ts';
-import { SHOW } from './siegeMath.ts';
+import { breakOf, SHOW } from './siegeMath.ts';
 import type { Mark } from './radar.ts';
 import { shape, sign } from './signs.ts';
+import { cash } from './stall.ts';
 import { say } from './text.ts';
 
 /** Seconds for which a line about a fall stays, how many lines there are, and for how long a shot betrays a place. */
@@ -24,8 +25,8 @@ const NEAR = 750;
 const ASIDE = 70, OVER = 15;
 
 export class MatchHud {
-  /** Tab is held. */ table = false; private c: Client; private feed = new Lines('feed', LINES, LINE); private board = new BoardView(); private told = el('p', 'told'); private wounds = el('div', 'wounds'); private tags = el('div', 'tags'); private named = new Map<Fighter, HTMLElement>(); private loud = new Map<Fighter, number>(); private t = 0; private by: { f: Fighter | null; w: WeaponDef | null } | null = null; private next = 0; private aimed: Fighter | null = null; private toldUntil = 0; /** Before that the board stays closed. */ private from = 0; /** Who has been known to have only the last weapon left. */ private last: Fighter[] = []; /** How far the player had got in a race, and whether the last fall has cost a weapon. */ private kills = 0; private lost = false;
-  constructor(c: Client, root: HTMLElement) { this.c = c; for (const e of [this.wounds, this.tags]) e.setAttribute('aria-hidden', 'true'); this.board.root.hidden = this.told.hidden = true; root.append(this.tags, this.wounds, this.feed.root, this.told, this.board.root); }
+  /** Tab is held. */ table = false; private c: Client; private feed = new Lines('feed', LINES, LINE); private board = new BoardView(); private told = el('p', 'told'); private wounds = el('div', 'wounds'); private tags = el('div', 'tags'); private named = new Map<Fighter, HTMLElement>(); private loud = new Map<Fighter, number>(); private t = 0; private by: { f: Fighter | null; w: WeaponDef | null } | null = null; private next = 0; private aimed: Fighter | null = null; private toldUntil = 0; /** Before that the board stays closed. */ private from = 0; /** Who has been known to have only the last weapon left. */ private last: Fighter[] = []; /** How far the player had got in a race, and whether the last fall has cost a weapon. */ private kills = 0; private lost = false; private fingers: boolean;
+  constructor(c: Client, root: HTMLElement, fingers: boolean) { this.c = c; this.fingers = fingers; for (const e of [this.wounds, this.tags]) e.setAttribute('aria-hidden', 'true'); this.board.root.hidden = this.told.hidden = true; root.append(this.tags, this.wounds, this.feed.root, this.told, this.board.root); }
   /** Another session begins, or another language. */
   clear(): void { this.feed.clear(); this.wounds.replaceChildren(); this.tags.replaceChildren(); this.named.clear(); this.loud.clear(); this.by = null; this.board.clear(); this.table = false; this.board.root.hidden = this.told.hidden = true; this.toldUntil = 0; this.aimed = null; this.last = []; }
   /** Lines of the score. */
@@ -54,8 +55,8 @@ export class MatchHud {
 
   frame(dt: number, m: Match): void {
     this.t += dt; this.feed.frame(this.t); if (!this.told.hidden && this.t > this.toldUntil) this.told.hidden = true; this.names(m); if (m.phase !== 'end') this.warn(m); if (m.dead <= 0) this.kills = m.me.kills;
-    // with the bomb one watches the others after a fall, and the table opens only on demand
-    const over = m.phase === 'end', open = over || this.table || (m.dead > 0 && !m.siege && this.t >= this.from), { root } = this.board; if (root.hidden === open) { root.hidden = !open; this.board.clear(); } if (open && this.t > this.next) { this.next = this.t + 0.15; if (m.siege) this.rounds(m, over); else this.list(m, over); }
+    // with the bomb one watches the others after a fall, and the table opens only on demand, and in the break between two halves
+    const over = m.phase === 'end', open = over || this.table || m.siege?.stage === 'half' || (m.dead > 0 && !m.siege && this.t >= this.from), { root } = this.board; if (root.hidden === open) { root.hidden = !open; this.board.clear(); } if (open && this.t > this.next) { this.next = this.t + 0.15; if (m.siege) this.rounds(m, over); else this.list(m, over); }
   }
   /** Names over the heads of the own side, and of whoever is aimed at. */
   private names(m: Match): void {
@@ -67,7 +68,8 @@ export class MatchHud {
     for (const [f, e] of this.named) if (!m.people.includes(f)) { e.remove(); this.named.delete(f); }
   }
   private rounds(m: Match, over: boolean): void {
-    const s = m.siege!, won = over ? wonBy(m) : null; this.board.siege(boardOf(m)!, { head: won ? say(won.mine ? 'victory' : 'defeat') : say('bomb'), won: !!won?.mine, note: `${say(m.map.meta.name)}, ${say('round', s.round)}`, foot: over ? say('nextMatch', Math.max(1, Math.ceil(m.left))) : m.dead > 0 ? say('nextTurn') : '' });
+    const s = m.siege!, won = over ? wonBy(m) : null, b = over ? null : breakOf(s, m); if (b) { this.board.siege(boardOf(m)!, { head: say(b.head), won: false, note: say('startsWith', cash(b.sum)), foot: [say('breakLeft', b.left), ...(b.waits ? [say('waitReady')] : this.fingers || m.me.ready ? [] : [say('readyHint', 'Enter')])].join('. ') }); return; }
+    this.board.siege(boardOf(m)!, { head: won ? say(won.mine ? 'victory' : 'defeat') : say('bomb'), won: !!won?.mine, note: `${say(m.map.meta.name)}, ${say('round', s.round)}`, foot: over ? say('nextMatch', Math.max(1, Math.ceil(m.left))) : m.dead > 0 ? say('nextTurn') : '' });
   }
   private list(m: Match, over: boolean): void {
     const all = rowsOf(m), won = over ? wonBy(m) : null, left = Math.max(1, Math.ceil(over ? m.left : m.dead)), by = this.by, head = won ? (won.mine ? say(m.me.team ? 'ourWin' : 'youWin') : won.name === null ? say('theirWin') : say('nameWins', won.name)) : m.dead > 0 && by ? say(endOf(by, m.me), by.f ? nameOf(by.f) : '') : '', foot = over ? say('nextRound', left) : m.dead > 0 ? `${this.lost ? `${say('oneBack')}. ` : ''}${say('backIn', left)}` : '';

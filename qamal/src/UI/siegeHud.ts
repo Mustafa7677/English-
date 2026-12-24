@@ -69,7 +69,7 @@ export class SiegeHud {
     if (s.stage === 'ready') { this.changed = this.side > 0 && this.side !== m.me.team; this.side = m.me.team; this.news = 'ready'; this.until = this.t + TASK; this.seenAt = -9; this.radio.clear(); } else if (s.stage === 'ticking') { this.news = 'planted'; this.until = this.t + CALL; } else if (s.stage === 'over') { this.news = 'over'; this.until = Infinity; if (s.cause === 'blown') this.from += SHOW; }
   }
   private lay(p: Plate): void {
-    put(this.nth, p.site ? say('bombAt', p.site) : say('round', p.round)); put(this.clock, p.time); this.plate.classList.toggle('ticks', !!p.site); this.plate.classList.toggle('short', p.short); this.plate.classList.toggle('waits', p.stage === 'ready');
+    put(this.nth, p.site ? say('bombAt', p.site) : say('round', p.round)); put(this.clock, p.time); this.plate.classList.toggle('ticks', !!p.site); this.plate.classList.toggle('short', p.short); this.plate.classList.toggle('waits', p.stage === 'ready' || p.stage === 'half');
     p.halves.forEach((h, i) => this.half(this.halves[i]!, h));
   }
   private half(o: Side, h: Half): void {

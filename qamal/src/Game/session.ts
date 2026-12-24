@@ -28,7 +28,7 @@ export interface Aim { yaw: number; pitch: number }
 export type CutEvent = { type: 'cut'; p: V3; n: V3; surface: number; body: boolean };
 export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent | AirEvent | SiegeEvent | LootEvent
   | { type: 'shot'; w: WeaponDef; flights: Flight[]; tracer: boolean }
-  /** The player hit somebody or something. */ | { type: 'hit'; id: number; group: HitGroup; damage: number; killed: boolean; p: V3 }
+  /** The player hit somebody or something. */ | { type: 'hit'; id: number; group: HitGroup; damage: number; killed: boolean; p: V3; /** It was somebody of their own side. */ mate?: boolean }
   | { type: 'glass'; pane: number; p: V3; dir: V3 }
   /** `from`: where the one who did it stands. */ | { type: 'hurt'; amount: number; from?: V3 } | { type: 'died'; /** The grenade that did it; null for a fall from high up. */ w: WeaponDef | null } | { type: 'spawn' } /** All is as in the beginning. */ | { type: 'restart' }
   /** Somebody else does something. */ | { type: 'person'; who: Fighter; e: GameEvent }

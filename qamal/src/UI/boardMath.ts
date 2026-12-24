@@ -1,6 +1,8 @@
 /** The table of a match with the bomb, lines about falls, whom one watches: worked out apart from the page so that it can be tested. */
 import type { Fighter } from '../Game/fighter.ts';
+import { partOf } from '../Game/format.ts';
 import type { Match } from '../Game/match.ts';
+import { BOMB } from '../Config/index.ts';
 import { HOW, type Call, type GameEvent } from '../Game/session.ts';
 import { ATTACK, DEFEND, type Past } from '../Game/siege.ts';
 import { inHand } from '../Weapons/arms.ts';
@@ -9,12 +11,20 @@ import type { TextKey } from './text.ts';
 
 export interface Entry { id: number; name: string; me: boolean; bot: boolean; up: boolean; /** Null for the other side, which keeps it for itself. */ money: number | null; kills: number; assists: number; deaths: number; /** Health taken from enemies in one round. */ dealt: number; stars: number; bomb: boolean; tools: boolean }
 export interface Table { team: number; wins: number; list: Entry[] }
-/** Defenders above, attackers below. `half`: rounds until the sides change. */
-export interface Board { tables: [Table, Table]; past: Past[]; half: number }
+/** A round in the row of all rounds, played or still to come. `turn`: another half begins with it. */
+export interface Cell { past: Past | null; turn: boolean }
+/** Defenders above, attackers below. */
+export interface Board { tables: [Table, Table]; cells: Cell[] }
+/** More rounds than this do not fit into a row. */
+const ROW = 30;
+/** The two halves and the overtimes so far; of very long matches the oldest halves are left out. */
+function cellsOf(past: readonly Past[], round: number, goal: number): Cell[] {
+  const first = (n: number): boolean => partOf(n, goal).first === n, end = partOf(goal, goal).last + partOf(round, goal).extra * BOMB.extra * 2; let from = 0; while (end - from > ROW) from = partOf(from + 1, goal).last; return Array.from({ length: end - from }, (_, i) => ({ past: past[from + i] ?? null, turn: i > 0 && first(from + i + 1) }));
+}
 export function boardOf(m: Match): Board | null {
   const s = m.siege; if (!s) return null; const rounds = Math.max(1, s.stage === 'ready' ? s.round - 1 : s.round), all = m.table;
   const table = (team: number): Table => { const own = team === m.me.team; return { team, wins: s.wins[team - 1]!, list: all.filter((f) => f.team === team).map((f) => ({ id: f.id, name: f.name, me: f === m.me, bot: f.kind === 'bot', up: f.dead <= 0, money: own ? f.money : null, kills: f.kills, assists: f.assists, deaths: f.deaths, dealt: Math.round(f.dealt / rounds), stars: f.stars, bomb: own && s.bomb.by === f, tools: own && f.tools })) }; };
-  return { tables: [table(DEFEND), table(ATTACK)], past: s.past.map((x) => ({ ...x })), half: Math.max(1, m.rules.goal - 1) };
+  return { tables: [table(DEFEND), table(ATTACK)], cells: cellsOf(s.past, s.stage === 'half' ? s.round + 1 : s.round, m.rules.goal) };
 }
 
 /** Somebody in a line about a fall. */

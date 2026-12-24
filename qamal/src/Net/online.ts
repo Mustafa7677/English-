@@ -8,13 +8,14 @@ import type { NavMesh } from '../Bots/navmesh.ts';
 import { DT } from '../Config/index.ts';
 import type { Arena } from '../Game/arena.ts';
 import { absorb } from '../Game/armor.ts';
-import { newFighter, type Fighter } from '../Game/fighter.ts';
+import { foes, newFighter, type Fighter } from '../Game/fighter.ts';
 import { kitOf } from '../Game/kit.ts';
 import { AGAIN, alone, Match, type Rules } from '../Game/match.ts';
 import { BOT_NAMES } from '../Game/names.ts';
 import type { Thing } from '../Game/loot.ts';
 import type { Command, GameEvent } from '../Game/session.ts';
-import { turn } from '../Game/siege.ts';
+import { partOf } from '../Game/format.ts';
+import { startOf, turn } from '../Game/siege.ts';
 import type { MapData } from '../Maps/types.ts';
 import { add, ma, scale, v3, type V3 } from '../Physics/vec.ts';
 import { eyePos } from '../Player/moveState.ts';
@@ -120,11 +121,11 @@ export class Online extends Match {
   protected override voice(f: Fighter): (e: GameEvent) => void {
     const say = super.voice(f); if (f.kind === 'far') return say; let d = this.deeds.get(f); if (!d) this.deeds.set(f, (d = { uses: 0, stab: false, empty: false })); const own = d; return (e) => { if (e.type === 'fire' || e.type === 'swing' || e.type === 'throw') { own.uses++; if (e.type === 'swing') own.stab = e.stab; else if (e.type === 'throw') own.stab = fromBelow(e.power); } else if (e.type === 'reload') own.empty = e.empty; say(e); };
   }
-  protected override strike(f: Fighter, o: Fighter, damage: number, group: HitGroup, w: WeaponDef, dir: V3, p: V3, from?: V3, how = 0): void { if (f === this.me) this.struck = { type: 'hit', id: o.id, group, damage: Math.min(o.hp, absorb(o, damage, group, w).health), killed: false, p }; super.strike(f, o, damage, group, w, dir, p, from, how); }
+  protected override strike(f: Fighter, o: Fighter, damage: number, group: HitGroup, w: WeaponDef, dir: V3, p: V3, from?: V3, how = 0): void { if (f === this.me) this.struck = { type: 'hit', id: o.id, group, damage: Math.min(o.hp, absorb(o, damage, group, w).health), killed: false, p, ...(!foes(f, o) && { mate: true }) }; super.strike(f, o, damage, group, w, dir, p, from, how); }
   protected override toss(f: Fighter, w: WeaponDef, l: Launch): void { const g = w.grenade!; this.thrown.push({ n: ++this.count, by: f.id, w: w.id, age: 0, pos: l.pos, vel: l.vel, at: this.time, long: g.trigger === 'time' ? REPEAT : SPENT + (g.duration ?? 0) + (g.fade ?? 0) }); super.toss(f, w, l); }
   /** Blows to people who are played elsewhere are sent there. */
   override hurt(o: Fighter, damage: number, by: Fighter | null, group: HitGroup, w: WeaponDef | null, dir: V3, from?: V3, how = 0): boolean {
-    if (o.kind !== 'far') return super.hurt(o, damage, by, group, w, dir, from, how); if (o.dead > 0 || o.safe > 0 || this.phase !== 'play' || !by || !w) return false; if (this.siege?.stage !== 'ready') by.dealt += Math.min(o.hp, absorb(o, damage, group, w).health); this.hits.push({ n: ++this.count, who: o.id, by: by.id, w: w.id, group, damage, dir, how, at: this.time }); return false;
+    if (o.kind !== 'far') return super.hurt(o, damage, by, group, w, dir, from, how); if (o.dead > 0 || o.safe > 0 || this.phase !== 'play' || !by || !w) return false; if (!this.siege?.still && foes(by, o)) by.dealt += Math.min(o.hp, absorb(o, damage, group, w).health); this.hits.push({ n: ++this.count, who: o.id, by: by.id, w: w.id, group, damage, dir, how, at: this.time }); return false;
   }
   protected override fell(o: Fighter, by: Fighter | null, w: WeaponDef | null, head: boolean, dir: V3, how = 0): void { this.falls.push({ n: ++this.count, who: o.id, by: by?.id ?? 0, w: w?.id ?? null, head, dir, how, aid: this.aid(o, by)?.id ?? 0, at: this.time }); super.fell(o, by, w, head, dir, how); }
   protected override lay(f: Fighter, c: Carried | null, far: number, turn = 0): Thing | null { const t = super.lay(f, c, far, turn); if (t) this.laid.push({ ...this.lying(t), at: this.time }); return t; }
@@ -153,9 +154,9 @@ export class Online extends Match {
   private fly(p: Peer, x: Toss): void { let s = this.shown.get(p.label); if (!s) this.shown.set(p.label, (s = new Set())); if (s.has(x.n)) return; s.add(x.n); this.air.toss(weapon(x.w), { pos: x.pos, vel: x.vel }, this.of(p, x.by), this.onAir, x.age + WAY); }
   /** Something lies there that somebody elsewhere has let go. */
   private lies(x: Laid): void { const who = this.all.find((f) => f.id === x.by) ?? null, at = who?.player.pos ?? x.p, t: Thing = { ...x, w: x.w ? weapon(x.w) : null, from: v3(at.x, at.y, at.z + 40), age: 0 }; if (this.loot.lay(t)) this.emit({ type: 'loot', what: 'laid', thing: t, who }); }
-  private struckBy(p: Peer, h: Hit): void { const by = this.of(p, h.by), o = this.all.find((f) => f.id === h.who && f.kind !== 'far'), w = weapon(h.w); if (by && o) this.hurt(o, h.damage, by, h.group, w, h.dir, w.grenade ? ma(o.player.pos, h.dir, -100) : undefined, h.how); }
+  private struckBy(p: Peer, h: Hit): void { const by = this.of(p, h.by), o = this.all.find((f) => f.id === h.who && f.kind !== 'far'), w = weapon(h.w); if (by && o && this.share(by, o, w)) this.hurt(o, h.damage, by, h.group, w, h.dir, w.grenade ? ma(o.player.pos, h.dir, -100) : undefined, h.how); }
   private fallen(p: Peer, d: Fall): void {
-    const o = this.of(p, d.who), q = this.folk.get(d.who); if (!o || !q || o.dead > 0) return; const by = d.by ? this.all.find((f) => f.id === d.by) ?? null : null, w = d.w ? weapon(d.w) : null; q.over = o.life; o.dead = Infinity; o.hp = 0; o.deaths++; const aid = d.aid ? this.all.find((f) => f.id === d.aid) ?? null : null; if (this.phase === 'play') { if (by && by !== o) { this.siege?.note(by); if (by.kind !== 'far') this.credit(by, w); } if (aid && aid.kind !== 'far') aid.assists++; }
+    const o = this.of(p, d.who), q = this.folk.get(d.who); if (!o || !q || o.dead > 0) return; const by = d.by ? this.all.find((f) => f.id === d.by) ?? null : null, w = d.w ? weapon(d.w) : null; q.over = o.life; o.dead = Infinity; o.hp = 0; o.deaths++; const aid = d.aid ? this.all.find((f) => f.id === d.aid) ?? null : null; if (this.phase === 'play') { if (by && by !== o) this.charge(by, o, w); if (aid && aid.kind !== 'far') aid.assists++; }
     this.emit({ type: 'kill', who: o, by, w, head: d.head, dir: d.dir, aid, how: d.how }); if (by === this.me && this.struck?.id === o.id) this.emit({ ...this.struck, killed: true });
   }
 
@@ -164,7 +165,7 @@ export class Online extends Match {
   private obey(p: Peer, n: News): void {
     if (!n.term) { if (this.boss === p.label) this.boss = null; return; } const mine = this.term || this.bossTerm, who = this.term ? this.link.me : this.boss ?? '\uffff'; if (this.boss !== p.label && (n.term < mine || (n.term === mine && p.label > who))) return; if (this.term) this.resign(p.label); this.boss = p.label; this.bossTerm = n.term;
     const k = n.keeper; if (!k) return; this.abroad = k.map === this.map.meta.id ? null : k.map; if (this.abroad) return; this.rules = { ...k.rules }; this.told = k.past; const first = !this.round, x = n.siege; if (first) this.arrange(); const s = this.siege;
-    if (n.round !== this.round) { this.round = n.round; if (first) this.arena.mend(); else { if (s && x) { s.settle(x); if ((x.turns - s.turns) % 2) { turn(this.me); this.anew(); } } this.renew(!s || !x || x.match !== s.match); } if (s && x) { s.follow(x, this.carrier(x.by), first); if (!first && !s.open) this.me.dead = Infinity; } } else if (s && x) s.follow(x, this.carrier(x.by));
+    if (n.round !== this.round) { this.round = n.round; if (first) this.arena.mend(); else { if (s && x) { const part = partOf(x.round, this.rules.goal); s.settle(x); if ((x.turns - s.turns) % 2) turn(this.me); if (x.match === s.match && part.n !== s.part.n) this.anew(startOf(part)); } this.renew(!s || !x || x.match !== s.match); } if (s && x) { s.follow(x, this.carrier(x.by), first); if (!first && !s.open) this.me.dead = Infinity; } } else if (s && x) s.follow(x, this.carrier(x.by));
     if (k.over && this.phase !== 'end') { this.phase = 'end'; this.winner = k.winner < 0 ? -k.winner : this.all.find((f) => f.id === k.winner) ?? null; this.emit({ type: 'round', phase: 'end' }); } if (this.phase === 'end') this.left = k.left;
   }
   private carrier(id: number): Fighter | null { return id ? this.all.find((f) => f.id === id) ?? null : null; }

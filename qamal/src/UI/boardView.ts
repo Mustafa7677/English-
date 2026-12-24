@@ -21,7 +21,7 @@ export class BoardView {
   private fill(f: Frame, ...inside: HTMLElement[]): void { this.root.replaceChildren(...(f.head || f.note || f.foot ? [el('header', '', el('h2', f.won ? 'won' : '', f.head), f.foot ? el('p', 'foot', f.foot) : null, el('span', '', f.note))] : []), ...inside); }
 
   siege(b: Board, f: Frame): void {
-    if (!this.changed(b, f)) return; this.root.className = 'board rounds'; const most = Math.max(b.half * 2, b.past.length), strip = el('ol', 'past', ...Array.from({ length: most }, (_, i) => { const p = b.past[i], e = el('li', p ? sideOf(p.side) : '', p ? sign(CAUSES[p.cause]) : null); if (i === b.half) e.classList.add('turn'); return e; })); strip.style.setProperty('--n', String(most));
+    if (!this.changed(b, f)) return; this.root.className = 'board rounds'; const strip = el('ol', 'past', ...b.cells.map(({ past: p, turn }) => { const e = el('li', p ? sideOf(p.side) : '', p ? sign(CAUSES[p.cause]) : null); e.classList.toggle('turn', turn); return e; })); strip.style.setProperty('--n', String(b.cells.length));
     this.fill(f, this.side(b.tables[0]), strip, this.side(b.tables[1]));
   }
   private side(t: Table): HTMLElement {

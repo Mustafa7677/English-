@@ -11,7 +11,7 @@ import type { Match } from '../Game/match.ts';
 import type { Command } from '../Game/session.ts';
 import { B } from '../Input/buttons.ts';
 import { angleDelta, clamp, DEG, len2D, v3, type V3 } from '../Physics/vec.ts';
-import { eyePos } from '../Player/moveState.ts';
+import { eyePos, hullHeight } from '../Player/moveState.ts';
 import { inHand } from '../Weapons/arms.ts';
 import { recoilAt } from '../Weapons/defs.ts';
 import { Buyer } from './buyer.ts';
@@ -44,6 +44,8 @@ const STEPPED = 130;
 const RUNS = 150;
 /** Places where somebody may stand are looked at from distances between these, HU, and no farther beside the way than so many degrees; the same one again after so many seconds. */
 const PEEK = [170, 1400, 100, 5] as const;
+/** Half the room that a body of the own side takes in the line of fire, HU. */
+const BODY = 21;
 
 /** How long the ways through a quarter of the town seem to somebody: everybody likes other ones, and in every life anew. */
 function liking(who: number, a: NavArea): number { const k = Math.imul(Math.floor((a.x0 + a.x1) / 1000) * 73856093 ^ Math.floor((a.y0 + a.y1) / 1000) * 19349663 ^ (who + 1) * 83492791, 2654435761) >>> 0; return 1 + 1.3 * ((k >>> 8) / 0x1000000) ** 1.5; }
@@ -87,7 +89,7 @@ export class Brain {
 
   // ---------------------------------------------------------------- one tick
   think(): Command {
-    this.t += DT; const f = this.f, c: Command = { buttons: 0, pressed: 0, yaw: f.yaw, pitch: f.pitch, select: null }; if (f.dead > 0 || this.m.phase === 'end') return c; this.buyer.step(this.skill, this.t); if (this.m.siege?.stage === 'ready') { this.ready(c); return c; } this.look(); this.task = this.mission.order(); if (this.clue && this.t - this.clue.at > FRESH) this.clue = null;
+    this.t += DT; const f = this.f, c: Command = { buttons: 0, pressed: 0, yaw: f.yaw, pitch: f.pitch, select: null }; if (f.dead > 0 || this.m.phase === 'end' || this.m.siege?.stage === 'half') return c; this.buyer.step(this.skill, this.t); if (this.m.siege?.stage === 'ready') { this.ready(c); return c; } this.look(); this.task = this.mission.order(); if (this.clue && this.t - this.clue.at > FRESH) this.clue = null;
     if (this.foe && !this.mission.sticks()) this.fight(c, this.foe); else if (f.blind > DAZED) this.stagger(c); else if (!this.escape(c)) { const { task } = this; if (this.clue && !task?.task) this.lobber.consider(this.clue.p, this.skill, this.t); if (task?.toss && !this.thrown.has(task.toss.key) && len2D(f.player.vel) < 400) { this.thrown.add(task.toss.key); this.lobber.aim(task.toss.p, task.toss.kinds, this.t); } if (!this.lobber.step(c, this.skill, this.hand, this.t)) this.travel(c); } this.hands(c); c.pressed = c.buttons & ~this.keys; this.keys = c.buttons; return c;
   }
   private drift = 0; private course = 0; private keep = 0;
@@ -125,7 +127,7 @@ export class Brain {
     if (a.shots !== this.shots) { this.burst += a.shots - this.shots; this.shots = a.shots; } if (this.hold > 0 && (this.hold -= DT) <= 0) this.burst = 0;
     const most = w.auto ? (d < 320 ? 14 : d < 720 ? 6 : 3) : 1; if (this.burst >= most && this.hold <= 0) this.hold = (w.auto ? (d < 320 ? 0.12 : d < 720 ? 0.28 : 0.42) : w.class === 'sniper' ? 0.05 : 0.09 + d / 6000) * s.pause * this.rng.range(0.7, 1.4);
     if (scope && a.zoom === 0 && a.cycle <= 0 && a.cycleIn <= 0 && a.phase === 'ready' && saw > 0.12) c.buttons |= (this.keys & B.ALT) === 0 ? B.ALT : 0; if (!scope && w.class === 'sniper' && a.zoom > 0) c.buttons |= (this.keys & B.ALT) === 0 ? B.ALT : 0;
-    const ready = saw > s.react && a.phase === 'ready' && this.hold <= 0 && close && (!scope || (a.zoom > 0 && saw > s.react + 0.22)); if (ready && steady && off < Math.max(size * s.loose, 0.32 * s.loose)) { if (w.auto || w.melee || (this.keys & B.FIRE) === 0) c.buttons |= B.FIRE; }
+    const ready = saw > s.react && a.phase === 'ready' && this.hold <= 0 && close && (!scope || (a.zoom > 0 && saw > s.react + 0.22)); if (ready && steady && off < Math.max(size * s.loose, 0.32 * s.loose)) { if (this.covered(c, d)) { if (!this.strafe) { this.strafe = this.rng.sign(); this.strafeFor = this.rng.range(0.3, 0.7); } } else if (w.auto || w.melee || (this.keys & B.FIRE) === 0) c.buttons |= B.FIRE; }
     // ---- a pistol is quicker than a new magazine
     if (w.grenade) { if (a.phase !== 'throw' || a.loaded) c.select = this.full(1) ? 1 : this.full(2) ? 2 : 3; } // one whose pin is out goes towards them
     else if (w.slot === 1 && g.mag === 0 && ((d < 700 && s.head > 0.1 && f.arms.items.some((i) => i.w.slot === 2 && i.mag > 0)) || !this.full(1))) c.select = this.full(2) ? 2 : 3; else if (w.slot === 2 && g.mag === 0 && (this.full(1) || !this.full(2))) c.select = this.full(1) ? 1 : 3; else if (w.melee && (this.full(1) || this.full(2)) && d > w.melee.slashRange) c.select = this.full(1) ? 1 : 2;
@@ -135,6 +137,11 @@ export class Brain {
     // stopping is quicker against the way of walking
     if (stand) { if (speed > 70) { const v = Math.atan2(f.player.vel.y, f.player.vel.x) / DEG; this.go(c, v + 180); } } else if (to !== null) { if (this.safe(to) && !this.flames(to)) this.go(c, to); else this.strafe *= -1; }
     if (this.low && ready && d > 300) c.buttons |= B.DUCK;
+  }
+  /** Does somebody of the own side stand between it and what it aims at, `far` away? */
+  private covered(c: Command, far: number): boolean {
+    const f = this.f; if (!f.team) return false; const e = eyePos(f.player), x = Math.cos(c.yaw * DEG), y = Math.sin(c.yaw * DEG), fall = Math.tan(c.pitch * DEG);
+    return this.m.all.some((o) => { if (o === f || o.team !== f.team || o.dead > 0) return false; const p = o.player.pos, dx = p.x - e.x, dy = p.y - e.y, along = dx * x + dy * y, z = e.z - fall * along - p.z; return along > 0 && along < far && Math.abs(dx * y - dy * x) < BODY && z > -6 && z < hullHeight(o.player) + 6; });
   }
   /** Is there floor in that direction, on about the same level? */
   private safe(yaw: number): boolean { const p = this.f.player.pos, x = p.x + Math.cos(yaw * DEG) * 46, y = p.y + Math.sin(yaw * DEG) * 46, n = this.m.nav; if (!n) return false; const a = n.find(v3(x, y, p.z), 26); return !!a && Math.abs(n.height(a, x, y) - p.z) < 34; }

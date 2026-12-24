@@ -10,9 +10,11 @@
 .pad .b-pause, .pad .b-rack { top: calc(var(--u) * 1.6 + var(--edge-t)); bottom: auto; } .pad .b-rack:has(.sign) { background: rgba(20, 62, 40, .8); box-shadow: inset 0 0 0 var(--ring) var(--go); color: #ddffe9; }
 /* what is to be done now stands out, whoever only watches needs few buttons */
 .pad .b-use { width: auto; min-width: calc(24vmin * var(--m)); padding: 0 calc(3vmin * var(--m)); display: flex; align-items: center; justify-content: center; gap: calc(1.4vmin * var(--m)); border-radius: calc(7vmin * var(--m)); background: var(--gold); box-shadow: 0 0 0 var(--ring) rgba(9, 12, 16, .5); color: #1a1405; font-size: calc(var(--h2) * 1.1 * var(--m)); font-weight: 700; white-space: nowrap; } .pad .b-use svg { width: calc(7vmin * var(--m)); height: calc(7vmin * var(--m)); } .pad .b-use .shape { width: auto; height: calc(4.6vmin * var(--m)); } .pad .b-use.on { background: #ffe08c; } .pad .b-use.takes { background: rgba(9, 12, 16, .66); box-shadow: inset 0 0 0 var(--ring) var(--text); color: var(--text); } .pad .b-put { color: var(--gold); } .pad .b-put.gun { color: inherit; }
-.pad.out > button:not(.b-swap, .b-pause, .b-table), .pad.out :is(.stick, .near) { display: none; }
+.pad.out > button:not(.b-swap, .b-pause, .b-table, .b-ready), .pad.out :is(.stick, .near) { display: none; }
 /* nothing lies on the table while it is open; a finger that is down already still counts */
-.hud:has(> .board:not([hidden])) ~ .pad :is(.stick, button:not(.b-pause, .b-table)) { visibility: hidden; }
+.hud:has(> .board:not([hidden])) ~ .pad :is(.stick, button:not(.b-pause, .b-table, .b-ready)) { visibility: hidden; }
+/* in the break between two halves: below the pause, in the place that the table leaves free */
+.pad .b-ready { top: calc(var(--u) * 3.2 + 13vmin * var(--k, 1) + var(--edge-t)); right: calc(1.5vmin + var(--edge-r)); bottom: auto; width: 16vmin; height: auto; min-height: 30vmin; padding: 1vmin .4vmin; align-content: center; gap: 1.4vmin; border-radius: calc(var(--u) * 1); background: var(--go); box-shadow: none; color: #06210f; font-size: calc(var(--h3) * 1.05); font-weight: 700; line-height: 1.1; text-align: center; } .pad .b-ready svg { width: 8vmin; height: 8vmin; } .pad .b-ready.on { background: rgba(20, 62, 40, .86); color: #ddffe9; opacity: .8; }
 .pad .moved { left: var(--at-x); top: var(--at-y); right: auto; bottom: auto; translate: -50% -50%; }
 
 /* one strip between the two thumbs: health and armor, what one carries, rounds */
@@ -30,7 +32,7 @@
 .fingers .call { min-width: calc(var(--u) * 56); max-width: calc(100vw - 94vmin * var(--k, 1) - var(--edge-r) * 2 - var(--u) * 4); padding-inline: calc(var(--u) * 2); } .fingers .call h2 { font-size: calc(var(--h1) * 1.05); } .fingers .work { top: calc(var(--u) * 10 + var(--edge-t)); } .fingers .watch { bottom: var(--strip-b); height: calc(var(--strip) * 1.15); } .fingers .fallen { bottom: calc(var(--u) * 1.6 + var(--edge-b)); right: calc(var(--u) * 2 + var(--edge-r)); }
 
 /* while the player moves them all buttons are there, also those that are only of use at times; of the display only what always stands there */
-.pad.edit > button:not(.b-put, .b-table) { display: grid !important; visibility: visible !important; } .pad.edit > button.b-use { display: flex !important; } .pad.edit > button.b-put { display: none !important; } .pad.edit .stick { display: block !important; opacity: .9; } .pad.edit .near { visibility: hidden; } .hud.quiet > :not(.map, .score, .health, .ammo) { display: none !important; }
+.pad.edit > button:not(.b-put, .b-table, .b-ready) { display: grid !important; visibility: visible !important; } .pad.edit > button.b-use { display: flex !important; } .pad.edit > :is(button.b-put, button.b-ready) { display: none !important; } .pad.edit .stick { display: block !important; opacity: .9; } .pad.edit .near { visibility: hidden; } .hud.quiet > :not(.map, .score, .health, .ammo) { display: none !important; }
 .pad.edit .crossed { background: rgba(168, 31, 43, .85); } .pad.edit .chosen { outline: max(2px, calc(var(--u) * .5)) solid var(--text); outline-offset: max(2px, calc(var(--u) * .3)); }
 
 /* screens that are not much wider than high have no room between the thumbs: the strip stands below the plate */

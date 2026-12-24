@@ -1,7 +1,8 @@
 /** What the display tells about a round with the bomb, worked out apart from the page so that it can be tested. */
 import type { Fighter } from '../Game/fighter.ts';
 import type { Match } from '../Game/match.ts';
-import { ATTACK, DEFEND, type Siege, type SiteId, type Stage } from '../Game/siege.ts';
+import { partOf } from '../Game/format.ts';
+import { ATTACK, DEFEND, startOf, type Siege, type SiteId, type Stage } from '../Game/siege.ts';
 import type { Site } from '../Maps/types.ts';
 import { v3, type V3 } from '../Physics/vec.ts';
 import type { Mark } from './radar.ts';
@@ -37,10 +38,16 @@ export interface Call { head: TextKey; line: TextKey; site: SiteId | null; team:
 const FEAT = { falls: 'bestFalls', planted: 'bestPlanted', defused: 'bestDefused' } as const;
 /** `changed`: the player was on the other side before. */
 export function callOf(n: News, s: Siege, m: Match, changed: boolean): Call {
-  const { me } = m, attack = me.team === ATTACK, { goal } = m.rules, plain = { site: null, note: null, whose: '', best: null };
-  if (n === 'ready') return { ...plain, head: attack ? (changed ? 'nowAttack' : 'youAttack') : changed ? 'nowDefend' : 'youDefend', line: attack ? (s.bomb.by === me ? 'youCarry' : 'plantTask') : 'guardTask', team: me.team, note: s.wins.some((w) => w >= goal - 1) ? 'matchPoint' : s.fresh ? 'pistolRound' : !s.flipped && s.round === goal - 1 ? 'lastOfHalf' : null };
+  const { me } = m, attack = me.team === ATTACK, plain = { site: null, note: null, whose: '', best: null };
+  if (n === 'ready') return { ...plain, head: attack ? (changed ? 'nowAttack' : 'youAttack') : changed ? 'nowDefend' : 'youDefend', line: attack ? (s.bomb.by === me ? 'youCarry' : 'plantTask') : 'guardTask', team: me.team, note: s.wins.some((w) => w >= s.target - 1) ? 'matchPoint' : s.fresh ? 'pistolRound' : s.part.extra && s.round === s.part.first && !s.part.turn ? 'extraTime' : s.round === s.part.last ? 'lastOfHalf' : null };
   if (n === 'planted') { const f = s.deed; return { ...plain, head: 'plantedAt', line: attack ? 'keepIt' : 'defuseIt', site: s.bomb.site, team: ATTACK, note: f && (f === me ? 'youPlanted' : 'hePlanted'), whose: f?.name ?? '' }; }
   const b = s.best, f = b && m.all.find((o) => o.id === b.who); return { ...plain, head: s.winner === ATTACK ? 'attWin' : 'defWin', line: s.cause === 'fallen' ? (s.winner === ATTACK ? 'defFell' : 'attFell') : s.cause === 'time' ? 'timeUp' : s.cause === 'blown' ? 'hasBlown' : 'hasDefused', team: s.winner, best: b && f ? { name: f.name, me: f === me, feat: FEAT[b.feat], n: b.n } : null };
+}
+
+/** What stands over the table in the break before another half. `sum`: money that everybody begins with; `waits`: the player wants to go on, others have not said so yet. */
+export interface Break { head: 'sidesChange' | 'extraTime'; sum: number; left: number; waits: boolean }
+export function breakOf(s: Siege, m: Match): Break | null {
+  if (s.stage !== 'half') return null; const next = partOf(s.round + 1, m.rules.goal); return { head: next.turn ? 'sidesChange' : 'extraTime', sum: startOf(next), left: Math.ceil(s.left), waits: m.me.ready && m.people.some((f) => !m.bot(f) && !f.ready) };
 }
 
 /** Before a round it is still on its way to its carrier. The other side does not know where it is, unless it ticks or they see it lie there. */
@@ -50,7 +57,7 @@ const middle = (q: Site): { x: number; y: number } => ({ x: (q.x0 + q.x1) / 2, y
 export interface Pointer { kind: 'site' | 'bomb'; id: string; p: V3 }
 /** `eye`: the one through whose eyes the round is seen; `sees`: the bomb lies in sight. */
 export function pointersOf(m: Match, s: Siege, eye: Fighter, sees: boolean): Pointer[] {
-  const b = s.bomb, bomb: Pointer = { kind: 'bomb', id: b.site ?? '', p: v3(b.p.x, b.p.y, b.p.z + LOW) }, at = eye.player.pos, bombs = Math.hypot(at.x - b.p.x, at.y - b.p.y, at.z - b.p.z) > NEAR ? [bomb] : []; if (s.stage === 'over') return []; if (s.stage === 'ticking') return bombs;
+  const b = s.bomb, bomb: Pointer = { kind: 'bomb', id: b.site ?? '', p: v3(b.p.x, b.p.y, b.p.z + LOW) }, at = eye.player.pos, bombs = Math.hypot(at.x - b.p.x, at.y - b.p.y, at.z - b.p.z) > NEAR ? [bomb] : []; if (s.done) return []; if (s.stage === 'ticking') return bombs;
   const here = s.siteAt(at), sites = m.map.sites.filter((q) => q.id !== here).map((q): Pointer => ({ kind: 'site', id: q.id, p: v3(middle(q).x, middle(q).y, q.z0 + HIGH) })); return known(s, m.me, sees) ? [...sites, ...bombs] : sites;
 }
 /** Signs of a size that would cover each other move apart to the left and to the right: by how much each. */
@@ -60,7 +67,7 @@ export function apart(l: readonly { x: number; y: number }[], w: number, h: numb
 /** The same for the small map. Whoever has the bomb is marked there for the own side. */
 export function blipsOf(m: Match, s: Siege, eye: Fighter, sees: boolean): Mark[] {
   const b = s.bomb, sites = [...m.map.sites].sort((a, c) => a.id.localeCompare(c.id)).map((q): Mark => ({ ...middle(q), kind: 'site', word: q.id, ...(s.stage === 'ticking' && b.site === q.id && { hot: true }) })), f = b.by, p = f ? f.player.pos : b.p, mate = !!f && f !== eye && f.team === m.me.team;
-  return s.stage !== 'over' && (mate || (!f && known(s, m.me, sees))) ? [...sites, { x: p.x, y: p.y, kind: 'bomb' }] : sites;
+  return !s.done && (mate || (!f && known(s, m.me, sees))) ? [...sites, { x: p.x, y: p.y, kind: 'bomb' }] : sites;
 }
 /** Metres, as people say them. */
 export const metres = (hu: number): number => Math.round(hu * 0.0254);

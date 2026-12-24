@@ -26,6 +26,8 @@ const NEAR = 380, FAR = 1300;
 const LONG = 6;
 /** How gladly each kind is taken, and how far from the place it may go off, HU. */
 const KINDS: Readonly<Record<Kind, readonly [number, number]>> = { blast: [5, 200], flash: [4, 420], smoke: [1.2, 130], fire: [4, 140] };
+/** So near to somebody of the own side nothing is thrown that hurts, HU, if it could hurt them. */
+const SPARED: Readonly<Partial<Record<Kind, number>>> = { blast: 340, fire: 230 };
 /** Small changes of a throw that has been rehearsed from about here, degrees; it is good when it ends so near to where it should, HU, and is not made when it ends farther away than the last number. */
 const MEND: readonly (readonly [number, number])[] = [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2], [2.4, 0], [-2.4, 0], [0, 2.6], [0, -2.6], [2, 2], [-2, -2]], GOOD = 45, BAD = 170;
 
@@ -46,7 +48,7 @@ export class Lobber {
   /** Somebody must be there. */
   consider(p: V3, s: Skill, t: number): void {
     if (this.plan || t < this.next) return; const d = dist(p, this.f.player.pos); if (d < NEAR || d > FAR) return; if (!this.rng.chance(s.nade)) { this.next = t + this.rng.range(2, 5); return; }
-    const have = this.f.arms.items.flatMap((i) => { const kind = usable(i) ? kindOf(i.w) : null; return kind ? [{ w: i.w, kind }] : []; }); let k = this.rng.range(0, have.reduce((n, i) => n + KINDS[i.kind][0], 0)); const i = have.find((x) => (k -= KINDS[x.kind][0]) <= 0) ?? have[0]; if (!i) { this.next = t + 4; return; } this.begin(i.w, i.kind, p, t);
+    const mate = this.m.rules.friendly ? Math.min(...this.m.all.map((o) => (o !== this.f && o.team === this.f.team && o.dead <= 0 ? dist(o.player.pos, p) : Infinity))) : Infinity, have = this.f.arms.items.flatMap((i) => { const kind = usable(i) ? kindOf(i.w) : null; return kind && mate > (SPARED[kind] ?? 0) ? [{ w: i.w, kind }] : []; }); let k = this.rng.range(0, have.reduce((n, i) => n + KINDS[i.kind][0], 0)); const i = have.find((x) => (k -= KINDS[x.kind][0]) <= 0) ?? have[0]; if (!i) { this.next = t + 4; return; } this.begin(i.w, i.kind, p, t);
   }
   /** Works the keys while a grenade is thought of, thrown or on its way. False when there is none. */
   step(c: Command, s: Skill, hand: Hand, t: number): boolean {

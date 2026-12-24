@@ -20,6 +20,9 @@
     "emptyPause": { "value": 0.18, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "Between the last round and the reload that follows by itself." },
     "slashDelay": { "value": 0.25, "unit": "x of swing", "source": "own", "confidence": "DESIGN", "note": "When the blade reaches its target; follows the animation." },
     "stabDelay": { "value": 0.41, "unit": "x of swing", "source": "own", "confidence": "DESIGN" },
+    "mateBullet": { "value": 0.33, "unit": "x of damage", "source": "own", "confidence": "DESIGN", "note": "With the bomb: what is left of a bullet for somebody of the own side." },
+    "mateBlast": { "value": 0.85, "unit": "x of damage", "source": "own", "confidence": "DESIGN", "note": "The same for grenades and fire. Whoever has thrown them takes all of it." },
+    "mateBlade": { "value": 0.4, "unit": "x of damage", "source": "own", "confidence": "DESIGN", "note": "The same for a blade." },
     "zoomDelay": { "value": 0.2, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "Pause between two changes of the scope." }
   }
 }
