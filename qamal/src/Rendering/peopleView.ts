@@ -64,7 +64,7 @@ export class PeopleView {
   place(d: Doll, weapon: string, gun: Xf, part: (name: string, out: Xf) => boolean, cam: { x: number; y: number; z: number }, light = 44): void {
     if (d.weapon !== weapon) this.hand(d, weapon); const r = d.root, far = Math.hypot(r.x - cam.x, r.y - cam.y, r.z - cam.z); d.body.geometry = this.bodies[far > FAR ? `${d.look}Far` : d.look]!; d.shown = d.body.visible = d.gun.visible = true; this.bones.write(d.row, 0, d.figure.bones, d.figure.inv, r); setXf(d.gun, gun);
     const cast = far < SHADOW_AT; d.body.userData.cast = d.gun.userData.cast = cast; for (const [n, m] of d.loose) { m.visible = far < FAR || n === 'mag' ? part(n, P) : false; m.userData.cast = cast; if (m.visible) setXf(m, P.mul(gun, P)); }
-    this.g.lightObject(d.skin, r.x, r.y, r.z + light); this.g.lightObject(d.metal, gun.x, gun.y, gun.z);
+    this.g.lightObject(d.skin, r.x, r.y, r.z + light, true); this.g.lightObject(d.metal, gun.x, gun.y, gun.z, true);
   }
   private trial: { dolls: Doll[]; meshes: THREE.Mesh[] } | null = null;
   /** Puts one of everything in front of the eyes, so that the graphics card knows it before somebody comes round a corner. */

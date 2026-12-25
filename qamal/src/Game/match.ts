@@ -5,6 +5,7 @@
 import { BOMB, CAM, DT, HEAR, LOB, MONEY, SHOOT } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import { TEAM, type MapData } from '../Maps/types.ts';
+import type { Look } from '../Models/wear.ts';
 import { angleDelta, DEG, v3, type V3 } from '../Physics/vec.ts';
 import type { CollisionWorld } from '../Physics/world.ts';
 import { Brain, LEVELS } from '../Bots/brain.ts';
@@ -83,7 +84,7 @@ export class Match implements Session {
   protected arrange(): void { if (this.rules.mode !== 'bomb') this.siege = null; else this.siege ??= new Siege(this); }
   protected newId(): number { return this.rng.int(1, 0x3fffffff); }
   get all(): Fighter[] { return [this.me, ...this.people]; }
-  get player(): MoveState { return this.me.player; } get arms(): ArmsState { return this.me.arms; } get hp(): number { return this.me.hp; } get dead(): number { return this.me.dead; } get blind(): number { return this.me.blind; } get air(): Airborne { return this.arena.air; }
+  get player(): MoveState { return this.me.player; } get look(): Look { return this.me.look; } get arms(): ArmsState { return this.me.arms; } get hp(): number { return this.me.hp; } get dead(): number { return this.me.dead; } get blind(): number { return this.me.blind; } get air(): Airborne { return this.arena.air; }
   get cone(): number { return strayOf(this.me); }
   /** Falls that each of the two sides has brought about, or the rounds that it has won. */
   get sides(): [number, number] { if (this.siege) return [...this.siege.wins]; const n: [number, number] = [0, 0]; for (const f of this.all) if (f.team) n[f.team - 1]! += f.kills; return n; }

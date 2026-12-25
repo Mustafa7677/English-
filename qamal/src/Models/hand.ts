@@ -6,6 +6,7 @@
 import { axisAngle, basis, qmul, smooth01, unit, Xf, type N3, type N4 } from '../Animation/xf.ts';
 import { cone, ellipsoid, flatCone, roundBox, smax, smin, surfaceNets, decimate, wobble, type Field, type SdfMesh } from './sdf.ts';
 import type { RGB } from './meshKit.ts';
+import { WEAR, type Look } from './wear.ts';
 
 export interface Finger { base: N3; dir: N3; dorsal: N3; len: N3; r: readonly [number, number, number, number]; bindSpread: number }
 const D = Math.PI / 180, dirZ = (deg: number, z = 0): N3 => [Math.cos(deg * D), Math.sin(deg * D), z];
@@ -77,9 +78,9 @@ type Region = Field;
 const panel = (f: Field, t: number, region: Region, round = 0.06): Field => (x, y, z) => smax(smax(f(x, y, z) - t, -(f(x, y, z) + 0.12), 0.03), region(x, y, z), round);
 
 /** All pieces of one right arm. The left arm uses the same pieces mirrored. `share` below 1 is for arms seen from afar: that part of the triangles, and nothing small. */
-export function sculptArm(team: 'att' | 'def', side: 'r' | 'l', fine: number, share = 1): SculptPiece[] {
+export function sculptArm(team: Look, side: 'r' | 'l', fine: number, share = 1): SculptPiece[] {
   const out: SculptPiece[] = [], add = (f: Field, min: N3, max: N3, step: number, target: number, mat: string, tint: RGB, uv = 1, wear = 0): void => { if (share < 1 && target < 650) return; const m = surfaceNets(f, min, max, (step * (share < 1 && target > 3000 ? 1.7 : 1)) / fine); out.push({ mesh: decimate(m, target * fine * share), mat, tint, uv, wear }); };
-  const A = team === 'att', glove: RGB = A ? [0.55, 0.47, 0.4] : [0.3, 0.33, 0.36], pad: RGB = A ? [0.42, 0.3, 0.22] : [0.17, 0.18, 0.19], sleeve: RGB = A ? [0.98, 0.8, 0.56] : [0.26, 0.42, 0.46];
+  const A = team === 'att', { glove, pad, sleeve } = WEAR[team];
   // glove with fine creases at the joints
   const crease: Field = (x, y, z) => { let c = 0; for (let f = 0; f < 5; f++) for (let j = 1; j < 3; j++) { const p = AXES[f]![j]!, q = AXES[f]![j + 1]!, dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], l = Math.hypot(dx, dy, dz), s = ((x - p[0]) * dx + (y - p[1]) * dy + (z - p[2]) * dz) / l, r = Math.hypot(x - p[0], y - p[1], z - p[2]); if (r < 0.7) c += Math.cos(s * 22) * Math.exp(-s * s * 22) * 0.02; } return c; };
   add((x, y, z) => gloveField(x, y, z) + crease(x, y, z) + (x < 3.2 ? wobble(x * 1.6, y * 1.6, z * 1.6) * 0.018 : 0), [-1.5, -2.2, -2.5], [8.2, 4.0, 1.3], 0.1, 7800, A ? 'leather' : 'nylon', glove, A ? 2.4 : 1.7);

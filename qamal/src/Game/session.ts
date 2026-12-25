@@ -1,5 +1,6 @@
 /** What every kind of play has in common: practice alone, a match with bots, a match with friends. The screen and the loudspeakers know only this. */
 import type { MapData } from '../Maps/types.ts';
+import type { Look } from '../Models/wear.ts';
 import type { CollisionWorld } from '../Physics/world.ts';
 import type { V3 } from '../Physics/vec.ts';
 import type { MoveState } from '../Player/moveState.ts';
@@ -57,7 +58,7 @@ export interface Session {
   readonly map: MapData; readonly world: CollisionWorld; readonly player: MoveState; readonly arms: ArmsState; readonly dummies: readonly Dummy[]; /** Everybody except the player. */ readonly people: readonly Fighter[];
   /** Grenades on their way, and smoke. */ readonly air: Airborne; /** Seconds until the player sees again after a flash. */ readonly blind: number; /** Share of a flash that reaches the eyes of the player. */ shade: number;
   /** The guns of those who fall lie on the ground for others. */ readonly drops?: boolean;
-  readonly hp: number; /** Seconds until the next life, 0 while alive. */ readonly dead: number; readonly spawnYaw: number; /** How far a shot fired now may stray, degrees. */ readonly cone: number;
+  /** Whose clothes the player wears. */ readonly look: Look; readonly hp: number; /** Seconds until the next life, 0 while alive. */ readonly dead: number; readonly spawnYaw: number; /** How far a shot fired now may stray, degrees. */ readonly cone: number;
   emit: (e: GameEvent) => void; /** Everybody who stands and can be hurt, but nobody of the own side. */ marks(): Mark[];
   tick(c: Command): void; /** Takes a weapon into the hands. */ give(id: string): void; /** Begins anew with the weapons at hand. */ restart(): void;
 }

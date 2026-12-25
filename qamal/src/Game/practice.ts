@@ -32,7 +32,7 @@ const TRIAL = ['molotov', 'decoy'];
 
 export class Practice implements Session {
   readonly map: MapData; readonly world: CollisionWorld; readonly arena: Arena; readonly people = []; player: MoveState; arms: ArmsState; readonly dummies: Dummy[]; readonly stats: Stats = { shots: 0, hits: 0, heads: 0, kills: 0 };
-  hp = 100; time = 0; spawnYaw = 90; /** Seconds until the next life, 0 while alive. */ dead = 0; /** Seconds until the player sees again after a flash. */ blind = 0; shade = 1; emit: (e: GameEvent) => void = () => {};
+  readonly look = 'att'; hp = 100; time = 0; spawnYaw = 90; /** Seconds until the next life, 0 while alive. */ dead = 0; /** Seconds until the player sees again after a flash. */ blind = 0; shade = 1; emit: (e: GameEvent) => void = () => {};
   /** Rounds and grenades never run out. */ infinite = true;
   private rng: Rng; private hurtAt = -99; private cmd: Command = { buttons: 0, pressed: 0, yaw: 0, pitch: 0, select: null };
 

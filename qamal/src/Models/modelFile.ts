@@ -15,10 +15,11 @@ export function packModel(m: ModelFile): Uint8Array {
   dv.setUint32(0, MAGIC, true); dv.setUint32(4, hp, true); out.fill(32, 8, 8 + hp); out.set(head, 8); let p = 8 + hp; for (const x of parts) { out.set(x, p); p += x.length; }
   return out;
 }
+/** Every array is a copy of its own, also of what Node reads, whose slices are only views. */
 export function unpackModel(data: Uint8Array): ModelFile {
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength); if (data.length < 8 || dv.getUint32(0, true) !== MAGIC) throw new Error('Not a model file');
   const hp = dv.getUint32(4, true), h = JSON.parse(new TextDecoder().decode(data.subarray(8, 8 + hp))) as { meta: Record<string, unknown>; list: { name: string; type: TypeName; off: number; len: number }[] }, arrays: Record<string, Arr> = {};
-  for (const s of h.list) { const C = TYPES[s.type], b = data.slice(8 + hp + s.off, 8 + hp + s.off + s.len * C.BYTES_PER_ELEMENT); arrays[s.name] = new C(b.buffer, 0, s.len) as Arr; }
+  for (const s of h.list) { const C = TYPES[s.type], b = new Uint8Array(data.subarray(8 + hp + s.off, 8 + hp + s.off + s.len * C.BYTES_PER_ELEMENT)); arrays[s.name] = new C(b.buffer, 0, s.len) as Arr; }
   return { meta: h.meta, arrays };
 }
 

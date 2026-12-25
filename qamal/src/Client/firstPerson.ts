@@ -8,6 +8,7 @@ import type { Fighter } from '../Game/fighter.ts';
 import type { Stage } from '../Game/session.ts';
 import type { ModelFile } from '../Models/modelFile.ts';
 import { HOLDS } from '../Models/weapons/holds.ts';
+import type { Look } from '../Models/wear.ts';
 import { angleDelta, clamp, DEG, len2D, lerp, smooth, type V3 } from '../Physics/vec.ts';
 import { EyeTrack } from '../Player/eye.ts';
 import type { LayerOf } from '../Rendering/meshBuffers.ts';
@@ -30,8 +31,8 @@ export class FirstPerson {
   /** Whose eyes and hands they are; null for the player's own. */ who: Fighter | null = null; /** The ground trembles. */ readonly quake = new Quake(); /** 0..1: how far the eye is behind the scope. */ scope = 0; fov = CAM.fovVertical; /** The left hand holds the weapon now. */ left = false; private want = false; private over = OVER;
   private g: GameRenderer; private stage: Stage; /** Seconds since the fall, and where the one who did it stood. */ private down = 0; private from: V3 | null = null; private was = { up: 0, left: 0, gait: 0 }; private now = { up: 0, left: 0, gait: 0 }; private dip = 0; private dipV = 0; private roll = 0; private rollV = 0; private xf = new Xf();
 
-  constructor(g: GameRenderer, layer: LayerOf, arms: ModelFile, stage: Stage) { this.g = g; this.stage = stage; this.rig = new ViewRig(g.mats, layer); this.rig.setArms(arms); g.viewScene.add(this.rig.group); this.hands.vm.offset = [1, 0, 0]; this.reset(); }
-  private get p(): Pick<Fighter, 'player' | 'arms' | 'dead' | 'blind'> { return this.who ?? this.stage.game; }
+  constructor(g: GameRenderer, layer: LayerOf, arms: Readonly<Record<Look, ModelFile>>, stage: Stage) { this.g = g; this.stage = stage; this.rig = new ViewRig(g.mats, layer); for (const look of ['att', 'def'] as const) this.rig.setArms(arms[look], look); g.viewScene.add(this.rig.group); this.hands.vm.offset = [1, 0, 0]; this.reset(); }
+  private get p(): Pick<Fighter, 'player' | 'arms' | 'dead' | 'blind' | 'look'> { return this.who ?? this.stage.game; }
   /** How they move, and the seconds until they see again after a flash. */
   get vel(): V3 { return this.p.player.vel; }
   get blind(): number { return this.p.blind; }
@@ -72,7 +73,7 @@ export class FirstPerson {
   }
   /** The weapon stays out of the picture while the eye is at the scope. */
   get armsVisible(): boolean { return this.scope < 0.6 && this.p.dead <= 0; }
-  draw(): void { const c = this.cam; this.g.lightObject(this.rig.gloveMat, c.x, c.y, c.z); this.g.lightObject(this.rig.gunMat, c.x, c.y, c.z); this.rig.draw(this.xf, this.hands.vm.hands, this.hands.vm.partAt, this.left); }
+  draw(): void { const c = this.cam; this.g.lightObject(this.rig.gloveMat, c.x, c.y, c.z); this.g.lightObject(this.rig.gunMat, c.x, c.y, c.z); this.rig.wear(this.p.look); this.rig.draw(this.xf, this.hands.vm.hands, this.hands.vm.partAt, this.left); }
 
   /** World place of a point of the weapon such that it appears where the weapon is drawn, although both pictures have different angles. */
   private place(p: readonly number[], depth: number): V3 {

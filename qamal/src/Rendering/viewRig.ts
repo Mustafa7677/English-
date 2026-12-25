@@ -4,6 +4,7 @@ import { ArmRig, POLE, SHOULDER } from '../Animation/arms.ts';
 import { Xf } from '../Animation/xf.ts';
 import { ARM_BONES, longSleeve, type HandPose } from '../Models/hand.ts';
 import { skinFromFile, type ModelFile, type SkinMeshData } from '../Models/modelFile.ts';
+import type { Look } from '../Models/wear.ts';
 import { weaponModel } from '../Models/weapons/index.ts';
 import type { LayerOf } from './meshBuffers.ts';
 import type { MaterialSet } from './materials.ts';
@@ -23,20 +24,22 @@ export class ViewRig {
   readonly bones = new BoneTexture(ARM_BONES * 2, 1);
   readonly arms: Record<'r' | 'l', ArmRig> = { r: new ArmRig('r'), l: new ArmRig('l') };
   readonly gloveMat: THREE.RawShaderMaterial; gunMat: THREE.RawShaderMaterial;
-  private meshes: Partial<Record<'r' | 'l', THREE.Mesh>> = {};
+  /** Sleeves and gloves of both sides; those of one are shown. */ private pairs = new Map<Look, Partial<Record<'r' | 'l', THREE.Mesh>>>(); worn: Look = 'att';
   private guns = new Map<string, PartGeometry>(); gun: PartMeshes | null = null; private layer: LayerOf; private weapon = '';
   constructor(mats: MaterialSet, layer: LayerOf) {
     this.layer = layer; this.group.matrixAutoUpdate = false; const D = { VIEWMODEL: 1, NO_FOG: 1 };
     this.gloveMat = skinMaterial(mats, this.bones, 0, D); this.gunMat = mats.objectMaterial(D);
   }
-  /** Shows the sleeves and gloves of a team. */
-  setArms(file: ModelFile): void {
-    for (const s of ['r', 'l'] as const) {
-      const old = this.meshes[s]; if (old) { this.group.remove(old); old.geometry.dispose(); }
+  /** Keeps the sleeves and gloves of a side ready. */
+  setArms(file: ModelFile, look: Look = 'att'): void {
+    let pair = this.pairs.get(look); if (!pair) this.pairs.set(look, (pair = {})); for (const s of ['r', 'l'] as const) {
+      const old = pair[s]; if (old) { this.group.remove(old); old.geometry.dispose(); }
       const d = skinFromFile(file.meta[s] as never, file.arrays, s) as SkinMeshData; longSleeve(d); if (s === 'l') { d.bone = d.bone.map((b, i) => (d.weight[i] ? b + ARM_BONES : 0)); }
-      this.group.add((this.meshes[s] = rawMesh(skinGeometry(d, this.layer, s === 'l'), this.gloveMat)));
+      const m = (pair[s] = rawMesh(skinGeometry(d, this.layer, s === 'l'), this.gloveMat)); m.visible = false; this.group.add(m);
     }
   }
+  /** Shows the sleeves and gloves of this side. */
+  wear(look: Look): void { if (look === this.worn) return; for (const m of Object.values(this.pairs.get(this.worn) ?? {})) m.visible = false; this.worn = look; }
   setWeapon(id: string | null): void {
     if (this.weapon === (id ?? '')) return; if (this.gun) this.group.remove(this.gun.group); this.gun = null; this.weapon = id ?? ''; if (!id) return;
     this.gun = new PartMeshes(this.shape(id), this.gunMat); this.group.add(this.gun.group);
@@ -48,9 +51,9 @@ export class ViewRig {
   /** `cam` places the view in the world; all other transforms are in view space (forward, left, up). `left`: the weapon is in the left hand, so everything changes sides; three.js turns the faces of what is mirrored by itself. */
   draw(cam: Xf, hands: Record<'r' | 'l', HandState>, parts: (name: string, out: Xf) => boolean, left = false): void {
     if (left) mirrorAt(cam, M); else M.identity();
-    for (const s of ['r', 'l'] as const) { const h = hands[s], m = this.meshes[s]; if (!m) continue; m.visible = h.show; if (!h.show) continue; const a = this.arms[s]; a.solve(SHOULDER[s], h.xf, h.pose, POLE[s]); this.bones.write(0, s === 'r' ? 0 : ARM_BONES, a.bones, a.inv, cam); m.matrixWorld.copy(M); }
+    for (const s of ['r', 'l'] as const) { const h = hands[s], m = this.pairs.get(this.worn)?.[s]; if (!m) continue; m.visible = h.show; if (!h.show) continue; const a = this.arms[s]; a.solve(SHOULDER[s], h.xf, h.pose, POLE[s]); this.bones.write(0, s === 'r' ? 0 : ARM_BONES, a.bones, a.inv, cam); m.matrixWorld.copy(M); }
     if (this.gun) for (const name of this.gun.meshes.keys()) { const show = parts(name, P); W.mul(cam, P); this.gun.place(name, W, show); if (left && show) this.gun.meshes.get(name)!.matrixWorld.premultiply(M); }
   }
-  dispose(): void { for (const m of Object.values(this.meshes)) m?.geometry.dispose(); for (const g of this.guns.values()) for (const p of g.values()) p.geo.dispose(); this.bones.tex.dispose(); this.gloveMat.dispose(); }
+  dispose(): void { for (const p of this.pairs.values()) for (const m of Object.values(p)) m?.geometry.dispose(); for (const g of this.guns.values()) for (const p of g.values()) p.geo.dispose(); this.bones.tex.dispose(); this.gloveMat.dispose(); }
 }
 const P = new Xf(), W = new Xf(), M = new THREE.Matrix4();

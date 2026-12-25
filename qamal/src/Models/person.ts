@@ -9,8 +9,9 @@ import { smooth01, type N3 } from '../Animation/xf.ts';
 import { armWeights, sculptArm, type SculptPiece } from './hand.ts';
 import type { RGB } from './meshKit.ts';
 import { cone, decimate, ellipsoid, flatCone, roundBox, smax, smin, surfaceNets, wobble, type Field } from './sdf.ts';
+import { WEAR, type Look } from './wear.ts';
 
-export type Look = 'att' | 'def';
+export type { Look };
 type Weights = (x: number, y: number, z: number) => [number, number][];
 type Skin = (x: number, y: number, z: number, nx: number, ny: number, nz: number) => [number, number];
 export interface PersonPiece extends SculptPiece { bones: Weights; skin: Skin }
@@ -40,7 +41,7 @@ export function sculptPerson(look: Look, share = 1): PersonPiece[] {
   const coat = chest, shell = (f: Field, t: number, region: Field, r = 0.12): Field => (x, y, z) => smax(smax(f(x, y, z) - t, -(f(x, y, z) + 0.35), 0.05), region(x, y, z), r);
 
   // ---------------------------------------------------------------- legs and boots
-  const cloth: RGB = A ? [0.78, 0.62, 0.42] : [0.27, 0.33, 0.36], boot: RGB = A ? [0.42, 0.27, 0.17] : [0.2, 0.21, 0.22];
+  const { legs: cloth, boot } = WEAR[look];
   sides((s, k) => {
     const leg = legField(k, 0.35), f = folds(A ? 0.32 : 0.2), y0 = s ? -1 : -9.5; add((x, y, z) => smax(leg(x, y, z) + f(x, y, z), Math.max(9 - z, -y * k - 0.05, z - 43), 0.2), [-7, y0, 8], [7, y0 + 10.5, 44], 0.55, 430, 'camo', cloth, legOf(s), round(0, 3.8 * k, 3.6));
     const top = A ? 15.4 : 12.6; add((x, y, z) => { let d = cone(x, y * k, z, [-0.25, 3.9, top], [-0.35, 3.9, 4.4], A ? 3.15 : 2.95, 2.5); d = smin(d, flatCone(x, y * k, z, [-1.6, 3.9, 1.7], [4.9, 4.05, 1.25], 2.05, 1.95, [0, 1, 0], 0.92), 1.5); if (A) d = smin(d, cone(x, y * k, z, [5.6, 4.05, 1.5], [7.1, 4.05, 2.7], 1.3, 0.55), 0.8); return smax(d + Math.sin(z * 1.5 + x) * 0.05, Math.max(-z, z - top), 0.12); }, [-5, y0, -0.4], [8.6, y0 + 10.5, top + 1], 0.42, 330, A ? 'leather' : 'nylon', boot, legOf(s), round(0, 3.9 * k, 3), 0.35);
@@ -55,7 +56,7 @@ export function sculptPerson(look: Look, share = 1): PersonPiece[] {
   });
 
   // ---------------------------------------------------------------- trunk and upper arms
-  const sleeve: RGB = A ? [0.98, 0.8, 0.56] : [0.26, 0.42, 0.46], coatTint: RGB = A ? [0.5, 0.085, 0.07] : [0.26, 0.4, 0.44];
+  const { sleeve, coat: coatTint } = WEAR[look];
   sides((s, k) => { const a = REST.shoulder, e: N3 = [a[0], -a[1] - HANG[1] * (UPPER_ARM + 1.4), a[2] + HANG[2] * (UPPER_ARM + 1.4)]; add((x, y, z) => cone(x, y * k, z, [a[0], -a[1], a[2]], e, 3.05, 2.3) + wobble(x * 0.8, y * 0.7, z * 0.7) * 0.2, [-5, s ? 3 : -20, 44], [5, s ? 20 : -3, 63], 0.5, 210, 'camo', sleeve, armOf(s), round(a[0], k * 12, 2.6)); });
   if (A) {
     // sleeveless coat, open in front, with a seam of braid
@@ -89,7 +90,7 @@ export function sculptPerson(look: Look, share = 1): PersonPiece[] {
   for (const k of [1, -1]) add((x, y, z) => ellipsoid(x, y, z, [3.55, 1.35 * k, 68.02], [0.42, 0.62, 0.36]), [2.9, 1.35 * k - 0.9, 67.4], [4.3, 1.35 * k + 0.9, 68.7], 0.2, 60, 'darkglass', [0.5, 0.42, 0.36], head, (_x, y, z) => [y, z]);
   if (A) {
     add((x, y, z) => { const a = Math.atan2(y, x), r = Math.hypot(x * 0.94, y * 1.08), f = Math.sin(a * 17 + z * 3) * 0.12 + wobble(x * 3, y * 3, z * 3) * 0.24; return Math.hypot(r - 4.25, (z - 71 - x * 0.05) * 0.78) - 1.45 + f; }, [-7, -7, 68.2], [7, 7, 73.6], 0.42, 520, 'knit', [0.42, 0.25, 0.14], head, round(0, 0, 4.6));
-    add((x, y, z) => { const a = Math.atan2(y, x), t = Math.max(0, z - 71) / 6; return smax((Math.hypot(x, y) - 4.35 * (1 - t ** 1.9) - 0.12 * Math.abs(Math.cos(a * 2)) * (1 - t)) * 0.8, 70.6 - z, 0.1); }, [-5.2, -5.2, 70], [5.2, 5.2, 77.6], 0.4, 260, 'fabric', [0.5, 0.085, 0.075], head, round(0, 0, 4)); add((x, y, z) => Math.hypot(x, y, z - 77) - 0.62, [-1, -1, 76], [1, 1, 78], 0.3, 40, 'bright', [1.3, 0.94, 0.42], head, (_x, y, z) => [y, z]);
+    add((x, y, z) => { const a = Math.atan2(y, x), t = Math.max(0, z - 71) / 6; return smax((Math.hypot(x, y) - 4.35 * (1 - t ** 1.9) - 0.12 * Math.abs(Math.cos(a * 2)) * (1 - t)) * 0.8, 70.6 - z, 0.1); }, [-5.2, -5.2, 70], [5.2, 5.2, 77.6], 0.4, 260, 'fabric', coatTint, head, round(0, 0, 4)); add((x, y, z) => Math.hypot(x, y, z - 77) - 0.62, [-1, -1, 76], [1, 1, 78], 0.3, 40, 'bright', [1.3, 0.94, 0.42], head, (_x, y, z) => [y, z]);
     // scarf over mouth and neck
     add((x, y, z) => { const n = Math.hypot((x - 0.5) * 0.86, y * 0.94) - 3.55 - Math.sin(z * 2.3 + Math.atan2(y, x) * 1.5) * 0.24, f = skull(x, y, z) - 0.42; return smax(smin(smax(n, Math.max(60 - z, z - 64.4), 0.7), smax(f, Math.max(62.5 - z, z - 66.6 - Math.max(0, -x) * 0.4), 0.3), 0.7), -(Math.hypot(x, y) - 1.5), 0.2); }, [-6, -5.6, 59], [7, 5.6, 68], 0.42, 430, 'knit', [1.4, 0.92, 0.3], (_x, _y, z) => { const t = S((z - 61.5) / 3.4); return [[BONE.neck, 1 - t], [BONE.head, t]]; }, round(0.5, 0, 3.8, 0.9));
   } else {

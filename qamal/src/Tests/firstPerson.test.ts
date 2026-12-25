@@ -7,7 +7,8 @@ import { FirstPerson } from '../Client/firstPerson.ts';
 import { CAM, DT } from '../Config/index.ts';
 import type { Fighter } from '../Game/fighter.ts';
 import { ATTACK } from '../Game/siege.ts';
-import { unpackModel } from '../Models/modelFile.ts';
+import { unpackModel, type ModelFile } from '../Models/modelFile.ts';
+import { WEAR, type Look } from '../Models/wear.ts';
 import { HOLDS } from '../Models/weapons/holds.ts';
 import { DEG, dist, v3, type V3 } from '../Physics/vec.ts';
 import { eyePos } from '../Player/moveState.ts';
@@ -16,7 +17,7 @@ import { inHand, newArms } from '../Weapons/arms.ts';
 import { weapon } from '../Weapons/defs.ts';
 import { Pilot } from './pilot.ts';
 
-const ARMS = unpackModel(gunzipSync(readFileSync(new URL('../../public/models/arms-att.bin', import.meta.url))));
+const arms = (look: Look): ModelFile => unpackModel(gunzipSync(readFileSync(new URL(`../../public/models/arms-${look}.bin`, import.meta.url)))), ARMS = { att: arms('att'), def: arms('def') };
 /** The eyes and hands of the player in a round, in front of a renderer that only takes things. */
 class Eyes {
   readonly p = new Pilot().go(); readonly first: FirstPerson; readonly mate: Fighter; readonly hands = new Handling();
@@ -33,6 +34,12 @@ describe('the eyes and hands in the picture', () => {
   it('are those of the player at first', () => { const e = new Eyes(), { me } = e.p.m; expect(e.first.who).toBeNull(); expect(dist(e.first.cam, eyePos(me.player))).toBeLessThan(0.5); expect(e.first.weaponId).toBe(inHand(me.arms).w.id); });
   it('may be those of somebody else, with their weapon in the hands at once', () => {
     const e = new Eyes(); e.mate.yaw = 33; e.mate.pitch = 12; e.first.sit(e.mate, e.hands); e.see(DT); expect(e.first.who).toBe(e.mate); expect(dist(e.first.cam, eyePos(e.mate.player)), 'no way from one to the other').toBeLessThan(0.5); expect([e.first.cam.yaw, e.first.cam.pitch]).toEqual([33, 12]); expect([e.first.weaponId, e.first.hands.vm.id]).toEqual(['qasqyr', 'qasqyr']); expect(e.first.armsVisible).toBe(true); expect(e.first.hands.vm.offset).toEqual([1, 0, 0]);
+  });
+  it('wear the sleeves and gloves of the side that is playing, or that is watched', () => {
+    const e = new Eyes(), { me } = e.p.m, { rig } = e.first, worn = (): THREE.BufferGeometry[] => { e.see(DT); e.first.draw(); const l: THREE.BufferGeometry[] = []; rig.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.visible && m.material === rig.gloveMat) l.push(m.geometry); }); return l; };
+    const red = (g: THREE.BufferGeometry, look: Look): boolean => { const t = g.getAttribute('aTm').array, c = WEAR[look].sleeve.map((v) => Math.round(v * 102)); for (let i = 0; i < t.length; i += 4) if (c.every((v, k) => t[i + k] === v)) return true; return false; };
+    const own = worn(); expect(own, 'two arms, not four').toHaveLength(2); expect(own.every((g) => red(g, 'att') && !red(g, 'def'))).toBe(true); me.look = 'def'; const other = worn(); expect(other).toHaveLength(2); expect(other.every((g) => red(g, 'def') && !red(g, 'att')), 'after the sides have changed').toBe(true);
+    e.mate.look = 'att'; e.first.sit(e.mate, e.hands); expect(worn().every((g) => own.includes(g)), 'through the eyes of somebody else').toBe(true); e.first.sit(null); expect(worn().every((g) => other.includes(g))).toBe(true);
   });
   it('go on with what the other hands were doing', () => {
     const e = new Eyes(), w = weapon('qasqyr'); e.hands.on({ type: 'reload', w, dur: 2, empty: true }, e.mate.arms); for (let t = 0; t < 0.8; t += DT) e.hands.vm.update({ yaw: 0, pitch: 0, vf: 0, vl: 0, vz: 0, phase: 0, stride: 0, grounded: true, crouch: 0, scope: 0, dt: DT }); const { vm } = e.first.hands, heard: string[] = []; e.first.sit(e.mate, e.hands); expect(vm.busy).toBe(true); expect(vm.clip.dur).toBeCloseTo(2, 6); expect(vm.time).toBeCloseTo(0.8, 1); vm.onEvent = (n) => heard.push(n); e.see(1.5); expect(vm.busy, 'and come to rest').toBe(false); expect(heard).toContain('magIn');

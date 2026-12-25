@@ -8,6 +8,7 @@ import { sampleProbes } from '../Maps/lightData.ts';
 import type { MapData } from '../Maps/types.ts';
 import { NOISE_GLSL } from '../Textures/noise.glsl.ts';
 import type { MaterialArrays } from '../Textures/synth.ts';
+import { kinder } from './kinder.ts';
 import { MaterialSet, type Uniforms } from './materials.ts';
 import { Pass, PostChain } from './post.ts';
 import { ENV_STEPS, Reflections } from './reflections.ts';
@@ -162,9 +163,9 @@ export class GameRenderer {
 
   /** Ambient light at a point: r(L0,x,y,z) g(..) b(..). The array is reused by the next call. */
   irradiance(x: number, y: number, z: number): Float32Array { return this.baked ? sampleProbes(this.baked.probes, x, y, z, this.sh) : (this.sh.set([1.5, 0, 0, 0.45, 1.42, 0, 0, 0.44, 1.28, 0, 0, 0.4]), this.sh); }
-  /** Writes the ambient light and reflection probe of one object into its material. */
-  lightObject(m: THREE.RawShaderMaterial, x: number, y: number, z: number): void {
-    const s = this.irradiance(x, y, z), u = m.uniforms;
+  /** Writes the ambient light and reflection probe of one object into its material. `person`: somebody who has to be told apart from others. */
+  lightObject(m: THREE.RawShaderMaterial, x: number, y: number, z: number, person = false): void {
+    const s = this.irradiance(x, y, z), u = m.uniforms; if (person) kinder(s);
     (u.uShR!.value as THREE.Vector4).set(s[0]!, s[1]!, s[2]!, s[3]!); (u.uShG!.value as THREE.Vector4).set(s[4]!, s[5]!, s[6]!, s[7]!); (u.uShB!.value as THREE.Vector4).set(s[8]!, s[9]!, s[10]!, s[11]!);
     u.uProbe!.value = this.reflections?.nearest(x, y, z) ?? 0;
   }
