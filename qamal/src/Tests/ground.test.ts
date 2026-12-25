@@ -32,5 +32,9 @@ describe.each(MAP_IDS)('what bots know of %s', (id) => {
     const l = g.posts.filter((q) => q.def < q.att && q.a > 500 && q.b > 500 && q.risk === 0 && q.sees > 0), ways = [...g.lanes.A, ...g.lanes.B]; expect(l.length).toBeGreaterThan(2);
     for (const q of l) { let seen = false; for (const x of ways) x.way.forEach((p, i) => { const d = flat(p, q.p), sight = d < 1500 && w.visible(eye(q.p), eye(p)); if (sight && x.at[i]! < q.def - 200 && x.at[i]! > 760) expect.fail(`${q.p.x} ${q.p.y} is seen from ${p.x} ${p.y}`); if (sight) seen = true; }); expect(seen).toBe(true); }
   });
+  it('has places at each site from which those who hold it see where the others come out, and gets there first', () => {
+    // where the others come out long before anybody of this side can be there, they are met farther on
+    const few: string[] = []; for (const s of SITE_IDS) g.lanes[s].slice(0, 2).forEach((l, i) => { const gate = v3(l.gate.x, l.gate.y, l.gate.z + 56), good = g.stands[s].filter((q) => { const d = flat(q.p, l.gate); return d > 300 && d < 1400 && q.def < q.att && w.visible(eye(q.p), gate); }); if (good.length < 3) few.push(`${s}${i}: ${good.length}`); for (const q of good) expect(n.find(q.p, 60)).not.toBeNull(); }); expect(few.length, few.join()).toBeLessThanOrEqual(1);
+  });
   it('is looked through quickly', () => { const m = loadMap(id), a = new Arena(m), t = performance.now(); groundOf(m, Object.assign(Object.create(Object.getPrototypeOf(n)), n), a.world); expect(performance.now() - t).toBeLessThan(400); });
 });

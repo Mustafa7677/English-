@@ -13,6 +13,8 @@ export interface Dress {
   /** Share of doors with a lamp. */ lamps: number; /** Wires per 1000 HU of street. */ wires: number; /** Air conditioners per 1000 HU of wall; none on battlements. */ coolers?: number;
   /** Places that stay clear: x, y, radius. */ clear?: readonly (readonly [number, number, number])[];
 }
+/** A wire that would hang lower than this above the street, or above something on which one can stand, is left out, HU. */
+const OVERHEAD = 112, HEAD = 82;
 export function dress(b: MapBuilder, p: Plan, o: Dress): void {
   const r = b.rng, taken: [number, number, number][] = [...(o.clear ?? []).map((c) => [...c] as [number, number, number]), ...b.props.filter((q) => PROPS[q.type]?.size).map((q): [number, number, number] => [q.pos.x, q.pos.y, Math.max(PROPS[q.type]!.size![0], PROPS[q.type]!.size![1]) * 0.6 * q.scale])];
   const free = (x: number, y: number, rad: number): boolean => taken.every(([a, c, q]) => Math.hypot(a - x, c - y) > q + rad), len = (f: Front): number => Math.hypot(f.bx - f.ax, f.by - f.ay), times = (per: number, l: number): number => { const n = (per * l) / 1000; return Math.floor(n) + (r.chance(n % 1) ? 1 : 0); };
@@ -33,8 +35,8 @@ export function dress(b: MapBuilder, p: Plan, o: Dress): void {
   }
   // wires from house to house
   p.fronts.forEach((f, i) => p.fronts.slice(i + 1).forEach((g) => {
-    if (f.n.x !== -g.n.x || f.n.y !== -g.n.y) return; const along = f.n.x === 0, q = along ? (g.ay - f.ay) * f.n.y : (g.ax - f.ax) * f.n.x; if (q < 100 || q > 460) return;
+    if (f.n.x !== -g.n.x || f.n.y !== -g.n.y) return; const along = f.n.x === 0, q = along ? (g.ay - f.ay) * f.n.y : (g.ax - f.ax) * f.n.x; if (q < 100 || q > 460) return; const street = (h: Front, at: number): number => h.street(Math.abs(at - (along ? h.ax : h.ay)));
     const a0 = along ? Math.min(f.ax, f.bx) : Math.min(f.ay, f.by), a1 = along ? Math.max(f.ax, f.bx) : Math.max(f.ay, f.by), c0 = along ? Math.min(g.ax, g.bx) : Math.min(g.ay, g.by), c1 = along ? Math.max(g.ax, g.bx) : Math.max(g.ay, g.by), lo = Math.max(a0, c0) + 20, hi = Math.min(a1, c1) - 20; if (hi - lo < 60) return;
-    for (let k = times(o.wires, hi - lo); k > 0; k--) { const s = r.range(lo, hi), e = Math.min(hi + 10, Math.max(lo - 10, s + r.range(-70, 70))), z = Math.min(f.top, g.top) - r.range(14, 40); wire(b, along ? v3(s, f.ay, z) : v3(f.ax, s, z), along ? v3(e, g.ay, z + r.range(-14, 14)) : v3(g.ax, e, z + r.range(-14, 14)), r.range(10, 24)); }
+    for (let k = times(o.wires, hi - lo); k > 0; k--) { const s = r.range(lo, hi), e = Math.min(hi + 10, Math.max(lo - 10, s + r.range(-70, 70))), z = Math.min(f.top, g.top) - r.range(14, 40), z2 = z + r.range(-14, 14), sag = r.range(10, 24), under = Math.max(street(f, s), street(g, e)); if (Math.min(z, z2, (z + z2) / 2 - sag) > under + OVERHEAD && !b.props.some((o) => { const [w, d, h] = PROPS[o.type]?.size ?? [0, 0, 0], at = along ? o.pos.y : o.pos.x, k = (at - (along ? f.ay : f.ax)) / (along ? g.ay - f.ay : g.ax - f.ax), side = s + (e - s) * k, rad = (Math.max(w, d) / 2) * o.scale + 8; return h > 0 && k > 0 && k < 1 && Math.abs((along ? o.pos.x : o.pos.y) - side) < rad && z + (z2 - z) * k - sag < o.pos.z + h * o.scale + HEAD; })) wire(b, along ? v3(s, f.ay, z) : v3(f.ax, s, z), along ? v3(e, g.ay, z2) : v3(g.ax, e, z2), sag); }
   }));
 }

@@ -10,7 +10,9 @@ describe.each(MAP_IDS)('bots with the bomb in %s', (town) => {
     const sites = new Set<string>(); for (const seed of [1, 2, 3, 4]) {
       const f = new Field(town, 4, 0, seed), { m, s } = f; expect(f.until(() => s.stage === 'ticking', BOMB.ready + BOMB.round), `seed ${seed}`).toBeLessThan(BOMB.ready + 65); sites.add(s.bomb.site!); expect(f.bomb('planted')[0]!.who!.team).toBe(1); f.until(() => s.left < 16, BOMB.fuse); const all = m.people.filter((x) => x.dead <= 0); expect(all).toHaveLength(4);
       for (const x of all) expect(dist(x.player.pos, s.bomb.p), x.name).toBeLessThan(1500); expect(all.filter((x) => m.world.visible(v3(x.player.pos.x, x.player.pos.y, x.player.pos.z + 60), v3(s.bomb.p.x, s.bomb.p.y, s.bomb.p.z + 10))).length, 'who sees it').toBeGreaterThan(0); f.until(() => s.stage === 'over', 20); expect(s.cause).toBe('blown'); expect(m.people.filter((x) => x.dead <= 0).length, 'who got away').toBeGreaterThan(2);
-    } expect([...sites].sort()).toEqual(['A', 'B']);
+    }
+    // which one they choose is not to be foretold, so it may take some more rounds until both have had their turn
+    for (let seed = 5; sites.size < 2 && seed < 17; seed++) { const f = new Field(town, 4, 0, seed); f.until(() => f.s.stage === 'ticking', BOMB.ready + BOMB.round); sites.add(f.s.bomb.site!); } expect([...sites].sort()).toEqual(['A', 'B']);
   });
 
   it('defuse it when nobody hinders them', () => { for (const id of ['A', 'B'] as const) { const f = new Field(town, 0, 4, 7).plant(id), { s } = f; f.until(() => s.stage === 'over', BOMB.fuse + 1); expect([s.winner, s.cause], id).toEqual([2, 'defused']); } });

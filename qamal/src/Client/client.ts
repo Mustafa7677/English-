@@ -1,5 +1,6 @@
 /** Joins the session with everything the player sees and hears, and keeps it running. The town stays; what is played in it can change. */
 import { BOMB, CAM } from '../Config/index.ts';
+import { groundOf } from '../Bots/ground.ts';
 import type { NavMesh } from '../Bots/navmesh.ts';
 import { Arena } from '../Game/arena.ts';
 import type { Fighter } from '../Game/fighter.ts';
@@ -48,8 +49,8 @@ export class Client implements Stage {
     // what other people may carry is made in quiet moments
     this.sound.shelf.prepare(WEAPONS.filter((w) => w.slot < 3).map((w) => `shot:${w.id}`)); this.first.hands.vm.onEvent = (n) => this.motion(n); this.crowd.onHands = (f, n) => this.motionOf(f, n); this.begin(this.practice);
   }
-  /** What belongs to one town: its targets, panes, pools and signs. */
-  private furnish(): void { const l = this.arrays.layer; this.dummies = new DummyView(this.g, l, this.practice.dummies); this.fx = new Effects(this.g, l, this, this.first, this.dummies, this.sound.case); this.airy = new AirView(this.g, l, this); this.bomb = new BombView(this.g, l, this, (f, o) => this.crowd.back(f, o)); this.fire = new FireView(this.g, this); this.lying = new LootView(this.g, l, this); this.larder = [...new Set(['qanjar', 'resonator', 'kit', ...SHELVES.flatMap((s) => s.wares).filter(isWeapon)])]; }
+  /** What belongs to one town: its targets, panes, pools and signs. What bots have to know of it is found out here as well, or the first round would begin with a halt. */
+  private furnish(): void { const l = this.arrays.layer; groundOf(this.arena.map, this.nav, this.arena.world); this.dummies = new DummyView(this.g, l, this.practice.dummies); this.fx = new Effects(this.g, l, this, this.first, this.dummies, this.sound.case); this.airy = new AirView(this.g, l, this); this.bomb = new BombView(this.g, l, this, (f, o) => this.crowd.back(f, o)); this.fire = new FireView(this.g, this); this.lying = new LootView(this.g, l, this); this.larder = [...new Set(['qanjar', 'resonator', 'kit', ...SHELVES.flatMap((s) => s.wares).filter(isWeapon)])]; }
   private get small(): { dispose(): void }[] { return [this.fx, this.dummies, this.airy, this.bomb, this.fire, this.lying]; }
   /** Goes to another town, which the renderer shows already. Hands, people and sounds of weapons stay. */
   move(t: Town, loadout: readonly string[]): void {

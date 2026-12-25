@@ -64,7 +64,7 @@ export class Match implements Session {
   time = 0; phase: 'play' | 'end' = 'play'; /** Seconds until the next round, while the result is shown. */ left = 0; /** Who won the round: a person, or the number of a side. */ winner: Fighter | number | null = null;
   spawnYaw = 90; shade = 1; emit: (e: GameEvent) => void = () => {}; /** Bots do nothing. */ asleep = false; /** Decides instead of the bots themselves. */ command: ((f: Fighter) => Command) | null = null; /** The rounds with the bomb, if that is what is played. */ siege: Siege | null = null; /** What lies about on the ground meanwhile. */ readonly loot = new Loot();
   /** Who still has what they had: they have survived the last round. */ private keeps = new Set<Fighter>();
-  readonly brains = new Map<Fighter, Brain>(); /** How often bots have set out to each quarter of the town. */ readonly outings: number[] = []; readonly rng: Rng; /** What people of a side point at. */ readonly signals = new Signals(this); /** What they ask of its bots. */ readonly orders = new Orders(this);
+  readonly brains = new Map<Fighter, Brain>(); /** How often bots have come into each quarter of the town. */ readonly outings: number[] = []; readonly rng: Rng; /** What people of a side point at. */ readonly signals = new Signals(this); /** What they ask of its bots. */ readonly orders = new Orders(this);
 
   /** Bots whose names were told before. */ private cast: Cast | null;
 

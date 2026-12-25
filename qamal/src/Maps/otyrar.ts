@@ -50,11 +50,13 @@ export function buildOtyrar(): MapData {
   p.steps(20, -460, 140, -332, M, 0, '+y', STEP).ground(20, -332, 140, 240, 0, COB).ground(20, 240, 400, 420, 0, COB).steps(400, 240, 560, 420, 0, A, '+x', STEP);
   p.ground(300, -1800, 1080, -1600, T, PAVE).slope(860, -1600, 1080, -1340, 0, T, '-y', PAVE).ground(800, -1340, 1100, -1040, 0, SAND);
   p.ground(1160, -1240, 1420, -1000, PIT, DIRT).slope(1160, -1000, 1420, -740, PIT, 0, '+y', DIRT).ground(1160, -740, 1420, 560, 0, SAND).slope(1160, 560, 1420, 860, 0, A, '+y', PAVE);
-  p.ground(560, 860, 1420, 1080, A, PAVE).ground(560, 240, 1060, 860, A, PAVE).ground(560, 1080, 760, 1260, A, PAVE).slope(360, 1080, 560, 1260, 0, A, '+x', PAVE).ground(-260, 1000, 360, 1480, 0, SAND);
+  p.ground(560, 860, 1420, 1080, A, PAVE).ground(560, 240, 1060, 860, A, PAVE).ground(560, 1080, 760, 1260, A, PAVE).slope(360, 1080, 560, 1260, 0, A, '+x', PAVE).ground(-260, 1000, 360, 1480, 0, SAND).ground(-260, 1560, 360, 1960, 0, PAVE);
   p.steps(-420, 560, -260, 700, M, 0, '-x', STEP).ground(-660, 560, -420, 700, 0, COB).ground(-1500, 120, -700, 1000, 0, SAND);
 
   // ---------------------------------------------------------------- under roofs
   p.hall(-186, 380, -54, 428, M, 156, { arch: 'pointed', rise: 60, frame: 'voussoir', wall: STONE });
+  // the gates of the citadel
+  for (const x of [-90, 190]) p.hall(x - 80, 1480, x + 80, 1560, 0, 164, { arch: 'pointed', rise: 64, frame: 'voussoir', wall: STONE, floor: PAVE });
   // gatehouse at the start of the long street
   p.hall(920, -1040, 1048, -1016, 0, 132, gate).hall(880, -1016, 1120, -560, 0, 158, { wall: PALE, floor: PAVE, ceil: WOOD }).hall(1120, -716, 1160, -588, 0, 132, gate);
   // bath-house, and through the dark to site B
@@ -78,7 +80,9 @@ export function buildOtyrar(): MapData {
   // site A
   p.house(20, 420, 360, 1000, 260, fired).house(360, 420, 560, 860, 330, pale).house(360, 860, 560, 1080, 300, clay).house(760, 1080, 1100, 1480, 330, stone, { s: { ops: [{ at: 930, w: 128, h: 158, arch: 'pointed', rise: 76, fill: 'gate', frame: 'portal', tint: [0.5, 0.85, 0.9], depth: 10 }], avoid: [[830, 1030]], doors: false }, clutter: false }).house(1100, 1080, 1420, 1480, 300, clay).house(360, 1260, 760, 1480, 330, mud);
   // the defenders' square
-  p.house(-260, 1480, 60, 1720, 320, clay).house(60, 1480, 360, 1720, 280, pale).house(-700, 1000, -260, 1480, 280, mud);
+  p.house(-700, 1000, -260, 1480, 280, mud).house(-260, 1480, 360, 1560, 236, fort, { s: { doors: false, avoid: [[-170, 270]] }, n: { doors: false, avoid: [[-170, 270]] } });
+  // and the citadel behind it, where they start: two gates lead out of it
+  p.house(-700, 1480, -260, 1960, 300, stone, { e: { doors: false } }).house(360, 1480, 760, 1960, 320, clay).house(-260, 1960, 60, 2200, 340, fired).house(60, 1960, 360, 2200, 290, pale);
   // site B
   p.house(-700, 700, -260, 1000, 250, pale).house(-700, 560, -660, 700, 190, fort).house(-1500, 1000, -1100, 1300, 300, clay, { s: { doors: false } }).house(-1100, 1000, -700, 1300, 260, mud).house(-1800, 120, -1500, 560, 280, mud).house(-1800, 560, -1500, 1000, 320, pale, { e: { avoid: [[590, 710]] } }).house(-1500, -560, -1060, 120, 270, fired).house(-1060, -560, -700, 120, 240, clay).house(-1360, -1060, -700, -560, 270, fired);
   p.build();
@@ -88,6 +92,9 @@ export function buildOtyrar(): MapData {
   dome(b, 930, 1270, 330, 96, { drum: 60, h: 128, ribs: 24 }); for (const x of [800, 1060]) minaret(b, x, 1130, 330, 210, 24);
   // one leaf of the gate in the middle is shut, and behind the open one stands a wall, as in the gates of old fortresses: nobody looks through from one home to the other
   leaf(b, -186, 404, M, 68, 152, 0, [1.05, 0.9, 0.72]); leaf(b, -56, 404, M, 64, 104, 97, [1.05, 0.9, 0.72]); screen(b, -152, 540, 20, 570, M, 160, fort);
+  // a battlement between the short way and the lane: one looks and shoots through its embrasures, but goes round to come down
+  b.wall(20, 380, 20, 80, 0, 100, { t: 16, out: STONE, endA: true, endB: true, openings: [55, 150, 245].map((at) => ({ at, w: 62, h: 50, sill: 40 })), kind: 'battlement' });
+  for (let y = 86; y < 352; y += 48) b.box(20, y, 100, 36, y + 28, 122, STONE, { bottom: null, kind: 'merlon' });
   // arcades of the caravanserai at site B
   const col: Skin = { mat: 'brick', tint: [1.5, 1.26, 1] };
   arcade(b, -1500 + 92, 1000, -1500 + 92, 640, 0, 150, 3, { sk: col, t: 28, arch: 'pointed', spring: 70, col: 'pier' }); b.box(-1500, 640, 150, -1380, 1000, 164, { mat: 'plaster', tint: [1.05, 0.92, 0.74] }, { n: null, w: null, s: STONE, bottom: WOOD, top: { mat: 'adobe', lm: 48 }, kind: 'roof' }); b.clip(-1500, 640, 164, -1380, 1000, 420);
@@ -114,7 +121,9 @@ export function buildOtyrar(): MapData {
   crates(0, [-1010, 420, 0, 0], [-1010, 486, 0, 0], [-1010, 452, 1, 5], [-944, 440, 0, 3], [-760, 160, 0, 0], [-1460, 420, 0, 0], [-1460, 420, 1, 12]); crates(40, [-1200, 960, 0, 0], [-1340, 800, 0, 0]); b.prop('well', -820, 380, 0, 15); b.prop('cart', -1220, 560, 0, 200); b.prop('crate_small', -728, 930, 0, 4); b.prop('crate_small', -728, 964, 0, -6); b.prop('stall', -900, 960, 0, 0, { variant: 0 }); b.prop('sacks', -1440, 180, 0, 20);
   // squares
   b.prop('yurt', -560, -1760, T, 200); b.prop('cart', 150, -1790, T, 30); b.prop('stall', 210, -1560, T, 180, { variant: 3 }); b.prop('palm', -640, -1540, T, 40, { variant: 1 }); b.prop('palm', 240, -1860, T, 100, { variant: 3 }); b.prop('lamp_post', -406, -1520, T); b.prop('lamp_post', 130, -1520, T);
-  b.prop('well', 220, 1120, 0, 40); b.prop('stall', -200, 1330, 0, 90, { variant: 1 }); b.prop('stall', 300, 1400, 0, -90, { variant: 4 }); b.prop('palm', -210, 1440, 0, 10, { variant: 2 }); b.prop('palm', 320, 1040, 0, 70, { variant: 0 }); b.prop('lamp_post', -120, 1040, 0); b.prop('lamp_post', 236, 1452, 0);
+  b.prop('well', 220, 1120, 0, 40); b.prop('stall', -200, 1330, 0, 90, { variant: 1 }); b.prop('stall', 324, 1372, 0, -90, { variant: 4 }); b.prop('palm', -224, 1430, 0, 10, { variant: 2 }); b.prop('palm', 320, 1040, 0, 70, { variant: 0 }); b.prop('lamp_post', -120, 1040, 0); b.prop('lamp_post', 50, 1456, 0);
+  // the citadel: the tent of the guard, what was carried in from the market, fire wood
+  b.prop('yurt', 236, 1838, 0, 230); b.prop('cart', -204, 1650, 0, 96); b.prop('stall', -228, 1850, 0, 90, { variant: 2 }); b.prop('palm', -214, 1926, 0, 60, { variant: 3 }); b.prop('palm', 330, 1596, 0, 200, { variant: 1 }); b.prop('lamp_post', 50, 1584, 0); crates(0, [-60, 1926, 0, 4], [6, 1922, 0, -5], [-28, 1926, 1, 9]);
   b.prop('palm', -760, 230, 0, 120, { variant: 4 }); b.prop('palm', 1380, -1200, PIT, 50, { variant: 1, scale: 0.8 }); b.prop('palm', 1390, 90, 0, 210, { variant: 3 });
   // the excavation: jars that came out of the ground, boards, baskets
   b.prop('jar', 1200, -1200, PIT, 0, { variant: 0, scale: 1.3 }); b.prop('jar', 1240, -1214, PIT, 0, { variant: 1 }); b.prop('jar', 1330, -1200, PIT, 40, { variant: 2, scale: 1.2 }); b.prop('pallet', 1370, -1060, PIT, 12); b.prop('sacks', 1392, -1130, PIT, 80); b.prop('barrel', 1190, -1030, PIT);
@@ -129,16 +138,16 @@ export function buildOtyrar(): MapData {
   garland(b, v3(-260, 1180, 210), v3(360, 1240, 230), 50, [[0.7, 0.2, 0.12], [0.14, 0.45, 0.5], [0.78, 0.58, 0.2], [0.8, 0.76, 0.66]]); garland(b, v3(560, 900, 290), v3(1100, 1080, 280), 60, [[0.14, 0.45, 0.5], [0.78, 0.58, 0.2], [0.7, 0.2, 0.12]]);
   balcony(b, 140, 240, 140, -100, 70, 210, 130, 40, { tint: [1.2, 1.05, 0.9] }); balcony(b, -260, -460, -260, -60, 120, 270, 96, 40, { tint: [1.25, 1.06, 0.88] }); balcony(b, -40, -1100, -40, -1480, 130, 280, 200, 42, { tint: [1.25, 1.06, 0.88] });
   for (let i = 0; i < 4; i++) b.prop('rug_hang', 896 + i * 66, -563, 140, 180, { variant: i });
-  const near = [[-150, -1660, 190], [-1020, -1080, 110], [-150, -500, 120], [980, -1080, 110], [1200, -650, 110], [-740, 630, 120], [-740, 930, 90], [-1180, 180, 110], [150, 1300, 150], [80, -652, 110], [1130, -1132, 90], [-300, 1140, 100], [200, 330, 60]] as const;
+  const near = [[-150, -1660, 190], [-1020, -1080, 110], [-150, -500, 120], [980, -1080, 110], [1200, -650, 110], [-740, 630, 120], [-740, 930, 90], [-1180, 180, 110], [150, 1300, 150], [80, -652, 110], [1130, -1132, 90], [-300, 1140, 100], [200, 330, 60], [-90, 1520, 150], [190, 1520, 150], [-20, 1760, 190]] as const;
   dress(b, p, { things: ['jar', 'barrel', 'pot_plant', 'sacks', 'crate_small', 'jar', 'bench', 'pot_plant'], often: 3.2, weeds: ['grass', 'grass', 'shrub'], green: 5, lamps: 0.7, wires: 5, coolers: 1.6, clear: near });
 
   // ---------------------------------------------------------------- signs
   const red: [number, number, number] = [0.75, 0.2, 0.12], gold: [number, number, number] = [0.95, 0.86, 0.62];
-  b.decal('letter:A', 1059, 640, A + 96, v3(-1, 0, 0), 64, 64, { tint: red }); b.decal('letter:A', 1161, 700, 120, v3(1, 0, 0), 60, 60, { tint: red }); b.decal('letter:B', -1499, 330, 96, v3(1, 0, 0), 60, 60, { tint: red }); b.decal('letter:B', -699, 480, 100, v3(-1, 0, 0), 60, 60, { tint: red });
-  b.decal('arrow:A', 200, -1481, 170, v3(0, -1, 0), 72, 42, { tint: red }); b.decal('arrow:B', -600, -1481, 168, v3(0, -1, 0), 72, 42, { tint: red }); b.decal('sign:МОНША', -1020, -1061, T + 190, v3(0, -1, 0), 84, 26, { tint: gold }); b.decal('sign:КЕРУЕН САРАЙ', -701, 630, 160, v3(-1, 0, 0), 110, 24, { tint: gold });
+  b.decal('letter:A', 1059, 640, A + 96, v3(-1, 0, 0), 64, 64, { tint: red }); b.decal('letter:A', 1161, 700, 120, v3(1, 0, 0), 60, 60, { tint: red }); b.decal('letter:B', -1499, 240, 112, v3(1, 0, 0), 60, 60, { tint: red }); b.decal('letter:B', -701, 410, 116, v3(-1, 0, 0), 60, 60, { tint: red });
+  b.decal('arrow:<A', 135, -1481, 170, v3(0, -1, 0), 72, 42, { tint: red }); b.decal('arrow:<B', -600, -1481, 168, v3(0, -1, 0), 72, 42, { tint: red }); b.decal('sign:МОНША', -1020, -1061, T + 182, v3(0, -1, 0), 84, 26, { tint: gold }); b.decal('sign:КЕРУЕН САРАЙ', -701, 630, 160, v3(-1, 0, 0), 110, 24, { tint: gold });
 
   // ---------------------------------------------------------------- game
-  b.spawnGrid(TEAM.ATT, -160, -1660, T, 90, 4, 3, 72); b.spawnGrid(TEAM.DEF, 60, 1290, 0, -90, 4, 3, 72); b.buyZone(TEAM.ATT, -700, -1900, 40, 300, -1480, 300); b.buyZone(TEAM.DEF, -260, 1000, -20, 360, 1480, 260);
+  b.spawnGrid(TEAM.ATT, -160, -1660, T, 90, 4, 3, 72); b.spawnGrid(TEAM.DEF, -20, 1690, 0, -90, 4, 3, 72); b.buyZone(TEAM.ATT, -700, -1900, 40, 300, -1480, 300); b.buyZone(TEAM.DEF, -260, 1000, -20, 360, 1960, 260);
   b.site('A', 620, 320, A, 1020, 800, A + 120); b.site('B', -1380, 340, 0, -860, 900, 120);
   b.reverb('hall', -1280, -1020, T, -820, -620, 260); b.reverb('tunnel', -1260, -580, 0, -1100, 120, 210); b.reverb('tunnel', -780, -860, M, -260, -580, 190); b.reverb('tunnel', 140, -1180, PIT, 1160, -604, -10); b.reverb('room', 880, -1016, 0, 1120, -560, 160); b.reverb('room', -660, 860, 0, -460, 1220, 140);
   b.emitter('wind', 1290, 0, 160, 900, 0.5); b.emitter('birds', 100, 1240, 220, 900, 0.4); b.emitter('birds', -1100, 560, 200, 800, 0.35); b.emitter('water', 572, -900, PIT + 10, 460, 0.6); b.emitter('drip', -1050, -820, T + 40, 420, 0.5);
@@ -148,6 +157,6 @@ export function buildOtyrar(): MapData {
   b.callout('Төменгі өткел', 'Нижний проход', 'Lower passage', -780, -860, -260, -580); b.callout('Еңіс', 'Спуск', 'Slope', -260, -1480, -40, -760); b.callout('Сай', 'Низина', 'Hollow', -260, -760, 140, -460); b.callout('Орта жол', 'Центр', 'Middle', -260, -460, 20, 380); b.callout('Қақпа', 'Ворота', 'Gate', -260, 380, 20, 428); b.callout('Қақпа арты', 'За воротами', 'Behind the gate', -260, 428, 20, 1000);
   b.callout('Жоғарғы жол', 'Верхний ход', 'Upper way', 20, -460, 140, 240); b.callout('Қысқа жол', 'Короткий путь', 'Short', 20, 240, 560, 420); b.callout('Шығыс көше', 'Восточная улица', 'East street', 300, -1800, 1080, -1340); b.callout('Шығыс аула', 'Восточный двор', 'East yard', 800, -1340, 1100, -1040); b.callout('Күзет үйі', 'Караульня', 'Gatehouse', 880, -1040, 1160, -560);
   b.callout('Кәріз', 'Кяриз', 'Karez', 140, -1180, 1160, -604, -400, -10); b.callout('Қазба', 'Раскоп', 'Excavation', 1160, -1240, 1420, -740); b.callout('Ұзын көше', 'Длинная улица', 'Long street', 1160, -740, 1420, 560); b.callout('A баурайы', 'Подъём на A', 'A ramp', 1160, 560, 1420, 1080); b.callout('A алаңы', 'Точка A', 'Site A', 560, 240, 1060, 1260); b.callout('A алаңы', 'Точка A', 'Site A', 1060, 860, 1160, 1080); b.callout('Күмбез көшесі', 'Улица мавзолея', 'Tomb street', 360, 1080, 560, 1260);
-  b.callout('Қорғаныс алаңы', 'Площадь защиты', 'Defence square', -260, 1000, 360, 1480); b.callout('Баспалдақ', 'Ступени', 'Steps', -420, 560, -260, 700); b.callout('B есігі', 'Двери B', 'B doors', -700, 560, -420, 700); b.callout('Терезе', 'Окно', 'Window', -700, 860, -260, 1220); b.callout('B алаңы', 'Точка B', 'Site B', -1500, 120, -700, 1000);
+  b.callout('Қорғаныс алаңы', 'Площадь защиты', 'Defence square', -260, 1000, 360, 1500); b.callout('Ішкі қамал', 'Цитадель', 'Citadel', -260, 1500, 360, 1960); b.callout('Баспалдақ', 'Ступени', 'Steps', -420, 560, -260, 700); b.callout('B есігі', 'Двери B', 'B doors', -700, 560, -420, 700); b.callout('Терезе', 'Окно', 'Window', -700, 860, -260, 1220); b.callout('B алаңы', 'Точка B', 'Site B', -1500, 120, -700, 1000);
   return b.finish();
 }

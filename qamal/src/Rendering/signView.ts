@@ -23,7 +23,10 @@ function paint(d: DecalDef): HTMLCanvasElement {
   } else {
     x.fillStyle = x.strokeStyle = ink; const s = Math.min(w, h);
     if (kind === 'letter') { x.lineWidth = s * 0.07; x.beginPath(); x.arc(w / 2, h / 2, s * 0.43, 0, 7); x.stroke(); x.font = `800 ${s * 0.6}px 'Arial Narrow', Arial, sans-serif`; x.fillText(text, w / 2, h * 0.535); }
-    else { x.font = `800 ${h * 0.82}px 'Arial Narrow', Arial, sans-serif`; x.fillText(text, w * 0.22, h * 0.54); x.lineWidth = h * 0.15; x.lineCap = 'square'; x.beginPath(); x.moveTo(w * 0.47, h / 2); x.lineTo(w * 0.84, h / 2); x.moveTo(w * 0.7, h * 0.24); x.lineTo(w * 0.88, h / 2); x.lineTo(w * 0.7, h * 0.76); x.stroke(); }
+    else {
+      // arrow:B points to the right, arrow:<B to the left
+      const left = text.startsWith('<'), at = (u: number): number => w * (left ? 1 - u : u); x.font = `800 ${h * 0.82}px 'Arial Narrow', Arial, sans-serif`; x.fillText(left ? text.slice(1) : text, at(0.22), h * 0.54); x.lineWidth = h * 0.15; x.lineCap = 'square'; x.beginPath(); x.moveTo(at(0.47), h / 2); x.lineTo(at(0.84), h / 2); x.moveTo(at(0.7), h * 0.24); x.lineTo(at(0.88), h / 2); x.lineTo(at(0.7), h * 0.76); x.stroke();
+    }
   }
   return c;
 }

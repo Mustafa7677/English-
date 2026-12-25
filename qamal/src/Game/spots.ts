@@ -76,7 +76,7 @@ export const SPOTS: Record<string, readonly DummySpot[]> = {
     { x: 960, y: -10, z: 0.03, yaw: 90, to: [960, 190], speed: 110 },
     // the lane in the middle, the window that looks down it and the stairs beside
     { x: 300, y: 60, z: -47.97, yaw: 0 },
-    { x: -190, y: 30, z: -47.97, yaw: 90, to: [-190, 164], speed: 90 },
+    { x: -230, y: 30, z: -47.97, yaw: 90, to: [-230, 160], speed: 90 },
     { x: -660, y: 100, z: 64.03, yaw: 0 },
     { x: -350, y: -350, z: 64.03, yaw: 90 },
     { x: -690, y: -320, z: 64.03, yaw: 10 },
@@ -178,7 +178,7 @@ export const SPOTS: Record<string, readonly DummySpot[]> = {
     { x: -1230, y: 190, z: 0.03, yaw: 190 },
     { x: -930, y: 70, z: 0.03, yaw: 180 },
     { x: -1000, y: -300, z: 0.03, yaw: 150 },
-    { x: -690, y: -484, z: 0.03, yaw: 180, to: [-430, -484], speed: 95 },
+    { x: -690, y: -470, z: 0.03, yaw: 180, to: [-430, -470], speed: 95 },
     // the long street up to the trade gate
     { x: -420, y: 50, z: 48.03, yaw: 180 },
     { x: 170, y: 70, z: 48.03, yaw: 180 },

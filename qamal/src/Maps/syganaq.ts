@@ -147,8 +147,8 @@ export function buildSyganaq(): MapData {
 
   // ---------------------------------------------------------------- signs
   const ink: RGB = [0.1, 0.42, 0.5], gold: RGB = [0.95, 0.86, 0.62];
-  b.decal('letter:A', 785, 660, 118, v3(1, 0, 0), 64, 64, { tint: ink }); b.decal('letter:A', 1290, 815, 118, v3(0, -1, 0), 60, 60, { tint: ink }); b.decal('letter:B', -993, 620, T + 100, v3(-1, 0, 0), 64, 64, { tint: ink }); b.decal('letter:B', -1186, 257, T + 100, v3(0, 1, 0), 54, 54, { tint: ink });
-  b.decal('arrow:A', 1487, -1300, 150, v3(-1, 0, 0), 72, 42, { tint: ink }); b.decal('arrow:B', -1663, -900, 150, v3(1, 0, 0), 72, 42, { tint: ink }); b.decal('sign:БАЗАР', 0, 47, 214, v3(0, -1, 0), 84, 26, { tint: gold });
+  b.decal('letter:A', 785, 626, 120, v3(1, 0, 0), 64, 64, { tint: ink }); b.decal('letter:A', 1290, 815, 118, v3(0, -1, 0), 60, 60, { tint: ink }); b.decal('letter:B', -993, 570, T + 104, v3(-1, 0, 0), 64, 64, { tint: ink }); b.decal('letter:B', -1186, 257, T + 100, v3(0, 1, 0), 54, 54, { tint: ink });
+  b.decal('arrow:<A', 1487, -1260, 150, v3(-1, 0, 0), 72, 42, { tint: ink }); b.decal('arrow:B', -1663, -900, 150, v3(1, 0, 0), 72, 42, { tint: ink }); b.decal('sign:БАЗАР', 0, 45, 214, v3(0, -1, 0), 84, 26, { tint: gold });
   b.decal('sign:МЕДРЕСЕ', -1312, 191, T + 230, v3(0, -1, 0), 104, 26, { tint: gold }); b.decal('sign:КЕРУЕН САРАЙ', 1040, 239, 212, v3(0, -1, 0), 140, 26, { tint: gold });
 
   // ---------------------------------------------------------------- game

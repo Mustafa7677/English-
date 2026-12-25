@@ -8,7 +8,7 @@ import { CAM, DT, SHOOT } from '../Config/index.ts';
 import data from '../Config/hand.json' with { type: 'json' };
 import { Rng } from '../Engine/random.ts';
 import { B } from '../Input/buttons.ts';
-import { angleDelta, clamp, DEG, ma, type V3 } from '../Physics/vec.ts';
+import { angleDelta, clamp, DEG, dist, ma, v3, type V3 } from '../Physics/vec.ts';
 import { eyePos } from '../Player/moveState.ts';
 import { inHand, zoomFov, type ArmsState } from '../Weapons/arms.ts';
 import { Hand, towards } from './aim.ts';
@@ -19,8 +19,8 @@ export interface Keys { buttons: number; pressed: number; select: number | null;
 /** How this meeting goes; no two are the same. `low` is the place on the body, 0 head .. 1 chest. */
 interface Form { at: number; /** Time for the way there. */ dur: number; low: number; err: [number, number]; noise: [number, number]; snap: number; settle: number }
 type Part = 'head' | 'chest';
-/** Radius of a head, HU. */
-const HEAD = 5;
+/** Radius of a head, HU. Nobody moves so far in a tick, HU: they have been put somewhere else, as at the start of a round. */
+const HEAD = 5, JUMP = 80;
 /** Share of the way that a hand has covered after a share of the time: gentle at both ends. */
 const covered = (s: number): number => { const k = clamp(s, 0, 1); return k * k * k * (10 + k * (6 * k - 15)); };
 
@@ -33,6 +33,7 @@ export class Helper {
   /** View after the last tick: what differs now was turned by the player. */ private mine: Aim | null = null; /** How fast the player turns, degrees a tick. */ private turn = 0;
   /** Where everybody was seen from the player's eyes, and how fast that changes, degrees per second. */ private ways = new Map<number, { yaw: number; pitch: number; ride: [number, number] }>();
   /** Whom the hand goes to, what of them is seen and when that was last, and how it goes there. */ private who: number | null = null; private part: Part = 'head'; private last = 0; private form: Form = { at: 0, dur: 0, low: 0, err: [0, 0], noise: [0, 0], snap: 17, settle: 0.1 };
+  /** Where the player was in the last tick. */ private at: V3 | null = null;
   /** Nobody new is noticed before. */ private next = 0; private away = 0; private free = 0; /** Since when a shot waits for the weapon to point there; negative when none does. */ private pull = -1;
   /** Where the middle of the picture was to be. */ private goal: Aim | null = null; private kick: [number, number] = [0, 0]; /** What was held down of the kick and has not been given back yet; `k` is how strong it was then. */ private low: { x: number; y: number; k: number; until: number } | null = null;
   constructor(seed: number) { this.rng = new Rng(seed); this.lineup = new Lineup(new Rng(seed ^ 0x51ed27)); }
@@ -41,7 +42,8 @@ export class Helper {
 
   /** One tick, before the session takes the view and the keys. */
   help(g: Session, view: Aim, c: Keys): void {
-    this.t += DT; this.step[0] = this.step[1] = 0; c.sure = c.lob = null; if (g.dead > 0) { this.rest(); this.lineup.rest(); this.ways.clear(); this.mine = null; this.turn = 0; return; }
+    this.t += DT; this.step[0] = this.step[1] = 0; c.sure = c.lob = null; const { pos } = g.player, away = !!this.at && dist(this.at, pos) > JUMP; this.at = v3(pos.x, pos.y, pos.z);
+    if (g.dead > 0 || away) { this.rest(); this.lineup.rest(); this.ways.clear(); this.mine = null; this.turn = 0; if (g.dead > 0) return; }
     const own: [number, number] = this.mine ? [angleDelta(this.mine.yaw, view.yaw), view.pitch - this.mine.pitch] : [0, 0], w = inHand(g.arms).w; this.turn += (own[0] - this.turn) * 0.5;
     if (w.grenade) { this.rest(); this.lineup.think(g, w, view, g.marks(), DT); c.lob = (x) => this.lineup.launch(g, x); } else if (w.melee) this.rest(); else this.fire(g, view, c, own);
     this.mine = { yaw: view.yaw, pitch: view.pitch };

@@ -35,13 +35,15 @@ export class Ways {
   /** The middle of a place that has a name. */
   called(kk: string): V3 { const c = this.zone(kk), p = this.stand(v3((c.x0 + c.x1) / 2, (c.y0 + c.y1) / 2, c.z0 < -1e3 ? 0 : c.z0), c); if (!p) throw new Error(`nobody can enter ${kk}`); return p; }
 
-  /** Length of the way from one place to another; some places may be left out. */
-  length(a: V3, b: V3, closed: readonly string[] = []): number {
-    const shut = closed.map((kk) => this.zone(kk)), way = this.nav.path(a, b, { jump: false, danger: (id: number) => (shut.some((c) => inside(this.nav.center(this.nav.areas[id]!), c)) ? 1e5 : 0) }); if (!way) return Infinity;
+  /** The way from one place to another, from corner to corner; some places may be left out. */
+  line(a: V3, b: V3, closed: readonly string[] = []): V3[] | null {
+    const shut = closed.map((kk) => this.zone(kk)), way = this.nav.path(a, b, { jump: false, danger: (id: number) => (shut.some((c) => inside(this.nav.center(this.nav.areas[id]!), c)) ? 1e5 : 0) }); if (!way) return null;
     let l: V3[] = [a, ...way.map((q) => v3(q.x, q.y, q.z))];
     for (let r = 0; r < 3; r++) { const fine = parted(l); l = [fine[0]!]; for (let i = 0; i < fine.length - 1; ) { let j = Math.min(fine.length - 1, i + 90); while (j > i + 1 && !this.straight(fine[i]!, fine[j]!)) j--; l.push(fine[j]!); i = j; } }
-    return l.slice(1).reduce((n, p, i) => n + far(l[i]!, p), 0);
+    return l;
   }
+  /** Its length. */
+  length(a: V3, b: V3, closed: readonly string[] = []): number { return this.line(a, b, closed)?.reduce((n, p, i, l) => n + (i ? far(l[i - 1]!, p) : 0), 0) ?? Infinity; }
 
   /** The names of places that somebody of this width does not reach from the home of the defenders. */
   shut(width: number): string[] {

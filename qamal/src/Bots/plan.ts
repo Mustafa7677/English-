@@ -250,6 +250,8 @@ export class Attack {
 export interface Guard { home: Zone; lane: number; anchor: boolean; slow: number }
 /** Seconds for which a site stays in danger after the last word of it. */
 const HOT = 10;
+/** The way from site to site is long, so nobody waits for certainty: they set out after this share of the time that word takes to be believed. */
+const HASTE = 0.5;
 /** A way is closed before anybody has been seen from so many seconds before the first of them can be there until so many after. */
 const EARLY = [3, 5] as const;
 
@@ -275,8 +277,8 @@ export class Defence {
 
   /** Where somebody is needed now: at home, or at a site that is in danger. */
   zoneOf(f: Fighter): Zone {
-    const { plan } = this, g = this.guardOf(f), t = plan.m.time, { wits, tell } = plan.skill, late = tell + g.slow, talk = plan.talk[DEFEND]!, weight = (id: SiteId): number => { const x = talk.strength(id, t, late, HOT); return x.n + (x.bomb ? 2 : 0); }, a = weight('A'), b = weight('B'), to: SiteId = a >= b ? 'A' : 'B', most = Math.max(a, b), own = g.home === 'M' ? 0 : g.home === 'A' ? a : b;
-    if (to === g.home || most <= own + 0.5) return g.home; const need = (g.home === 'M' ? 1 : g.anchor ? 3 : 1.6) + (wits < 0.3 ? 1 : 0); return most >= need ? to : g.home;
+    const { plan } = this, g = this.guardOf(f), t = plan.m.time, { wits, tell } = plan.skill, late = (tell + g.slow) * HASTE, talk = plan.talk[DEFEND]!, weight = (id: SiteId): number => { const x = talk.strength(id, t, late, HOT); return x.n + (x.bomb ? 2 : 0); }, a = weight('A'), b = weight('B'), to: SiteId = a >= b ? 'A' : 'B', most = Math.max(a, b), own = g.home === 'M' ? 0 : g.home === 'A' ? a : b;
+    if (to === g.home || most <= own + 0.5) return g.home; const need = (g.home !== 'M' && g.anchor ? 3 : 1) + (wits < 0.3 ? 1 : 0); return most >= need ? to : g.home;
   }
   /** Has it been told that others are near a place? */
   busy(z: Zone): boolean { const { plan } = this; return z !== 'M' && plan.talk[DEFEND]!.strength(z, plan.m.time, 0, 7).n > 0; }

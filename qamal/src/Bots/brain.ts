@@ -8,6 +8,7 @@ import { Rng } from '../Engine/random.ts';
 import { chestOf, Hand, headOf, towards } from '../Game/aim.ts';
 import { foes, type Fighter } from '../Game/fighter.ts';
 import type { Match } from '../Game/match.ts';
+import { placeAt } from '../Game/places.ts';
 import type { Command } from '../Game/session.ts';
 import { B } from '../Input/buttons.ts';
 import { angleDelta, clamp, DEG, len2D, v3, type V3 } from '../Physics/vec.ts';
@@ -94,7 +95,7 @@ export class Brain {
     const s = this.skill, e = eyePos(this.f.player), a = towards(e, o.player.pos.x, o.player.pos.y, o.player.pos.z + 50), off = Math.abs(angleDelta(this.f.yaw, a.yaw)), known = this.clue?.who === o && this.t - this.clue.at < 1.6, waits = off < 40 && (this.watch > 1 || this.posted), runs = !waits && len2D(this.f.player.vel) > RUNS; this.foe = o; this.part = part; this.since = this.t - (waits ? s.react * 0.7 : known ? s.react * 0.55 : 0) + (runs ? s.react * 0.7 : 0); this.gone = 0; this.was = null; this.ride = [0, 0];
     this.told = this.t; this.mission.report(o); const k = s.miss * (0.45 + Math.min(1, off / 60)) * (waits ? 0.22 : known ? 0.6 : 1) * (runs ? 2 : 1), dir = this.rng.range(0, 6.283); this.err = [Math.cos(dir) * k * this.rng.range(0.6, 1.3), Math.sin(dir) * k * 0.6]; this.want = this.rng.chance(s.head * (waits ? 2 : 1)) ? 'head' : 'chest'; /* whoever waits already looks to where a head will be */ this.burst = 0; this.hold = 0; this.low = this.rng.chance(0.12 + 0.1 * s.stop) && a.d > 420; this.strafeFor = 0;
   }
-  private lose(fell: boolean): void { if (fell) { this.clue = null; this.wait = this.rng.range(0, 0.6); this.goal = null; this.way = []; } this.foe = null; this.low = false; this.gone = 0; }
+  private lose(fell: boolean): void { if (fell) { this.clue = null; this.wait = this.rng.range(0, 0.6); this.resume(); } this.foe = null; this.low = false; this.gone = 0; }
 
   // ---------------------------------------------------------------- one tick
   think(): Command {
@@ -160,9 +161,9 @@ export class Brain {
     const f = this.f, s = this.skill, p = f.player.pos, clue = this.clue, hot = clue && this.t - clue.at < 2.2; let calm = 0.55, yaw = c.yaw, pitch = 0;
     if (this.wait > 0) this.wait -= DT;
     const { task } = this, after = clue && (!task || Math.hypot(clue.p.x - p.x, clue.p.y - p.y) < task.chase);
-    let to: number | null = null, slow = false; if (after && this.wait <= 0) { to = this.follow(clue.p, 0.5); if (Math.hypot(clue.p.x - p.x, clue.p.y - p.y) < 90) { this.clue = null; this.wait = this.rng.range(0.2, 1); this.goal = null; } }
+    let to: number | null = null, slow = false; if (after && this.wait <= 0) { to = this.follow(clue.p, 0.5); if (Math.hypot(clue.p.x - p.x, clue.p.y - p.y) < 90) { this.clue = null; this.wait = this.rng.range(0.2, 1); this.resume(); } }
     else if (task) { if (Math.hypot(task.to.x - p.x, task.to.y - p.y) > task.near || Math.abs(task.to.z - p.z) > 60) { to = this.follow(task.to, 0.8); this.watch = 0; slow = !!task.quiet && !hot; } else { this.watch += DT; this.gaze = task.gaze; this.tilt = task.tilt ?? 0; if (task.work) { c.buttons |= B.USE; pitch = 38; } if (task.take && (this.keys & B.USE) === 0) { c.buttons |= B.USE; this.gaze = Math.atan2(task.take.p.y - p.y, task.take.p.x - p.x) / DEG; } if (task.task && len2D(f.player.vel) < 30) this.lobber.ask(task.task, this.t); } }
-    else if (this.wait <= 0) { if (!this.goal) this.choose(); if (this.goal) { const g = this.goal; to = this.follow(g, 4); if (Math.hypot(g.x - p.x, g.y - p.y) < 40) { if (this.trip >= 0) this.m.outings[this.trip]!++; this.goal = null; this.wait = this.rng.chance(0.45) ? this.rng.range(0.4, 2.4) * (1.3 - 0.4 * s.stop) : 0; } } }
+    else if (this.wait <= 0) { if (!this.goal) this.choose(); if (this.goal) { const g = this.goal; to = this.follow(g, 4); if (Math.hypot(g.x - p.x, g.y - p.y) < 40) { this.goal = null; this.wait = this.rng.chance(0.45) ? this.rng.range(0.4, 2.4) * (1.3 - 0.4 * s.stop) : 0; } } }
     if (to !== null && this.flames(to)) { if (this.t > this.balk) { this.balk = this.t + 1; this.way = []; } to = null; this.probe.t = this.t; }
     if (to !== null) { this.go(c, to); if (slow) c.buttons |= B.WALK; }
     // ---- eyes: at the clue, along the way, or around
@@ -175,12 +176,17 @@ export class Brain {
   /** Direction of a point somewhat further along the way. */
   private ahead(): number | null { const p = this.f.player.pos; let left = 230, x = p.x, y = p.y, z = p.z; for (let i = this.step; i < this.way.length; i++) { const n = this.way[i]!, d = Math.hypot(n.x - x, n.y - y); if (d >= left || i === this.way.length - 1) { const k = d > 0 ? Math.min(1, left / d) : 0; x += (n.x - x) * k; y += (n.y - y) * k; z += (n.z - z) * k; break; } left -= d; x = n.x; y = n.y; z = n.z; } const e = eyePos(this.f.player), far = Math.hypot(x - p.x, y - p.y); this.slope = far > 60 ? clamp(Math.atan2(e.z - z - 60, far) / DEG, -30, 30) : 0; return far > 24 ? Math.atan2(y - p.y, x - p.x) / DEG : null; }
 
-  /** The quarter to which it is on its way. */ private trip = -1;
-  /** Of a few quarters drawn by lot the one that bots have reached least often: no corner of a town stays forgotten. */
-  private outing(quarters: V3[][]): V3 { const been = this.m.outings; let k = 0, few = Infinity; for (let i = 0; i < 4; i++) { const j = this.rng.int(0, quarters.length - 1), n = been[j] ?? 0; if (n < few) { few = n; k = j; } } been[k] ??= 0; this.trip = k; return this.rng.pick(quarters[k]!); }
+  /** The quarter in which it is. */ private here = -1;
+  /** Takes down that somebody has come into a quarter. */
+  private pass(p: V3): void { const n = this.m.nav, k = n ? quartersOf(this.m.map, n, this.m.world).names.indexOf(placeAt(this.m.map, p)?.en ?? '') : -1; if (k !== this.here && k >= 0) this.m.outings[k] = (this.m.outings[k] ?? 0) + 1; this.here = k; }
+  /** It is on its way to where nobody has been yet. */ private scout = false;
+  /** After a fight: whoever is on the way to an unknown quarter goes on, everybody else thinks of something new. */
+  private resume(): void { this.way = []; if (!this.scout) this.goal = null; }
+  /** To where nobody has been yet, or else to the one of a few quarters drawn by lot that bots have come into least often: no corner of a town stays forgotten. */
+  private outing(quarters: V3[][], fresh: V3[][]): V3 { if (fresh.length) { this.scout = true; return this.rng.pick(this.rng.pick(fresh)); } const been = this.m.outings; let k = 0, few = Infinity; for (let i = 0; i < 4; i++) { const j = this.rng.int(0, quarters.length - 1), n = been[j]!; if (n < few) { few = n; k = j; } } return this.rng.pick(quarters[k]!); }
   /** Where next: often towards others, so that people meet, otherwise a place with a view. */
   private choose(): void {
-    const n = this.m.nav, p = this.f.player.pos; if (!n) return; this.trip = -1; const q = quartersOf(this.m.map, n, this.m.world); if (this.rng.chance(ROAM)) { this.goal = this.rng.chance(NAMED) && q.points.length ? this.outing(q.points) : n.anywhere(this.rng.next()); this.gaze = null; this.way = []; return; } const spots = q.posts, foe = this.m.all.filter((o) => foes(this.f, o) && o.dead <= 0), o = foe.length && this.rng.chance(0.62) ? this.rng.pick(foe) : null; let best: { x: number; y: number; z: number; yaw: number } | null = null, score = Infinity;
+    const n = this.m.nav, p = this.f.player.pos; if (!n) return; const q = quartersOf(this.m.map, n, this.m.world); this.scout = false; if (this.rng.chance(ROAM)) { const fresh = q.points.filter((_, i) => !this.m.outings[i]); this.goal = q.points.length && (fresh.length || this.rng.chance(NAMED)) ? this.outing(q.points, fresh) : n.anywhere(this.rng.next()); this.gaze = null; this.way = []; return; } const spots = q.posts, foe = this.m.all.filter((o) => foes(this.f, o) && o.dead <= 0), o = foe.length && this.rng.chance(0.62) ? this.rng.pick(foe) : null; let best: { x: number; y: number; z: number; yaw: number } | null = null, score = Infinity;
     for (const s of spots) { const d = o ? Math.hypot(s.x - o.player.pos.x, s.y - o.player.pos.y) : 0, own = Math.hypot(s.x - p.x, s.y - p.y), k = d + this.rng.range(0, o ? 900 : 1600) + (own < 300 ? 2000 : own * 0.25); if (k < score) { score = k; best = s; } }
     this.goal = best ? v3(best.x, best.y, best.z) : null; this.gaze = best?.yaw ?? null; this.way = [];
   }
@@ -195,7 +201,7 @@ export class Brain {
     let s = this.way[this.step]!; while (this.step < this.way.length - 1 && Math.hypot(s.x - p.x, s.y - p.y) < (s.kind === LINK.JUMP ? 26 : 12) && (s.kind === LINK.JUMP ? p.z > s.z - 6 && this.f.player.onGround : Math.abs(s.z - p.z) < 70)) { this.from = s; s = this.way[++this.step]!; }
     if (s.kind === LINK.JUMP && Math.hypot(s.x - p.x, s.y - p.y) < 50 && p.z < s.z - 6) this.jump = Math.max(this.jump, 0.3);
     // ---- stuck?
-    const b = this.probe; if (this.t - b.t > 0.5) { const d = Math.hypot(p.x - b.x, p.y - b.y); this.stuck = this.t - b.t < 0.8 && d < 16 ? this.stuck + 1 : 0; this.probe = { x: p.x, y: p.y, t: this.t }; if (this.stuck === 1) { this.jump = 0.45; this.way = []; } else if (this.stuck > 1) { this.shun.set(s.area, this.t + AVOID); this.aside = { way: this.rng.pick([90, -90, 135, -135, 180]), t: this.rng.range(0.25, 0.6) }; this.way = this.stuck > 2 ? [] : this.way; if (this.stuck > 4) { this.goal = null; this.clue = null; this.stuck = 0; } } if (!this.way.length) return null; }
+    const b = this.probe; if (this.t - b.t > 0.5) { if (!this.task) this.pass(p); const d = Math.hypot(p.x - b.x, p.y - b.y); this.stuck = this.t - b.t < 0.8 && d < 16 ? this.stuck + 1 : 0; this.probe = { x: p.x, y: p.y, t: this.t }; if (this.stuck === 1) { this.jump = 0.45; this.way = []; } else if (this.stuck > 1) { this.shun.set(s.area, this.t + AVOID); this.aside = { way: this.rng.pick([90, -90, 135, -135, 180]), t: this.rng.range(0.25, 0.6) }; this.way = this.stuck > 2 ? [] : this.way; if (this.stuck > 4) { this.goal = null; this.clue = null; this.stuck = 0; } } if (!this.way.length) return null; }
     // towards a point on the line a little ahead, not straight to its end: next to a corner every inch counts
     const lx = s.x - this.from.x, ly = s.y - this.from.y, l = Math.hypot(lx, ly), v = len2D(this.f.player.vel), at = l > 1 ? clamp(((p.x - this.from.x) * lx + (p.y - this.from.y) * ly) / l + (v < 50 ? 7 : 34), 0, l) / l : 1, yaw = Math.atan2(this.from.y + ly * at - p.y, this.from.x + lx * at - p.x) / DEG; if (this.aside.t > 0) { this.aside.t -= DT; if (this.safe(yaw + this.aside.way)) return yaw + this.aside.way; } return yaw;
   }
