@@ -262,7 +262,7 @@ export class Match implements Session {
     this.emit({ type: 'kill', who: o, by, w, head, dir, aid, how }); if (o === this.me) this.emit({ type: 'died', w }); if (by) this.judge(by);
   }
   /** Somebody has brought somebody else down: that is worth something, or costs something if it was one of their own. */
-  protected charge(by: Fighter, o: Fighter, w: WeaponDef | null, head: boolean): void { if (foes(by, o)) { this.siege?.note(by); if (by.kind !== 'far') this.credit(by, w, head); } else if (by.kind !== 'far') { by.kills = Math.max(0, by.kills - 1); by.money = Math.max(0, by.money - MONEY.mateFell); } }
+  protected charge(by: Fighter, o: Fighter, w: WeaponDef | null, head: boolean): void { if (foes(by, o)) { this.siege?.note(by); if (by.kind !== 'far') this.credit(by, w, head); } else if (by.kind !== 'far') { const had = by.money; by.kills = Math.max(0, by.kills - 1); by.money = Math.max(0, had - MONEY.mateFell); if (by.money < had) this.emit({ type: 'paid', who: by, sum: by.money - had, why: 'mate' }); } }
   protected credit(by: Fighter, w: WeaponDef | null, head: boolean): void { by.kills++; if (head) by.heads++; if (this.siege) by.money = Math.min(this.terms.most, by.money + (w?.killReward ?? 0)); }
   /** Who else has done much to bring somebody down: has taken a good part of their health, or has blinded them. */
   protected aid(o: Fighter, by: Fighter | null): Fighter | null { if (!by || !foes(by, o)) return null; let id = 0, most = MONEY.helped - 1; for (const [k, n] of o.harmed) if (n.lost > most && k !== by.id) { id = k; most = n.lost; } if (!id && o.blind > 0.3 && o.dazed !== by.id) id = o.dazed; const f = id ? this.all.find((x) => x.id === id) : null; return f && f !== o && foes(o, f) ? f : null; }

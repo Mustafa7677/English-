@@ -51,6 +51,10 @@ describe('a room with the bomb', () => {
     const { r, a, b } = two({ goal: 9 }, { lost: 0.33, lag: 0.08, jitter: 0.06 }); let want = [MONEY.start, MONEY.start], losses = 1; for (let i = 0; i < 6; i++) { r.wait(BOMB.ready + 1.5); expect(sg(b).stage).toBe('hunt'); down(b); r.wait(BOMB.shown + 1.6); want = [want[0]! + MONEY.winRound, want[1]! + consolation(losses)].map((v) => Math.min(MONEY.most, v)); losses = Math.min(MONEY.lossMost, losses + 1); expect([a.m.me.money, b.m.me.money], `round ${i + 1}`).toEqual(want); expect([b.who('Алия').money, a.who('Болат').money]).toEqual(want); for (const p of [a, b]) { expect(sg(p).past).toHaveLength(i + 1); expect(sg(p).losses).toEqual([0, losses]); } }
   });
 
+  it('tells everybody what their money has been paid for, whoever keeps the room', () => {
+    const { r, a, b } = planted(), paid = (p: typeof a): [string, number][] => p.of('paid').filter((e) => e.who === p.m.me).map((e) => [e.why, e.sum]), at = sg(b).bomb.p; expect(paid(a)).toEqual([['hand', MONEY.hand]]); expect(paid(b)).toEqual([]); b.m.me.tools = true; go(b, v3(at.x + 24, at.y, at.z)); r.wait(0.3); b.keys = B.USE; r.wait(BOMB.tools + 0.4); b.keys = 0; r.wait(0.3);
+    expect(paid(a)).toEqual([['hand', MONEY.hand], ['loss', consolation(1)], ['laid', MONEY.planted]]); expect(paid(b)).toEqual([['hand', MONEY.hand], ['win', MONEY.winBomb]]);
+  });
   it('pays whoever plants and whoever defuses, on whichever page that is', () => { const { r, a, b } = planted(); expect(a.m.me.money).toBe(MONEY.start + MONEY.hand); expect(b.m.me.money).toBe(MONEY.start); const p = sg(b).bomb.p; b.m.me.tools = true; go(b, v3(p.x + 24, p.y, p.z)); r.wait(0.3); b.keys = B.USE; r.wait(BOMB.tools + 0.4); b.keys = 0; r.wait(0.3); for (const q of [a, b]) { expect(sg(q)).toMatchObject({ stage: 'over', cause: 'defused', best: { who: b.m.me.id, feat: 'defused', n: 0 } }); expect(q.who('Болат')).toMatchObject({ money: MONEY.start + MONEY.hand + MONEY.winBomb, stars: 1 }); } expect(b.who('Алия').money).toBe(MONEY.start + MONEY.hand + consolation(1) + MONEY.planted); });
 
   it('shows everybody what lies on the ground, and lets one of them take it', () => {

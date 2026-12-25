@@ -7,7 +7,7 @@ import { again, basket, costOf, pocketsOf, priceOf, refuse, sellable, startKit, 
 import { angleDelta, DEG } from '../Physics/vec.ts';
 import { isWeapon, weapon } from '../Weapons/defs.ts';
 
-export interface Tile { id: Ware; price: number; /** The digit for it in its column. */ key: number; /** Why it cannot be bought now; 'own': nobody can throw it over to somebody else. */ why: Why | 'own' | null; /** It can be given back. */ back: boolean; /** So many of it somebody has. */ many: number; /** How fast one runs with it, HU per second; null for what is no gun. */ speed: number | null }
+export interface Tile { id: Ware; price: number; /** The digit for it in its column. */ key: number; /** Why it cannot be bought now; 'own': nobody can throw it over to somebody else. */ why: Why | 'own' | null; /** It can be given back. */ back: boolean; /** So many of it somebody has. */ many: number; /** How fast one runs with it, HU per second, and what a fall with it is worth; null for what is no gun. */ speed: number | null; reward: number | null }
 export interface Column { id: Shelf['id']; tiles: Tile[] }
 /** Things that are taken all at once. */
 export interface Bundle { list: Ware[]; cost: number }
@@ -23,6 +23,8 @@ export const matesOf = (m: Match, f: Fighter): Fighter[] => m.all.filter((o) => 
 const gunsOf = (m: Match, o: Fighter): Ware[] => m.belongings(o).filter((i) => i.w.slot <= 2).map((i) => i.w.id);
 /** What somebody holds in the first place; null for nothing. */
 export const mainOf = (m: Match, o: Fighter): Ware | null => gunsOf(m, o).find((id) => weapon(id).slot === 1) ?? null;
+/** The best that somebody has: the main gun, otherwise the sidearm. */
+export const bestOf = (m: Match, o: Fighter): Ware | null => mainOf(m, o) ?? gunsOf(m, o)[0] ?? null;
 /** For whom one would buy: at whom the player looks, otherwise the poorest of those without a gun. */
 export function needy(m: Match, f: Fighter): Fighter | null {
   const l = matesOf(m, f), a = f.player.pos, off = (o: Fighter): number => Math.abs(angleDelta(f.yaw, Math.atan2(o.player.pos.y - a.y, o.player.pos.x - a.x) / DEG)), seen = l.filter((o) => off(o) < MEANT).sort((x, y) => off(x) - off(y))[0];
@@ -30,8 +32,8 @@ export function needy(m: Match, f: Fighter): Fighter | null {
 }
 /** Null when there is nothing to buy in this mode. `own`: what stands in the stall of this player. `mate`: somebody else who is to have it. */
 export function stallOf(m: Match, f: Fighter, own: Loadout = USUAL, mate: Fighter | null = null): Stall | null {
-  const s = m.siege; if (!s) return null; if (m.decides && !m.warm && !s.plans[f.team - 1]) purseOf(m, f.team); const p = pocketsOf(f), back = sellable(f), plan = m.warm ? 'full' : s.plans[f.team - 1] ?? null, list = plan ? basket(p, plan, { n: f.id, only: own }) : [], same = m.warm ? [] : again(p, f.before, own), of = (l: Ware[]): Bundle => ({ list: l, cost: costOf(p, l) }), speed = (id: Ware): number | null => (isWeapon(id) && !weapon(id).grenade ? weapon(id).speed : null);
-  return { money: f.money, next: m.warm || s.final ? null : Math.min(s.terms.most, f.money + consolation(s.losses[f.team - 1] ?? 0)), left: s.waits ? null : s.trade, open: s.sells(f), plan, kit: of(list), again: of(same), columns: waresFor(f.team, own).map((c) => ({ id: c.id, tiles: c.wares.map((id, i): Tile => { const t = { id, price: priceOf(p, id), key: i + 1, speed: speed(id) }; if (!mate) return { ...t, why: refuse(p, id), back: back.includes(id), many: having(p, id) }; const fits = isWeapon(id) && weapon(id).slot <= 2; return { ...t, why: !fits ? 'own' : t.price > p.money ? 'money' : null, back: false, many: Number(fits && gunsOf(m, mate).includes(id)) }; }) })) };
+  const s = m.siege; if (!s) return null; if (m.decides && !m.warm && !s.plans[f.team - 1]) purseOf(m, f.team); const p = pocketsOf(f), back = sellable(f), plan = m.warm ? 'full' : s.plans[f.team - 1] ?? null, list = plan ? basket(p, plan, { n: f.id, only: own }) : [], same = m.warm ? [] : again(p, f.before, own), of = (l: Ware[]): Bundle => ({ list: l, cost: costOf(p, l) }), gun = (id: Ware): Pick<Tile, 'speed' | 'reward'> => { const w = isWeapon(id) && !weapon(id).grenade ? weapon(id) : null; return { speed: w && w.speed, reward: w && w.killReward }; };
+  return { money: f.money, next: m.warm || s.final ? null : Math.min(s.terms.most, f.money + consolation(s.losses[f.team - 1] ?? 0)), left: s.waits ? null : s.trade, open: s.sells(f), plan, kit: of(list), again: of(same), columns: waresFor(f.team, own).map((c) => ({ id: c.id, tiles: c.wares.map((id, i): Tile => { const t = { id, price: priceOf(p, id), key: i + 1, ...gun(id) }; if (!mate) return { ...t, why: refuse(p, id), back: back.includes(id), many: having(p, id) }; const fits = isWeapon(id) && weapon(id).slot <= 2; return { ...t, why: !fits ? 'own' : t.price > p.money ? 'money' : null, back: false, many: Number(fits && gunsOf(m, mate).includes(id)) }; }) })) };
 }
 /** What a tap on a thing does: another one of it, as long as that is possible, otherwise it goes back. */
 export const tap = (t: Pick<Tile, 'why' | 'back'>): 'buy' | 'back' | null => (t.why === null ? 'buy' : t.back ? 'back' : null);

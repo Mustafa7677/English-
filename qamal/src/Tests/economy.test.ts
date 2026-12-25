@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { absorb } from '../Game/armor.ts';
-import { consolation, MONEY, needOf, planOf, rowAfter, wage, type Means, type Outlook } from '../Game/economy.ts';
+import { consolation, MONEY, needOf, planOf, rowAfter, sharesOf, wage, type Means, type Outlook, type Reason } from '../Game/economy.ts';
 import { ATTACK, DEFEND } from '../Game/siege.ts';
 import { weapon } from '../Weapons/defs.ts';
 
@@ -11,6 +11,12 @@ describe('the pay for a round', () => {
   it('falls back by one step only when a round is won', () => { expect(rowAfter(1, false)).toBe(2); expect(rowAfter(4, false)).toBe(4); expect(rowAfter(4, true)).toBe(3); expect(rowAfter(0, true)).toBe(0); });
   it('comforts attackers who have planted the bomb and lost all the same', () => { expect(pay(ATTACK, { winner: DEFEND, cause: 'defused', planted: true, losses: 2 })).toBe(2400 + 800); expect(pay(ATTACK, { winner: DEFEND, planted: false, losses: 2 })).toBe(2400); expect(pay(DEFEND, { winner: ATTACK, cause: 'blown', planted: true, losses: 2 }), 'not the defenders').toBe(2400); });
   it('is a little more for defenders for every attacker who has fallen, whoever has won', () => { expect(pay(DEFEND, { falls: 3 })).toBe(1900 + 150); expect(pay(DEFEND, { winner: DEFEND, falls: 5 })).toBe(3250 + 250); expect(pay(ATTACK, { falls: 5 })).toBe(3250); });
+  it('can be taken apart again by a page that has only been told the sum', () => {
+    for (const side of [ATTACK, DEFEND]) for (const winner of [ATTACK, DEFEND]) for (const cause of ['fallen', 'time', 'blown', 'defused'] as const) for (const planted of [false, true]) for (const losses of [0, 1, 2, 3, 4]) for (const falls of [0, 1, 2, 3, 4, 5]) {
+      const sum = wage({ side, winner, cause, planted, losses, alive: false, falls }), won = side === winner, l = sharesOf(side, winner, cause, sum), of = (why: Reason): number => l.filter((x) => x.why === why).reduce((n, x) => n + x.sum, 0);
+      expect({ win: of('win'), loss: of('loss'), laid: of('laid'), guard: of('guard'), all: l.reduce((n, x) => n + x.sum, 0) }, `${side} ${winner} ${cause} ${planted} ${losses} ${falls}`).toEqual({ win: won ? (cause === 'blown' || cause === 'defused' ? MONEY.winBomb : MONEY.winRound) : 0, loss: won ? 0 : consolation(losses), laid: !won && side === ATTACK && planted ? MONEY.planted : 0, guard: side === DEFEND ? falls * MONEY.guard : 0, all: sum }); expect(l.every((x) => x.sum > 0)).toBe(true);
+    }
+  });
   it('is nothing for attackers who have hidden until the time was up', () => { expect(pay(ATTACK, { winner: DEFEND, cause: 'time', alive: true })).toBe(0); expect(pay(ATTACK, { winner: DEFEND, cause: 'time', alive: false })).toBe(1900); expect(pay(DEFEND, { winner: ATTACK, cause: 'blown', planted: true, alive: true }), 'defenders may save their weapons').toBe(1900); });
 });
 

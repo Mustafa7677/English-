@@ -8,7 +8,7 @@ import type { Site } from '../Maps/types.ts';
 import { MASK } from '../Physics/surfaces.ts';
 import { dist, norm, v3, type V3 } from '../Physics/vec.ts';
 import { weapon } from '../Weapons/defs.ts';
-import { rowAfter, wage, type Plan } from './economy.ts';
+import { rowAfter, sharesOf, wage, type Plan, type Reason } from './economy.ts';
 import type { Fighter } from './fighter.ts';
 import { partOf, targetOf, type Part } from './format.ts';
 import { kindOf, sitesOf, termsOf, type Kind, type Terms } from './terms.ts';
@@ -91,9 +91,9 @@ export class Siege {
   get fresh(): boolean { const { part } = this; return !part.extra && this.round <= part.first; }
   /** Somebody has brought somebody else down. */
   note(by: Fighter): void { if (!this.done) this.tally.set(by.id, (this.tally.get(by.id) ?? 0) + 1); }
-  private reward(f: Fighter | null, sum: number): void { if (f && f.kind !== 'far') f.money = Math.min(this.terms.most, f.money + sum); }
+  private reward(f: Fighter | null, sum: number, why: Reason): void { if (!f || f.kind === 'far') return; const had = f.money; f.money = Math.min(this.terms.most, had + sum); if (f.money > had || !sum) this.m.emit({ type: 'paid', who: f, sum: f.money - had, why }); }
   /** Everybody who is played here gets what the last round was worth, once. */
-  private pay(): void { const key = this.match * 1000 + this.round; if (this.paid === key) return; this.paid = key; for (const f of this.m.all) if (f.team && !(f.team === ATTACK && this.winner === DEFEND && this.cause === 'time' && f.dead <= 0)) this.reward(f, this.pays[f.team - 1]!); if (this.best) for (const f of this.m.all) if (f.id === this.best.who && f.kind !== 'far') f.stars++; }
+  private pay(): void { const key = this.match * 1000 + this.round; if (this.paid === key) return; this.paid = key; for (const f of this.m.all) if (f.team === ATTACK && this.winner === DEFEND && this.cause === 'time' && f.dead <= 0) this.reward(f, 0, 'late'); else if (f.team) for (const x of sharesOf(f.team, this.winner, this.cause!, this.pays[f.team - 1]!)) this.reward(f, x.sum, x.why); if (this.best) for (const f of this.m.all) if (f.id === this.best.who && f.kind !== 'far') f.stars++; }
   /** Who has done most for the side that has won. */
   private choose(): Best | null {
     const mine = this.m.all.filter((f) => f.team === this.winner), falls = (f: Fighter): number => this.tally.get(f.id) ?? 0, hand = mine.find((f) => f.id === this.hands), feat: Feat | null = this.cause === 'blown' ? 'planted' : this.cause === 'defused' ? 'defused' : null;
@@ -128,9 +128,9 @@ export class Siege {
   private labour(): void {
     const does = (f: Fighter): Job['what'] | null => (f.works ? this.may(f) : null), was = this.job, who = was && does(was.who) === was.what ? was.who : this.m.all.find((f) => does(f)) ?? null; if (!who) { this.job = null; return; }
     let j = was; if (!j || j.who !== who) { const what = does(who)!; j = this.job = { who, what, t: 0, of: what === 'plant' ? BOMB.plant : who.tools ? BOMB.tools : BOMB.defuse }; this.late = 0; this.say(what === 'plant' ? 'planting' : 'defusing', who); }
-    if ((j.t = Math.min(j.of, j.t + DT)) < j.of - DT / 2) return; this.late += DT; if (!this.m.decides) return; this.job = null; if (j.what === 'plant') this.plant(who); else { this.hands = who.id; this.reward(who, MONEY.hand); this.say('defused', who); this.win(DEFEND, 'defused'); }
+    if ((j.t = Math.min(j.of, j.t + DT)) < j.of - DT / 2) return; this.late += DT; if (!this.m.decides) return; this.job = null; if (j.what === 'plant') this.plant(who); else { this.hands = who.id; this.reward(who, MONEY.hand, 'hand'); this.say('defused', who); this.win(DEFEND, 'defused'); }
   }
-  private plant(f: Fighter): void { const b = this.bomb, p = f.player.pos, q = before(this.m, f, v3(p.x, p.y, p.z + 20), BOMB.ahead), t = this.m.world.ray(q, v3(q.x, q.y, q.z - 44), MASK.PLAYER); Object.assign(b, { by: null, p: t.hit && !t.startSolid ? { ...t.end } : { ...p }, yaw: f.yaw, set: true, site: this.siteAt(p) }); this.beep = 0; this.hands = f.id; this.reward(f, MONEY.hand); this.say('planted', f); this.enter('ticking', BOMB.fuse); }
+  private plant(f: Fighter): void { const b = this.bomb, p = f.player.pos, q = before(this.m, f, v3(p.x, p.y, p.z + 20), BOMB.ahead), t = this.m.world.ray(q, v3(q.x, q.y, q.z - 44), MASK.PLAYER); Object.assign(b, { by: null, p: t.hit && !t.startSolid ? { ...t.end } : { ...p }, yaw: f.yaw, set: true, site: this.siteAt(p) }); this.beep = 0; this.hands = f.id; this.reward(f, MONEY.hand, 'hand'); this.say('planted', f); this.enter('ticking', BOMB.fuse); }
 
   // ---------------------------------------------------------------- the round
   /** Everybody has moved. */
@@ -182,7 +182,7 @@ export class Siege {
   follow(x: SiegeState, by: Fighter | null, first = false): void {
     const b = this.bomb, was = { by: b.by, set: b.set, stage: this.stage }, back = x.stage === 'ready' && was.stage === 'hunt' && x.round === this.round && x.match === this.match && !x.rest && !first, worker = this.job?.who ?? null; for (const k of ['round', 'match', 'turns', 'lonely', 'winner', 'cause'] as const) (this as Record<typeof k, unknown>)[k] = x[k]; if (x.round > 1 && !x.lonely) this.real = true; this.wins = [...x.wins]; this.losses = [...x.losses]; this.pays = [...x.pays]; this.past = x.past.map((o) => ({ ...o })); this.best = x.best && { ...x.best }; this.plans = [...x.plans]; this.rests = [...x.rests]; const { rest } = x, runs = this.rest; if (!rest) this.rest = null; else if (first) this.rest = { ...rest }; else if (!runs || runs.side !== rest.side || rest.left > runs.left + 1) this.stop({ ...rest }); else if (Math.abs(rest.left - runs.left) > 0.25) runs.left = rest.left; Object.assign(b, { by, yaw: x.yaw, set: x.set, site: x.site }); if (!by) b.p = { ...x.p }; else if (by !== was.by) this.firm = { ...by.player.pos };
     if (first || !x.by) { if (!first && this.told && !x.set) this.say('dropped', was.by); this.told = x.by; } else if (by && this.told !== x.by) { this.told = x.by; this.say('taken', by); }
-    if (!first) { if (x.set && !was.set) { const f = was.by ?? worker; this.beep = 0; this.hands = f?.id ?? 0; this.reward(f, MONEY.hand); this.say('planted', f); } if (x.stage === 'over' && was.stage !== 'over') { if (x.cause === 'blown') this.blow(); else if (x.cause === 'defused') { this.reward(worker, MONEY.hand); this.say('defused', worker); } this.pay(); } } else if (x.stage === 'over') this.paid = x.match * 1000 + x.round;
+    if (!first) { if (x.set && !was.set) { const f = was.by ?? worker; this.beep = 0; this.hands = f?.id ?? 0; this.reward(f, MONEY.hand, 'hand'); this.say('planted', f); } if (x.stage === 'over' && was.stage !== 'over') { if (x.cause === 'blown') this.blow(); else if (x.cause === 'defused') { this.reward(worker, MONEY.hand, 'hand'); this.say('defused', worker); } this.pay(); } } else if (x.stage === 'over') this.paid = x.match * 1000 + x.round;
     if (back) return; if (x.stage !== was.stage) { if (x.stage !== 'hunt') this.job = null; if (first) { this.stage = x.stage; this.left = x.left; } else this.enter(x.stage, x.left); } else if (Math.abs(x.left - this.left) > 0.25) this.left = x.left;
   }
 

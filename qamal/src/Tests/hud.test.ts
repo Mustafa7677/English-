@@ -5,7 +5,7 @@ import type { Rules } from '../Game/match.ts';
 import { ATTACK } from '../Game/siege.ts';
 import { v3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
-import { atRim, beltOf, cornersOf, firstWord, gapOf, headingOf, onRadar, Rate, share, Till } from '../UI/hudMath.ts';
+import { atRim, beltOf, cornersOf, firstWord, gapOf, headingOf, onRadar, paidOf, Rate, share, signed, Till } from '../UI/hudMath.ts';
 import { aimedAt, endOf, foremost, onScreen, rowsOf, scoreOf, wonBy, woundAt, type Standing } from '../UI/matchMath.ts';
 import { nameFor, setLanguage, times } from '../UI/text.ts';
 import { codeOf, newArms } from '../Weapons/arms.ts';
@@ -43,6 +43,10 @@ describe('numbers of the display', () => {
   it('shows for a while what has been paid and earned, and not what somebody begins with', () => {
     const t = new Till(); expect(t.push(800, 0)).toEqual([]); expect(t.push(150, 1)).toEqual([-650]); expect(t.push(150, 2)).toEqual([-650]); expect(t.push(450, 3)).toEqual([-650, 300]); expect(t.push(450, 1 + Till.SHOWN + 0.1)).toEqual([300]); expect(t.push(450, 30)).toEqual([]);
     expect(t.push(200, 40)).toEqual([-250]); expect(t.push(100, 40.3), 'several things bought in one go are one sum').toEqual([-350]); expect(t.push(400, 40.5)).toEqual([-350, 300]); t.reset(); expect(t.push(16000, 41)).toEqual([]);
+  });
+  it('writes down what money was for, and whether it came or went', () => {
+    expect(paidOf(3250, 'win')).toEqual({ kind: 'more', sum: '+$3250', words: 'paidWin' }); expect(paidOf(-300, 'mate')).toEqual({ kind: 'less', sum: '−$300', words: 'paidMate' }); expect(paidOf(0, 'late'), 'nothing at all is worth a word, too').toEqual({ kind: 'less', sum: '$0', words: 'paidLate' });
+    const words = (['win', 'loss', 'laid', 'guard', 'hand', 'late', 'mate'] as const).map((why) => paidOf(1, why).words); expect(new Set(words).size, 'every reason has words of its own').toBe(7); expect(signed(650)).toBe('+$650'); expect(signed(-2700)).toBe('−$2700');
   });
   it('counts pictures per second over half a second, so that the number can be read', () => {
     const r = new Rate(), told: number[] = []; const run = (n: number, dt: number): void => { for (let i = 0; i < n; i++) { const v = r.push(dt); if (v !== null) told.push(v); } };

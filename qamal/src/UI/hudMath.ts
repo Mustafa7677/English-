@@ -1,4 +1,5 @@
 /** Small calculations of the display, apart from the page so that they can be tested. */
+import type { Reason } from '../Game/economy.ts';
 import { roundsOf, strayOf, type Fighter } from '../Game/fighter.ts';
 import type { Session } from '../Game/session.ts';
 import type { RadarImage } from '../Maps/lightData.ts';
@@ -25,6 +26,11 @@ export const onRadar = (r: Pick<RadarImage, 'x0' | 'y0' | 'scale'>, x: number, y
 export const headingOf = (yaw: number, turns: boolean): { map: number; own: number } => (turns ? { map: yaw - 90, own: 0 } : { map: 0, own: 90 - yaw });
 /** Keeps something on a round map: what lies farther from the middle than `r` stands at the rim, in the same direction. */
 export const atRim = (x: number, y: number, r: number): [number, number] => { const k = Math.max(1, Math.hypot(x, y) / r); return [x / k, y / k]; };
+/** A sum that somebody has got or given. */
+export const signed = (n: number): string => `${n > 0 ? '+' : n < 0 ? '−' : ''}$${Math.abs(n)}`;
+const PAID: Readonly<Record<Reason, TextKey>> = { win: 'paidWin', loss: 'paidLoss', laid: 'paidLaid', guard: 'paidGuard', hand: 'paidHand', late: 'paidLate', mate: 'paidMate' };
+/** The line that tells what money was for. */
+export const paidOf = (sum: number, why: Reason): { kind: 'more' | 'less'; sum: string; words: TextKey } => ({ kind: sum > 0 ? 'more' : 'less', sum: signed(sum), words: PAID[why] });
 /** What somebody has just paid and earned. */
 export class Till {
   /** Seconds for which a sum is shown, and in which several things that are bought make one sum. */ static readonly SHOWN = 4; private static readonly ONE = 0.8; private was: number | null = null; private list: { n: number; at: number }[] = [];

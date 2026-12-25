@@ -20,6 +20,15 @@ export function wage(o: Outcome): number {
   return guard + consolation(o.losses) + (o.side === TEAM.ATT && o.planted ? MONEY.planted : 0);
 }
 
+/** What money is paid for: a round that was won or lost, the bomb that had been planted all the same, attackers who have fallen, the own hand at the bomb; nothing for attackers who have let the time run out; and what it costs to bring down somebody of the own side. */
+export type Reason = 'win' | 'loss' | 'laid' | 'guard' | 'hand' | 'late' | 'mate';
+export interface Share { why: Reason; sum: number }
+/** What a wage is made of. It is worked out from the sum, because the other pages of a room are told nothing else. */
+export function sharesOf(side: number, winner: number, cause: Cause, sum: number): Share[] {
+  const l: Share[] = [], add = (why: Reason, n: number): void => { if (n > 0) l.push({ why, sum: n }); }; if (sum <= 0) return l; if (side === winner) { const won = cause === 'blown' || cause === 'defused' ? MONEY.winBomb : MONEY.winRound; add('win', won); add('guard', sum - won); return l; }
+  const odd = (sum - MONEY.loss) % MONEY.lossStep, extra = side === TEAM.ATT ? (odd ? MONEY.planted : 0) : odd; add('loss', sum - extra); add(side === TEAM.ATT ? 'laid' : 'guard', extra); return l;
+}
+
 /** The rifle that each side wants to have. */
 export const RIFLE: Readonly<Record<number, string>> = { [TEAM.ATT]: 'qasqyr', [TEAM.DEF]: 'sunqar' };
 /** The least with which somebody of this side has a good rifle, a vest and a helmet. */

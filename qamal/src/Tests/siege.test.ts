@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BOMB, DT } from '../Config/index.ts';
+import { BOMB, DT, MONEY } from '../Config/index.ts';
+import { consolation } from '../Game/economy.ts';
 import type { Fighter } from '../Game/fighter.ts';
+import { ATTACK, DEFEND } from '../Game/siege.ts';
 import { B } from '../Input/buttons.ts';
 import { dist, v3 } from '../Physics/vec.ts';
 import { inHand } from '../Weapons/arms.ts';
@@ -75,6 +77,10 @@ describe('a match with the bomb', () => {
     p.go().fell(...mine).wait(BOMB.shown + 0.2); expect(m.sides, 'the others are the first side now').toEqual([2, 1]); expect(m.me.team, 'only once').toBe(2); expect(s.round).toBe(4); expect(m.phase).toBe('play');
     p.go().fell(...mine).tick(0, 2); expect(m.sides).toEqual([3, 1]); expect(m.phase).toBe('end'); expect(m.winner).toBe(1); expect(p.of('round').at(-1)).toMatchObject({ phase: 'end' });
     m.me.kills = 4; p.wait(BOMB.result + 0.2); expect(m.phase).toBe('play'); expect(m.sides).toEqual([0, 0]); expect(m.me.kills).toBe(0); expect(s.round).toBe(1); expect(s.stage).toBe('ready');
+  });
+  it('tells what money is paid for', () => {
+    const p = new Pilot({ bots: 9 }).go(), of = (f: Fighter): [string, number][] => p.of('paid').filter((e) => e.who === f).map((e) => [e.why, e.sum]), [, a] = p.side(ATTACK) as [Fighter, Fighter], [d, rich] = p.side(DEFEND) as [Fighter, Fighter]; rich.money = MONEY.most - 100; p.fell(a); p.s.left = 0.01; p.wait(0.1); expect(p.s).toMatchObject({ stage: 'over', cause: 'time' });
+    expect(of(p.m.me), 'they had it in their hands').toEqual([['late', 0]]); expect(of(a)).toEqual([['loss', consolation(1)]]); expect(of(d)).toEqual([['win', MONEY.winRound], ['guard', MONEY.guard]]); expect(of(rich), 'only as much as they can carry').toEqual([['win', 100]]);
   });
   it('is not decided by falls', () => { const p = new Pilot({ goal: 2 }).go(), { m } = p, foe = p.side(2)[0]!; m.me.kills = 9; m.hurt(foe, 500, m.me, 'head', inHand(m.arms).w, v3(1, 0, 0)); p.tick(0, 3); expect(m.phase).toBe('play'); expect(m.sides).toEqual([0, 0]); });
   it('is something that other modes know nothing of', () => { const p = new Pilot({ mode: 'teams' }); expect(p.m.siege).toBeNull(); p.wait(1, B.USE); expect(p.of('bomb')).toHaveLength(0); expect(p.of('siege')).toHaveLength(0); });

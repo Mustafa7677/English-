@@ -10,7 +10,7 @@ import { ArcView } from './arc.ts';
 import { CrossView } from './cross.ts';
 import { USUAL_CROSS } from './crossMath.ts';
 import { button, el, press, put } from './dom.ts';
-import { beltOf, cornersOf, firstWord, gapOf, Rate, share, Till } from './hudMath.ts';
+import { beltOf, cornersOf, firstWord, gapOf, Rate, share, signed, Till } from './hudMath.ts';
 import { keyOf, told } from './keyNames.ts';
 import { MatchHud } from './matchHud.ts';
 import { Radar } from './radar.ts';
@@ -64,6 +64,9 @@ export class Hud {
     const m = this.c.match, siege = !!m?.siege; if (m) this.match.on(e, m); if (e.type === 'bomb' || e.type === 'siege' || e.type === 'last') this.siege.on(e); else if (e.type === 'radio' || e.type === 'chat') this.talk.on(e);
     switch (e.type) {
       case 'restart': this.till.reset(); this.count(); break;
+      // a half begins with money of its own, which nobody has earned or lost
+      case 'siege': if (e.stage === 'ready' && m?.siege && m.siege.round === m.siege.part.first) this.till.reset(); break;
+      case 'paid': if (e.who === m?.me) this.talk.paid(e.sum, e.why); break;
       case 'fire': if (!m && this.spray.fire(e.w, this.c.game.arms.spray - 1, this.c.controls, e.dirs[0]!) && !this.sprayed) { this.sprayed = true; this.advise('sprayHint', 9); } break;
       case 'shot': case 'kill': case 'revive': case 'round': this.count(); break;
       // with the bomb the picture itself has to tell whether somebody was hit
@@ -97,7 +100,7 @@ export class Hud {
   private trade(): void {
     const m = this.c.match, s = m?.siege; if (!m || !s) { if (this.stall.open) this.deeds.stall(false); for (const e of [this.purse, this.asks, this.armor.root]) if (!e.hidden) e.hidden = true; this.tools.toggleAttribute('hidden', true); return; }
     const f = m.me, was = this.was, sells = s.sells(f); if (this.stall.open) { if (sells) this.stall.frame(m, f, this.t); else this.deeds.stall(false); } /* in the warm-up it would stand between the thumbs all the time; the cart at the top is there for them */ const ask = !sells || this.stall.open || (this.fingers && s.stage === 'warm'); if (this.asks.hidden !== ask) this.asks.hidden = ask; if (sells) put(this.askLeft, s.waits ? '' : Math.ceil(s.trade)); this.purse.hidden = false; this.purse.classList.toggle('open', sells);
-    const sums = this.till.push(f.money, this.t), money = `${f.money} ${sums.join()}`; if (money !== was.money) { was.money = money; put(this.money, cash(f.money)); this.sums.replaceChildren(...sums.map((n) => el('li', n > 0 ? 'more' : 'less', `${n > 0 ? '+' : '−'}${cash(Math.abs(n))}`))); }
+    const sums = this.till.push(f.money, this.t), money = `${f.money} ${sums.join()}`; if (money !== was.money) { was.money = money; put(this.money, cash(f.money)); this.sums.replaceChildren(...sums.map((n) => el('li', n > 0 ? 'more' : 'less', signed(n)))); }
     const o = this.c.shown ?? f, armor = `${Math.ceil(o.armor)} ${o.helmet} ${o.tools}`; if (armor !== was.armor) { was.armor = armor; const n = Math.ceil(o.armor); put(this.armor.n, n); this.armor.bar.style.scale = `${n / 100} 1`; this.armor.root.firstElementChild!.replaceWith(sign(o.helmet && n ? 'helmet' : 'vest')); this.armor.root.classList.toggle('none', !n); this.tools.toggleAttribute('hidden', !o.tools); } this.armor.root.hidden = false;
   }
   /** Outlines of everything one has, the one in hand marked. */

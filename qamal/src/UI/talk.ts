@@ -1,11 +1,13 @@
 /** Talking to each other: what others say, marks of places in the picture, a line to write in, and the wheel of phrases. The wheel is the crown of a yurt: every phrase stands at the end of one of its poles. */
 import type { Client } from '../Client/client.ts';
+import type { Reason } from '../Game/economy.ts';
 import type { Fighter } from '../Game/fighter.ts';
 import type { Match } from '../Game/match.ts';
 import type { Call, GameEvent } from '../Game/session.ts';
 import type { SiteId } from '../Game/siege.ts';
 import { lineOf, radioOf } from './boardMath.ts';
 import { button, calm, el, press, put } from './dom.ts';
+import { paidOf } from './hudMath.ts';
 import { Lines, nameOf, sideOf } from './lines.ts';
 import type { Mark } from './radar.ts';
 import { shape, sign, type SignName } from './signs.ts';
@@ -16,7 +18,7 @@ import { say } from './text.ts';
 import { LETTERS } from '../Game/words.ts';
 
 /** Seconds for which a line stays, what somebody has written so many times as long; seconds for which the wheel waits for a tap. */
-const LINE = 6, WRITTEN = 2, WAIT = 5;
+const LINE = 6, WRITTEN = 2, EARNED = 1.4, WAIT = 5;
 export interface TalkDeeds { call(what: Call, site: SiteId | null): void; /** The player begins to write, or has done so. */ writes(on: boolean): void }
 const ICON: Readonly<Record<Flag['kind'], SignName>> = { place: 'mark', foe: 'alarm', bomb: 'bomb', gun: 'lay' };
 /** The crown: two rings with crossed bars in them, a pole to every phrase and short ones between. */
@@ -41,6 +43,8 @@ export class Talk {
   clear(): void { this.radio.clear(); this.pins.replaceChildren(); this.shown.clear(); this.shut(false); this.quit(); }
 
   on(e: Extract<GameEvent, { type: 'radio' | 'chat' }>): void { const m = this.c.match; if (e.type === 'chat') this.radio.keep(this.t, WRITTEN, 'chat', e.all && m?.me.team ? sign('globe') : null, e.who.dead > 0 ? sign('skull') : null, el('b', sideOf(e.who.team), nameOf(e.who)), e.text); else if (m && m.me.team && e.who.team === m.me.team) this.hear(e.who, lineOf(e, m.map)); }
+  /** What the player has got or lost, and what for. It stands among what the others say, and as there the newest is the lowest. */
+  paid(sum: number, why: Reason): void { const l = paidOf(sum, why); this.radio.keep(this.t, EARNED, l.kind, el('b', '', l.sum), say(l.words)); }
   hear(f: Fighter, words: string): void { this.radio.add(this.t, '', el('b', sideOf(f.team), nameOf(f)), words); }
 
   // ---------------------------------------------------------------- writing

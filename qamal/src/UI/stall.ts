@@ -12,14 +12,16 @@ import { shape, sign } from './signs.ts';
 import { Digits, mainOf, matesOf, needy, stallOf, tap, wordsOf, type Stall as View, type Tile } from './stallMath.ts';
 import { nameFor, number, say, type TextKey } from './text.ts';
 
-const PLANS: Readonly<Record<NonNullable<View['plan']>, TextKey>> = { pistol: 'pistol', eco: 'eco', force: 'force', full: 'fullBuy', last: 'last' }, WHY: Partial<Record<NonNullable<Tile['why']>, TextKey>> = { money: 'whyMoney', full: 'whyFull', own: 'whyOwn' };
+const PLANS: Readonly<Record<NonNullable<View['plan']>, TextKey>> = { pistol: 'pistol', eco: 'eco', force: 'force', full: 'fullBuy', last: 'last' }, WHY: Partial<Record<NonNullable<Tile['why']>, TextKey>> = { money: 'whyMoney', full: 'whyFull', own: 'whyOwn', have: 'whyHave' };
 /** Seconds between two looks at what has changed, and when the time that is left turns red. */
 const EVERY = 0.1, SHORT = 8;
+/** Milliseconds for which a thing says why it cannot be had. */
+const REFUSES = 1500;
 /** What something from the stall is called. */
 export const wareName = (id: Ware): string => (isWeapon(id) ? nameFor(weapon(id)) : say(id as 'vest' | 'helmet' | 'tools'));
 export const cash = (n: number): string => `$${n}`;
 export interface StallDeeds { buy(id: Ware): boolean; sell(id: Ware): boolean; /** Buys a gun for somebody of the own side. */ gift(o: Fighter, id: Ware): boolean; /** What the player wants to have in the stall. */ loadout(): Loadout; /** The player needs no more time. */ ready(): void; close(): void; signal(kind: 'press'): void }
-interface Shown { root: HTMLElement; main: HTMLButtonElement; undo: HTMLButtonElement; price: HTMLElement; many: HTMLElement }
+interface Shown { root: HTMLElement; main: HTMLButtonElement; undo: HTMLButtonElement; price: HTMLElement; many: HTMLElement; /** Why it cannot be had. */ why: HTMLElement }
 interface Chip { root: HTMLButtonElement; name: HTMLElement; money: HTMLElement; gun: HTMLElement }
 /** Things that are taken all at once. */
 type Lot = 'kit' | 'again';
@@ -52,11 +54,11 @@ export class Stall {
     this.shelves.replaceChildren(...v.columns.map((c, i) => { const h = el('h3', '', this.touch ? null : el('kbd', '', String(i + 1)), say(c.id)); this.heads.push(h); return el('section', 'shelf', h, ...c.tiles.map((x) => this.tile(x))); }));
   }
   private tile(x: Tile): HTMLElement {
-    const price = el('span', 'cash'), many = el('i', 'many'), name = wareName(x.id), [word, bore] = wordsOf(name), fast = x.speed === null ? null : number((x.speed * HU_MM) / 1000, 1), pace = fast === null ? null : el('small', 'pace', sign('run'), fast), main = el('button', 'main', shape(x.id), el('b', '', word, bore ? el('i', 'bore', bore) : null), price), undo = button('undo', () => {}, sign('undo')), root = el('div', 'ware', main, pace, many, undo, this.touch ? null : el('kbd', '', String(x.key))); main.type = 'button'; main.dataset.id = x.id; undo.setAttribute('aria-label', `${say('giveBack')}: ${name}`); if (fast !== null) pace!.setAttribute('aria-label', say('stallPace', fast));
-    press(main, () => this.tap(x.id)); press(undo, () => this.back(x.id)); main.addEventListener('contextmenu', (e) => { e.preventDefault(); this.back(x.id); }); this.tiles.set(x.id, { root, main, undo, price, many }); return root;
+    const price = el('span', 'cash'), many = el('i', 'many'), name = wareName(x.id), [word, bore] = wordsOf(name), fast = x.speed === null ? null : number((x.speed * HU_MM) / 1000, 1), pace = fast === null ? null : el('small', 'pace', sign('run'), fast), prize = x.reward === null ? null : el('small', 'prize', sign('skull'), cash(x.reward)), why = el('span', 'why'), main = el('button', 'main', shape(x.id), el('b', '', word, bore ? el('i', 'bore', bore) : null), price), undo = button('undo', () => {}, sign('undo')), root = el('div', 'ware', main, pace, prize, many, why, undo, this.touch ? null : el('kbd', '', String(x.key))); main.type = 'button'; main.dataset.id = x.id; undo.setAttribute('aria-label', `${say('giveBack')}: ${name}`); if (fast !== null) pace!.setAttribute('aria-label', say('stallPace', fast)); prize?.setAttribute('aria-label', say('stallPrize', cash(x.reward!))); why.ariaHidden = 'true';
+    press(main, () => this.tap(x.id)); press(undo, () => this.back(x.id)); main.addEventListener('contextmenu', (e) => { e.preventDefault(); this.back(x.id); }); this.tiles.set(x.id, { root, main, undo, price, many, why }); return root;
   }
   private paint(o: Shown, x: Tile): void {
-    const has = x.why === 'have', why = x.why && WHY[x.why]; o.root.className = `ware${x.many ? ' has' : ''}${x.why === 'money' ? ' dear' : ''}${x.why === 'full' || x.why === 'own' ? ' none' : ''}`; if (!has) put(o.price, cash(x.price)); else if (!o.price.firstElementChild) o.price.replaceChildren(sign('check')); if (has) o.main.setAttribute('aria-description', say('whyHave')); else o.main.removeAttribute('aria-description'); put(o.many, x.many > 1 ? `×${x.many}` : ''); o.undo.hidden = !x.back; o.main.setAttribute('aria-disabled', String(!tap(x))); o.main.title = why ? say(why) : '';
+    const has = x.why === 'have', why = x.why && WHY[x.why]; o.root.className = `ware${x.many ? ' has' : ''}${x.why === 'money' ? ' dear' : ''}${x.why === 'full' || x.why === 'own' ? ' none' : ''}`; if (!has) put(o.price, cash(x.price)); else if (!o.price.firstElementChild) o.price.replaceChildren(sign('check')); if (why) o.main.setAttribute('aria-description', say(why)); else o.main.removeAttribute('aria-description'); put(o.many, x.many > 1 ? `×${x.many}` : ''); o.undo.hidden = !x.back; o.main.setAttribute('aria-disabled', String(!tap(x))); o.main.title = why && !has ? say(why) : '';
   }
 
   // ---------------------------------------------------------------- for somebody else
@@ -70,8 +72,8 @@ export class Stall {
 
   // ---------------------------------------------------------------- deeds
   private of(id: Ware): Tile | undefined { return this.view?.columns.flatMap((c) => c.tiles).find((t) => t.id === id); }
-  /** What is not possible: the thing that was meant shakes its head. */
-  private no(id: Ware): void { this.tiles.get(id)?.root.animate([{ translate: '0' }, { translate: '-4px' }, { translate: '4px' }, { translate: '0' }], 160); }
+  /** What is not possible: the thing that was meant shakes its head and says why. */
+  private no(id: Ware): void { const o = this.tiles.get(id), x = this.of(id)?.why, why = x && WHY[x]; if (!o) return; o.root.animate([{ translate: '0' }, { translate: '-4px' }, { translate: '4px' }, { translate: '0' }], 160); if (!why) return; put(o.why, say(why)); o.why.animate([{ opacity: 1 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], REFUSES); }
   private tap(id: Ware): void { const t = this.of(id), what = t && tap(t); if (!what || !(this.mate ? this.deeds.gift(this.mate, id) : what === 'buy' ? this.deeds.buy(id) : this.deeds.sell(id))) this.no(id); this.next = 0; }
   private back(id: Ware): void { if (!this.of(id)?.back || !this.deeds.sell(id)) this.no(id); this.next = 0; }
   /** Everything at once that suits the plan, or that was bought last time. */

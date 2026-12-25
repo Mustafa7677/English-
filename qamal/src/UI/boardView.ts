@@ -4,7 +4,7 @@ import { columnsOf, type Board, type Entry, type Table } from './boardMath.ts';
 import { el } from './dom.ts';
 import { sideOf } from './lines.ts';
 import type { Row } from './matchMath.ts';
-import { sign, type SignName } from './signs.ts';
+import { shape, sign, type SignName } from './signs.ts';
 import { cash } from './stall.ts';
 import { percent, say } from './text.ts';
 
@@ -27,7 +27,7 @@ export class BoardView {
   private side(t: Table, ping: boolean): HTMLElement {
     const titles = ['money', 'kills', 'aids', 'deaths', 'colDealt'] as const, heads = el('th', 'more', sign('head')); heads.setAttribute('aria-label', say('heads')); return el('table', sideOf(t.team), el('thead', '', el('tr', '', el('th', '', el('b', '', String(t.wins)), say(t.team === 1 ? 'att' : 'def')), ...titles.map((k) => el('th', '', say(k))), heads, el('th', '', sign('star')), ping ? el('th', 'more', say('ping')) : null)), el('tbody', '', ...t.list.map((e) => this.entry(e, ping))));
   }
-  private entry(e: Entry, ping: boolean): HTMLElement { return el('tr', `${e.me ? 'me' : ''}${e.up ? '' : ' down'}`, el('td', '', ...(e.up ? (e.bomb ? [sign('bomb')] : e.tools ? [sign('pliers')] : []) : [sign('skull')]), e.name || say(e.me ? 'you' : 'friend')), cell(e.money === null ? '' : cash(e.money), 'cash'), cell(e.kills), cell(e.assists), cell(e.deaths), cell(e.dealt), cell(e.heads === null ? '' : percent(e.heads), 'more'), cell(e.stars || ''), ping ? cell(e.ping ?? '', 'more') : null); }
+  private entry(e: Entry, ping: boolean): HTMLElement { return el('tr', `${e.me ? 'me' : ''}${e.up ? '' : ' down'}`, el('td', '', el('span', 'who', ...(e.up ? (e.bomb ? [sign('bomb')] : e.tools ? [sign('pliers')] : []) : [sign('skull')]), e.name || say(e.me ? 'you' : 'friend'), e.gun ? el('i', 'holds more', shape(e.gun)) : null)), cell(e.money === null ? '' : cash(e.money), 'cash'), cell(e.kills), cell(e.assists), cell(e.deaths), cell(e.dealt), cell(e.heads === null ? '' : percent(e.heads), 'more'), cell(e.stars || ''), ping ? cell(e.ping ?? '', 'more') : null); }
 
   /** `sums`: what stands beside the name of each side; `kills`: what the number of falls means here. */
   plain(lists: Row[][], sums: readonly number[], teams: readonly number[], kills: string, f: Frame): void {

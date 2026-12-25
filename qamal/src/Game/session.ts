@@ -11,6 +11,7 @@ import type { WeaponDef } from '../Weapons/defs.ts';
 import type { Launch } from '../Weapons/lob.ts';
 import type { Airborne, AirEvent } from './airborne.ts';
 import type { Dummy, DummyEvent } from './dummies.ts';
+import type { Reason } from './economy.ts';
 import type { Fighter } from './fighter.ts';
 import type { LootEvent } from './loot.ts';
 import type { Left } from './roll.ts';
@@ -49,6 +50,7 @@ export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent | AirEvent
   /** Somebody points at something for their own side. */ | { type: 'beacon'; who: Fighter; kind: BeaconKind; p: V3 }
   /** Somebody in the room has written something, to everybody or to their own side. */ | { type: 'chat'; who: Fighter; text: string; all: boolean }
   /** Somebody who is played here has bought something at the stall, or has given it back. */ | { type: 'bought'; who: Fighter; id: string; back: boolean }
+  /** Somebody who is played here has got money, or has lost it; `sum`: what that has really made. */ | { type: 'paid'; who: Fighter; sum: number; why: Reason }
   /** A friend comes into the match or leaves it. */ | { type: 'visit'; who: Fighter; here: boolean };
 
 /** Somebody whom the player may shoot at: where head, chest and feet are, and which way they look. */
