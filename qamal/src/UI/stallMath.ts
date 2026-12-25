@@ -38,6 +38,9 @@ export const tap = (t: Pick<Tile, 'why' | 'back'>): 'buy' | 'back' | null => (t.
 /** The gun that lies in the stall for whoever begins with nothing. */
 export const starter = (f: Fighter): Ware => startKit(f.team)[0]!;
 
+/** The name of a gun and its bore, which has to stand back where there is little room. */
+export const wordsOf = (name: string): [string, string] => { const i = name.search(/[- ]\.?\d+$/); return i < 0 ? [name, ''] : [name.slice(0, i), name.slice(i)]; };
+
 /** Digits choose a column first and then a thing in it. */
 export class Digits {
   /** From 1 on, 0 for none. */ column = 0;

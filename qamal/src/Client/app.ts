@@ -189,7 +189,6 @@ export class App {
     const { hud, pad } = this, m = this.client?.match; if (!hud || on === hud.stall.open || this.mode !== 'play' || (on && !m?.siege?.sells(m.me))) return; if (on) hud.stall.show(m!, m!.me); else hud.stall.hide(); document.documentElement.classList.toggle('loose', on);
     if (pad) { pad.reset(); this.controls.clear(); pad.root.hidden = on; } else void this.input.free(on);
   }
-  /** The player needs no more time before the match, before a round or in the break, or a timeout suits them. False when nobody waits for that. */
   /** Keys that belong to the display and not to the simulation. */
   private key(code: string): boolean {
     const { hud } = this, m = this.client?.match, a = actionOf(this.controls.keys, code); if (!hud) return false; if (hud.stall.open) return hud.stall.key(code); if (hud.talk.key(code)) return true;
@@ -203,6 +202,7 @@ export class App {
   }
   /** In full screen a browser may leave keys such as Ctrl+W to the game. */
   private guard(): void { const k = (navigator as { keyboard?: KeyboardLock }).keyboard; this.input.keysLocked = false; if (!document.fullscreenElement) k?.unlock?.(); else void k?.lock?.([...new Set(['ControlLeft', ...ACTIONS.flatMap((a) => this.controls.keys[a])])].filter((c) => !/^(Mouse|Alt|Tab)/.test(c))).then(() => { this.input.keysLocked = true; }, () => {}); }
+  /** The player needs no more time before the match, before a round or in the break, or a timeout suits them. False when nobody waits for that. */
   private agree(what: Ask['what']): boolean { const m = this.client?.match, s = m?.siege; if (!m || !s) return false; if (what === 'rest') { if (askOf(s, m)?.what !== 'rest') return false; m.me.asks = true; } else { if (!(s.still || s.stage === 'warm') || m.me.ready) return false; m.me.ready = true; } this.client!.sound.signal('press'); return true; }
   /** What fingers could do in a match. */
   private task(c: Client): Task | null {

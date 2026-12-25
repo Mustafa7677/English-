@@ -4,7 +4,7 @@ import { consolation } from '../Game/economy.ts';
 import { exchange, storeFor, USUAL } from '../Game/shop.ts';
 import { ATTACK, DEFEND, turn } from '../Game/siege.ts';
 import { TERMS } from '../Game/terms.ts';
-import { Digits, matesOf, needy, stallOf, tap, type Stall, type Tile } from '../UI/stallMath.ts';
+import { Digits, matesOf, needy, stallOf, tap, wordsOf, type Stall, type Tile } from '../UI/stallMath.ts';
 import { carried, insert } from '../Weapons/arms.ts';
 import { weapon } from '../Weapons/defs.ts';
 import { Pilot } from './pilot.ts';
@@ -54,6 +54,9 @@ describe('the stall on the screen', () => {
   it('a side has the same plan on the screen as its bots', () => { const p = new Pilot({ bots: 9 }), a = stallOf(p.m, p.m.me)!; expect(p.s.plans[ATTACK - 1]).toBe(a.plan); p.m.asleep = false; p.wait(2); expect(p.s.plans[DEFEND - 1]).toBe('pistol'); });
 });
 
+describe('the name in a narrow tile', () => {
+  it('can go without the bore, and is never cut in the middle', () => { expect(['QARLYGASH-9', 'SHEGIRTKE-50', 'AIBALTA .50', 'QASQYR-762', 'JEBE', 'Жалын', 'Өшіру құралы'].map(wordsOf)).toEqual([['QARLYGASH', '-9'], ['SHEGIRTKE', '-50'], ['AIBALTA', ' .50'], ['QASQYR', '-762'], ['JEBE', ''], ['Жалын', ''], ['Өшіру құралы', '']]); });
+});
 describe('digits at the stall', () => {
   it('first the column, then the thing in it', () => { const d = new Digits(), a = at().look(); expect(d.press('Digit4', a)).toBeNull(); expect(d.column).toBe(4); expect(d.press('Digit2', a)).toBe(a.columns[3]!.tiles[1]!.id); expect(d.column, 'the column stays open for another thing').toBe(4); });
   it('goes back by one step, and does nothing for a digit that is not there', () => { const d = new Digits(), a = at().look(); d.press('Digit5', a); expect(d.back()).toBe(true); expect(d.column).toBe(0); expect(d.back()).toBe(false); expect(d.press('Digit9', a)).toBeNull(); expect(d.column).toBe(0); d.press('Digit1', a); expect(d.press('Digit5', a)).toBeNull(); expect(d.column).toBe(1); expect(d.press('KeyW', a)).toBeNull(); expect(d.press('Numpad1', a)).toBe('vest'); });

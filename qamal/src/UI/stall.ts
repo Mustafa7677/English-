@@ -9,7 +9,7 @@ import { button, el, press, put } from './dom.ts';
 import { doing, keyOf } from './keyNames.ts';
 import { nameOf } from './lines.ts';
 import { shape, sign } from './signs.ts';
-import { Digits, mainOf, matesOf, needy, stallOf, tap, type Stall as View, type Tile } from './stallMath.ts';
+import { Digits, mainOf, matesOf, needy, stallOf, tap, wordsOf, type Stall as View, type Tile } from './stallMath.ts';
 import { nameFor, number, say, type TextKey } from './text.ts';
 
 const PLANS: Readonly<Record<NonNullable<View['plan']>, TextKey>> = { pistol: 'pistol', eco: 'eco', force: 'force', full: 'fullBuy', last: 'last' }, WHY: Partial<Record<NonNullable<Tile['why']>, TextKey>> = { money: 'whyMoney', full: 'whyFull', own: 'whyOwn' };
@@ -52,7 +52,7 @@ export class Stall {
     this.shelves.replaceChildren(...v.columns.map((c, i) => { const h = el('h3', '', this.touch ? null : el('kbd', '', String(i + 1)), say(c.id)); this.heads.push(h); return el('section', 'shelf', h, ...c.tiles.map((x) => this.tile(x))); }));
   }
   private tile(x: Tile): HTMLElement {
-    const price = el('span', 'cash'), many = el('i', 'many'), name = wareName(x.id), fast = x.speed === null ? null : number((x.speed * HU_MM) / 1000, 1), pace = fast === null ? null : el('small', 'pace', sign('run'), fast), main = el('button', 'main', shape(x.id), el('b', '', name), price), undo = button('undo', () => {}, sign('undo')), root = el('div', 'ware', main, pace, many, undo, this.touch ? null : el('kbd', '', String(x.key))); main.type = 'button'; main.dataset.id = x.id; undo.setAttribute('aria-label', `${say('giveBack')}: ${name}`); if (fast !== null) pace!.setAttribute('aria-label', say('stallPace', fast));
+    const price = el('span', 'cash'), many = el('i', 'many'), name = wareName(x.id), [word, bore] = wordsOf(name), fast = x.speed === null ? null : number((x.speed * HU_MM) / 1000, 1), pace = fast === null ? null : el('small', 'pace', sign('run'), fast), main = el('button', 'main', shape(x.id), el('b', '', word, bore ? el('i', 'bore', bore) : null), price), undo = button('undo', () => {}, sign('undo')), root = el('div', 'ware', main, pace, many, undo, this.touch ? null : el('kbd', '', String(x.key))); main.type = 'button'; main.dataset.id = x.id; undo.setAttribute('aria-label', `${say('giveBack')}: ${name}`); if (fast !== null) pace!.setAttribute('aria-label', say('stallPace', fast));
     press(main, () => this.tap(x.id)); press(undo, () => this.back(x.id)); main.addEventListener('contextmenu', (e) => { e.preventDefault(); this.back(x.id); }); this.tiles.set(x.id, { root, main, undo, price, many }); return root;
   }
   private paint(o: Shown, x: Tile): void {
