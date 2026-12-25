@@ -55,7 +55,7 @@ vec4 shade(Surf s,vec3 p,float dither){
     #else
     sh=shadowAt(p,s.trans>0.?(dot(s.ng,uSunDir)<0.?-s.ng:s.ng):s.ng,dither)*s.sun;
     #endif
-    if(nl>0.){ vec3 H=normalize(V+uSunDir); float nh=sat(dot(N,H)),vh=sat(dot(V,H)); vec3 F=fSch(f0,vh); dirL+=(dif/PI*(1.-F)+min(dGGX(nh,a)*vSmith(nv,nl,a),24.)*F)*uSunCol*(nl*sh); }
+    if(nl>0.){ vec3 H=normalize(V+uSunDir); float nh=sat(dot(N,H)),vh=sat(dot(V,H)); vec3 F=s.trans>0.?f0*.6:fSch(f0,vh); /* leaves share the normal of their whole clump: a mirror at a flat angle would turn it white */ dirL+=(dif/PI*(1.-F)+min(dGGX(nh,a)*vSmith(nv,nl,a),24.)*F)*uSunCol*(nl*sh); }
     if(s.trans>0.) dirL+=dif/PI*s.trans*uSunCol*sh*(max(0.,-nl)*.8+pow(sat(dot(-V,uSunDir)),4.)*.9)*vec3(1.05,1.1,.5);
   }
   for(int i=0;i<uLightN;i++){ vec3 L=uLightPos[i].xyz-p; float d2=dot(L,L), R=uLightPos[i].w; if(d2>R*R) continue; float d=sqrt(d2); L/=d; float w=1.-d2/(R*R); float at=w*w/(d2*.0016+1.); float q=dot(N,L); if(q<=0.) continue; vec3 H=normalize(V+L); float nh=sat(dot(N,H)); vec3 F=fSch(f0,sat(dot(V,H))); dirL+=(dif/PI*(1.-F)+min(dGGX(nh,max(a,.02))*vSmith(nv,q,a),8.)*F)*uLightCol[i].rgb*(q*at); }
