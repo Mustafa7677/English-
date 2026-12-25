@@ -5,7 +5,7 @@ import { BOMB, MONEY, SHOOT } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import type { Fighter } from '../Game/fighter.ts';
 import type { Rules } from '../Game/match.ts';
-import { ATTACK } from '../Game/siege.ts';
+import { ATTACK, DEFEND } from '../Game/siege.ts';
 import { B } from '../Input/buttons.ts';
 import { v3 } from '../Physics/vec.ts';
 import { carried, inHand, insert } from '../Weapons/arms.ts';
@@ -51,7 +51,7 @@ describe('weapons and the own side', () => {
 
   it('hurt friends on other pages too, if whoever keeps the room wants it', () => {
     for (const friendly of [true, false]) {
-      const r = new Room(), a = r.add('aaa', 'Алия', { mode: 'bomb', bots: 0, goal: 4, friendly }), b = r.add('bbb', 'Болат'); a.m.enter(); r.wait(0.6); b.m.enter(); r.wait(0.6); b.m.me.wish = ATTACK; a.m.hurt(a.m.me, 500, null, 'chest', null, v3(1, 0, 0)); r.wait(BOMB.ready + 0.5); a.m.hurt(a.m.me, 500, null, 'chest', null, v3(1, 0, 0)); r.wait(BOMB.shown + BOMB.ready + 1); expect([a.m.me.team, b.m.me.team]).toEqual([ATTACK, ATTACK]); expect(!!b.m.rules.friendly).toBe(friendly);
+      const r = new Room(), a = r.add('aaa', 'Алия', { mode: 'bomb', bots: 0, goal: 4, friendly }), b = r.add('bbb', 'Болат'), c = r.add('ccc', 'Сәуле'); for (const [p, side] of [[a, ATTACK], [c, DEFEND], [b, ATTACK]] as const) { p.m.side = side; p.m.enter(); r.wait(0.6); } r.wait(BOMB.ready); expect([a, b, c].map((p) => p.m.me.team)).toEqual([ATTACK, ATTACK, DEFEND]); expect([a, b].map((p) => p.m.siege!.stage)).toEqual(['hunt', 'hunt']); expect(!!b.m.rules.friendly).toBe(friendly);
       const put = (p: Page, y: number, yaw: number): void => { p.put(-350, y, 0.05, yaw); }; put(a, -1640, 90); put(b, -1380, 90); insert(a.m.me.arms, carried(weapon('qasqyr')), true); r.wait(2); a.m.me.safe = b.m.me.safe = 0; a.at(a.who('Болат')); r.wait(0.3); a.keys = B.FIRE; r.wait(0.1); a.keys = 0; r.wait(0.6); if (friendly) { expect(b.m.me.hp).toBeLessThan(100); expect(b.m.me.hp).toBeGreaterThan(30); } else expect(b.m.me.hp).toBe(100); expect(a.m.me.dealt).toBe(0); if (!friendly) continue;
       a.m.me.kills = 3; a.m.me.money = 2000; b.m.me.hp = 1; r.wait(0.3); a.at(a.who('Болат')); a.keys = B.FIRE; r.wait(0.1); a.keys = 0; r.wait(0.6); expect(b.m.me.dead).toBeGreaterThan(0); expect(a.m.me.kills).toBe(2); expect(a.m.me.money).toBe(2000 - MONEY.mateFell);
     }

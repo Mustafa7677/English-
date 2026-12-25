@@ -58,8 +58,8 @@ export function breakOf(s: Siege, m: Match): Break | null {
 /** What the player is asked below the plate: to say that they are ready, or whether a timeout that somebody of their side wants suits them. `note`: why, with the name `who` in it; `done`: they have answered; `aside`: the table is open, so it stands beside that. */
 export interface Ask { what: 'ready' | 'rest'; note: TextKey | null; who: string; done: boolean; aside: boolean }
 export function askOf(s: Siege, m: Match): Ask | null {
-  const { me } = m, warm = s.stage === 'warm', aside = s.stage === 'half'; if (m.phase === 'end' || (warm && !s.waits && s.left <= BOMB.prompt)) return null;
-  if (warm || aside || s.rest) return { what: 'ready', note: aside ? null : me.ready ? (m.takers.some((f) => f !== me && !f.ready) ? 'waitReady' : null) : warm ? (s.waits ? 'warmWait' : 'warmTask') : null, who: '', done: me.ready, aside };
+  const { me } = m, warm = s.stage === 'warm', aside = s.stage === 'half', { waits } = s; if (m.phase === 'end' || (warm && !waits && s.left <= BOMB.prompt)) return null;
+  if (warm || aside || s.rest || waits) return { what: 'ready', note: aside ? null : waits ? 'warmWait' : me.ready ? (m.takers.some((f) => f !== me && !f.ready) ? 'waitReady' : null) : warm ? 'warmTask' : null, who: '', done: me.ready, aside };
   const f = !me.asks && !me.works && s.rests[me.team - 1]! > 0 ? m.takers.find((o) => o !== me && o.team === me.team && o.asks) : null; return f ? { what: 'rest', note: 'wantsRest', who: f.name, done: false, aside } : null;
 }
 

@@ -1,5 +1,5 @@
 /** The pages of the game: the first one, what is played and where, friends, weapons, settings, pause, and what is said when something goes wrong. */
-import { goalOf, kindFor, LANGUAGES, playOf, RANGE, type Language, type Settings } from '../Client/settings.ts';
+import { goalOf, kindFor, LANGUAGES, playOf, RANGE, rulesOf, type Language, type Play, type Settings } from '../Client/settings.ts';
 import { kitFor } from '../Game/kit.ts';
 import type { Rules } from '../Game/match.ts';
 import { NAME, tidy } from '../Game/names.ts';
@@ -41,6 +41,7 @@ export interface Deeds {
   /** Goes to full screen or back; false if that is refused here. */ full(): Promise<boolean>; isFull(): boolean; /** There is a screen to fill: the game does not run as an app of its own that has all of it. */ canFull(): boolean; signal(kind: 'press' | 'hover'): void; /** Lets the voice say something. */ sample(): void; /** Lets the player move the buttons for fingers, or ends that. */ arrange(on: boolean): void; /** What is played. */ now(): 'practice' | 'match';
   /** The town that is there. */ town(): string; /** Takes everybody in the room to another one, then shows the page `back`. */ travel(id: string, back: Page): void;
   /** Enters the room with this code, or opens it, a new one if there is no code. */ meet(code: string | null, mine: boolean): void; /** Goes out of the room before playing. */ part(): void; hall(): Hall | null; /** Sends a friend the address of the room; true if it was only copied. Nothing where friends cannot open it. */ share: (() => Promise<boolean>) | null; /** Ties a button to the sheet for inviting friends to the page; gives what a press has to do. Nothing where everybody can open the page. */ invite(at: HTMLElement, change: (g: Guests) => void): (() => void) | null;
+  /** In a room that this page keeps: whether bots play in it, whether that is so only after this round, and a way to change it. Nothing where they are the enemy. */ crowd(): { on: boolean; soon: boolean; turn(): void } | null;
   signed(): boolean; /** True if name and word belong together. */ signIn(name: string, word: string): Promise<boolean>; signOut(): void;
 }
 export const LEVEL_NAMES: readonly TextKey[] = ['easy', 'middling', 'hard', 'pro'];
@@ -53,6 +54,8 @@ const STAYS = 8000;
 const image = (path: string): HTMLImageElement => { const i = el('img'); i.src = `${import.meta.env.BASE_URL}${path}.webp`; i.alt = ''; i.draggable = false; return i; };
 export const picture = (town: string): HTMLImageElement => image(`maps/${town}`);
 const townName = (id: string): string => say(MAPS[id]!.meta.name);
+/** What is played in a room, and with how many bots where that does not go without saying. */
+const played = (p: Play, bots: number): string => (!bots ? say('rulesBare', say(p)) : kindFor(p) ? say(p) : say('rulesNote', say(p), bots));
 /** Of several buttons one is chosen: the one that carries this value. */
 const mark = (box: HTMLElement, key: string, value: string): void => box.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset[key] === value)));
 const group = (name: string, about: TextKey, ...inside: Node[]): HTMLElement => { const g = el('div', name, ...inside); g.setAttribute('role', 'group'); g.setAttribute('aria-label', say(about)); return g; };
@@ -131,10 +134,15 @@ export class Menu {
   }
   private pause(): (Node | null)[] {
     const hall = this.d.hall(), full = this.screen('row'), side = el('section', 'panel', el('h2', '', townName(this.d.town())), el('p', 'lead', hall ? say('goesOn', hall.code) : say('paused')), button('go', () => this.d.play(), say('resume')), el('div', 'rows', this.row('settings', () => this.show('settings'), '', 'settings'), this.row(hall ? 'leaveRoom' : this.d.now() === 'match' ? 'leaveMatch' : 'toFirst', () => this.d.leave(), '', 'leave')),
-      el('div', 'rows extra', this.sides(), this.breath(), this.d.side() ? this.row('loadout', () => this.show('rack'), '', 'rack') : this.d.issued() ? null : this.row('weapons', () => this.show('rack'), this.arms(), 'rack'), hall?.keeper ? this.road() : null, hall && !hall.keeper ? null : this.row('again', () => this.d.again(), '', 'again'), full)); return [side, this.touch ? null : this.keys()];
+      el('div', 'rows extra', this.sides(), this.breath(), this.d.side() ? this.row('loadout', () => this.show('rack'), '', 'rack') : this.d.issued() ? null : this.row('weapons', () => this.show('rack'), this.arms(), 'rack'), this.crew(), hall?.keeper ? this.road() : null, hall && !hall.keeper ? null : this.row('again', () => this.d.again(), '', 'again'), full)); return [side, this.touch ? null : this.keys()];
   }
   /** Goes over to the other side with the next round. */
   private sides(): HTMLElement | null { const s = this.d.side(); if (!s) return null; const b = this.row('changeSides', () => { s.turn(); this.show('pause'); }, s.other ? say('fromNext') : '', 'side'); b.setAttribute('aria-pressed', String(s.other)); return b; }
+  /** Whoever keeps the room sends the bots home or calls them back. */
+  private crew(): HTMLElement | null {
+    if (!this.d.crowd()) return null; const note = el('small'), b = this.row('bots', () => { this.d.crowd()?.turn(); this.look(); }, '', 'crowd'); b.append(note);
+    this.look = () => { const c = this.d.crowd(); b.hidden = !c; if (!c) return; const text = say(c.on ? (c.soon ? 'botsCome' : 'botsOn') : c.soon ? 'botsGo' : 'botsOff'); if (note.textContent !== text) note.textContent = text; b.setAttribute('aria-pressed', String(c.on)); }; return b;
+  }
   /** Asks the own side for a timeout, or takes that back. */
   private breath(): HTMLElement | null { const r = this.d.rest(); if (!r) return null; const b = this.row('takeRest', () => { r.turn(); this.show('pause'); }, say(r.asked ? (r.alone ? 'restSoon' : 'restVote') : r.left ? 'restsNote' : 'noRests', r.left), 'rest'); b.setAttribute('aria-pressed', String(r.asked)); b.disabled = !r.left; return b; }
   /** Two halves of the screen, a wall in the colours of both sides below: each half is a button. */
@@ -153,8 +161,8 @@ export class Menu {
     const { root, input } = slider(RANGE[k], step, this.s[k], show, (v) => this.d.change({ [k]: v })); if (k === 'master' || k === 'effects') input.addEventListener('change', () => this.d.signal('press')); else if (k === 'voice') input.addEventListener('change', () => this.d.sample()); line(box, key, root, input);
   }
   /** A small number between two buttons. */
-  private count(box: HTMLElement, key: TextKey, k: 'bots' | 'roomBots', lo: number): void {
-    const hi = RANGE[k][1], o = el('output'), less = button('less', () => put(-1), '−'), more = button('more', () => put(1), '+'), put = (by: number): void => { const v = Math.min(hi, Math.max(lo, this.s[k] + by)); if (v !== this.s[k]) this.d.change({ [k]: v }); o.textContent = String(v); less.setAttribute('aria-disabled', String(v <= lo)); more.setAttribute('aria-disabled', String(v >= hi)); };
+  private count(box: HTMLElement, key: TextKey, k: 'bots' | 'roomBots'): void {
+    const [lo, hi] = RANGE[k], o = el('output'), less = button('less', () => put(-1), '−'), more = button('more', () => put(1), '+'), put = (by: number): void => { const v = Math.min(hi, Math.max(lo, this.s[k] + by)); if (v !== this.s[k]) this.d.change({ [k]: v }); o.textContent = String(v); less.setAttribute('aria-disabled', String(v <= lo)); more.setAttribute('aria-disabled', String(v >= hi)); };
     less.setAttribute('aria-label', say('fewer')); more.setAttribute('aria-label', say('greater')); put(0); const c = el('div', 'steps', less, o, more); c.setAttribute('role', 'group'); line(box, key, c);
   }
   private choice<T extends string | number>(box: HTMLElement, key: TextKey, all: readonly (readonly [T, string])[], now: () => T, pick: (v: T) => void): void { line(box, key, choice(all, now, pick)); }
@@ -188,14 +196,15 @@ export class Menu {
   /** All that one can play alone, or in a room of one's own: a card for each, with a picture out of the game. */
   private modes(room: boolean): Node[] {
     const s = this.s, k = room ? 'roomMode' : 'mode'; return [group('kinds', 'mode', ...cardsOf(room).map(({ play, icon, line }) => {
-      const b = button('kind', () => { this.d.change({ [k]: play, ...(play === 'together' && !s.roomBots ? { roomBots: 4 } : {}) }); this.ours = room; this.show('match'); }, image(`modes/${play}`), el('span', 'words', el('b', '', sign(icon), say(play)), el('span', '', say(line)), el('small', '', lengthOf(play, s)))); b.dataset.mode = play; if (play === s[k]) { b.setAttribute('aria-current', 'true'); b.dataset.start = ''; } return b;
+      const b = button('kind', () => { this.d.change({ [k]: play }); this.ours = room; this.show('match'); }, image(`modes/${play}`), el('span', 'words', el('b', '', sign(icon), say(play)), el('span', '', say(line)), el('small', '', lengthOf(play, s)))); b.dataset.mode = play; if (play === s[k]) { b.setAttribute('aria-current', 'true'); b.dataset.start = ''; } return b;
     }))];
   }
   /** The town for it, and what else can be chosen before it begins. */
   private match(room: boolean): Node[] {
-    const s = this.s, play = s[room ? 'roomMode' : 'mode'], kind = kindFor(play), rule = el('p', 'lead'), set = el('div', 'settings'), tell = (): void => { rule.textContent = say(cardOf(play).rule, play === 'practice' ? '' : goalOf(play, s), loneSite(s.map)); }, go = button('go', () => { if (room) this.d.meet(null, true); else { this.before = 'match'; this.d.fight(); } }, say(room ? 'openRoom' : 'begin')); if (!room) go.dataset.to = 'side';
-    if (play !== 'practice') this.choice(set, 'strength', LEVEL_NAMES.map((n, i) => [i, say(n)] as const), () => s.level, (level) => this.d.change({ level })); if (play === 'bomb') this.choice(set, 'matchLength', [['full', say('fullMatch')], ['short', say('shortMatch')]] as const, () => s.length, (length) => { this.d.change({ length }); tell(); }); if (kind && kind !== 'light') this.tick(set, 'friendlyFire', 'friendly'); else if (!kind && play !== 'practice') this.count(set, 'howMany', room ? 'roomBots' : 'bots', play === 'together' || !room ? 1 : 0);
-    tell(); return [el('div', 'choose', this.towns(() => s.map, (map) => { this.d.change({ map }); tell(); }), rule, el('div', 'last', set, go))];
+    const s = this.s, play = s[room ? 'roomMode' : 'mode'], kind = kindFor(play), bare = room && play !== 'together', rule = el('p', 'lead'), set = el('div', 'settings'), tell = (): void => { rule.textContent = say(cardOf(play).rule, play === 'practice' ? '' : goalOf(play, s), loneSite(s.map)) + (bare && !s.roomFill ? ` ${say('duelRule')}` : ''); }, go = button('go', () => { if (room) this.d.meet(null, true); else { this.before = 'match'; this.d.fight(); } }, say(room ? 'openRoom' : 'begin')); if (!room) go.dataset.to = 'side';
+    const strong = LEVEL_NAMES.map((n, i) => [i, say(n)] as const); let many: HTMLElement | null = null; const see = (): void => { if (many) many.hidden = bare && !s.roomFill; tell(); };
+    if (bare) this.choice(set, 'bots', [[-1, say('noBots')], ...strong], () => (s.roomFill ? s.level : -1), (level) => { this.d.change(level < 0 ? { roomFill: false } : { roomFill: true, level }); see(); }); else if (play !== 'practice') this.choice(set, 'strength', strong, () => s.level, (level) => this.d.change({ level })); if (play === 'bomb') this.choice(set, 'matchLength', [['full', say('fullMatch')], ['short', say('shortMatch')]] as const, () => s.length, (length) => { this.d.change({ length }); tell(); }); if (kind && kind !== 'light') this.tick(set, 'friendlyFire', 'friendly'); else if (!kind && play !== 'practice') { this.count(set, 'howMany', room ? 'roomBots' : 'bots'); many = set.lastElementChild as HTMLElement; }
+    see(); return [el('div', 'choose', this.towns(() => s.map, (map) => { this.d.change({ map }); tell(); }), rule, el('div', 'last', set, go))];
   }
   /** Whoever keeps an open room takes everybody to another town. */
   private maps(): Node[] {
@@ -211,23 +220,23 @@ export class Menu {
     // on a phone the digits stand on the page, so that no keyboard has to cover it
     for (const i of [name, code]) { i.type = 'text'; i.autocomplete = 'off'; i.spellcheck = false; } name.enterKeyHint = 'done'; code.inputMode = this.touch ? 'none' : 'numeric'; hint.setAttribute('role', 'status'); line(me, 'yourName', name); line(other, 'friendCode', code);
     const wipe = button('wipe', () => put(this.code.slice(0, -1))); wipe.innerHTML = '<svg viewBox="0 0 24 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M7.5 1.5H22v13H7.5L1.5 8zM11 5l6 6M17 5l-6 6"/></svg>'; wipe.setAttribute('aria-label', say('erase')); const tiles = this.touch ? el('div', 'tiles', ...'1234567890'.split('').map((d) => button('', () => put(this.code + d), d)), wipe) : null;
-    return [el('section', 'panel', el('h3', '', say('friendLead')), me, el('div', 'rows', this.row('roomRules', () => this.show('rules'), `${townName(s.map)}. ${kindFor(s.roomMode) ? say(s.roomMode) : say('rulesNote', say(s.roomMode), s.roomBots)}`, 'rules')), button('go', () => this.d.meet(null, true), say('openRoom'))), el('section', 'panel', el('h3', '', say('joinRoom')), other, tiles, hint, button('go enter', enter, say('enterRoom')))];
+    return [el('section', 'panel', el('h3', '', say('friendLead')), me, el('div', 'rows', this.row('roomRules', () => this.show('rules'), `${townName(s.map)}. ${played(s.roomMode, rulesOf(s, true)!.bots)}`, 'rules')), button('go', () => this.d.meet(null, true), say('openRoom'))), el('section', 'panel', el('h3', '', say('joinRoom')), other, tiles, hint, button('go enter', enter, say('enterRoom')))];
   }
   /** Without an invitation to the page a friend has nowhere to type the code. */
   private offer(): void { const b = this.invite; if (!b) return; b.hidden = !this.guests; b.replaceChildren(say('invite'), ...(this.guests === 'none' ? [el('small', '', say('onlyYou'))] : [])); }
   /** Before one plays: the code for the others, and who is there. */
   private room(): Node[] {
     const start = this.d.hall(); if (!start) return []; const road = this.road(), code = el('h2', 'code'), lead = el('p', 'lead'), go = button('go', () => this.d.play(), say('playNow')), again = button('go', () => this.d.meet(start.code || null, start.mine), say('tryAgain')), own = button('go', () => this.d.meet(start.code, true), say('openHere')), who = el('ul', 'who'), teams = [ATTACK, DEFEND].map((t) => el('section', `panel team ${sideOf(t)}`)), rule = el('p', 'lead'), send = this.d.share, link = send && this.row('sendLink', () => void send().then((copied) => { if (copied) link!.textContent = say('linkCopied'); }, () => {})); let was = ''; lead.setAttribute('role', 'status');
-    const rack = this.row('weapons', () => this.show('rack'), this.arms(), 'rack'); this.look = () => {
+    const rack = this.row('weapons', () => this.show('rack'), this.arms(), 'rack'), fill = tick(true, () => { this.d.crowd()?.turn(); this.look(); }), crew = el('label', 'row', el('span', '', say('bots')), fill); this.look = () => {
       const h = this.d.hall(), now = JSON.stringify(h); if (!h || now === was) return; was = now; code.setAttribute('aria-label', `${say('room')} ${h.code}`); code.replaceChildren(...(h.code ? [...h.code].map((d) => el('b', '', d)) : [say('room')])); go.hidden = h.state !== 'open' || h.full; again.hidden = h.state !== 'failed'; own.hidden = h.state !== 'empty' && h.why !== 'nobody'; if (link) link.hidden = h.state !== 'open';
-      lead.textContent = say(h.why ?? (h.state === 'going' ? (h.mine ? 'opening' : 'going') : h.state === 'empty' ? 'emptyRoom' : h.full ? 'roomFull' : 'tellCode')); const { rules } = h, play = rules && playOf(rules), siege = !!play && !!kindFor(play); this.root.classList.toggle('lobby', siege); if (siege) benchesOf(h.people, h.warm, seatsOf(rules!)).forEach((b, i) => teams[i]!.replaceChildren(...this.bench(b))); who.replaceChildren(...h.people.map((p) => el('li', p.me ? 'mine' : '', el('b', '', p.name || say(p.me ? 'you' : 'friend')), el('span', '', say(p.here ? 'playing' : 'gettingReady'))))); rule.textContent = play ? `${townName(this.d.town())}. ${siege ? say(play) : say('rulesNote', say(play), rules.bots)}` : ''; road.hidden = !h.keeper; rule.hidden = siege && h.keeper; rack.hidden = !!rules && (siege || kitFor(rules.mode, 0) !== null); if (!this.touch && (document.activeElement === document.body || !document.activeElement)) [go, own, again].find((b) => !b.hidden)?.focus({ preventScroll: true });
+      lead.textContent = say(h.why ?? (h.state === 'going' ? (h.mine ? 'opening' : 'going') : h.state === 'empty' ? 'emptyRoom' : h.full ? 'roomFull' : 'tellCode')); const { rules } = h, play = rules && playOf(rules), siege = !!play && !!kindFor(play); this.root.classList.toggle('lobby', siege); if (siege) benchesOf(h.people, h.warm, seatsOf(rules!), rules!.bots > 0).forEach((b, i) => teams[i]!.replaceChildren(...this.bench(b, rules!.bots > 0))); who.replaceChildren(...h.people.map((p) => el('li', p.me ? 'mine' : '', el('b', '', p.name || say(p.me ? 'you' : 'friend')), el('span', '', say(p.here ? 'playing' : 'gettingReady'))))); rule.textContent = play ? `${townName(this.d.town())}. ${played(play, rules.bots)}` : ''; const c = this.d.crowd(); crew.hidden = !c; if (c) fill.checked = c.on; road.hidden = !h.keeper; rule.hidden = siege && h.keeper; rack.hidden = !!rules && (siege || kitFor(rules.mode, 0) !== null); if (!this.touch && (document.activeElement === document.body || !document.activeElement)) [go, own, again].find((b) => !b.hidden)?.focus({ preventScroll: true });
     };
-    this.offer(); return [teams[0]!, el('section', 'panel hall', code, lead, go, own, again), el('section', 'panel there', el('h3', '', say('inRoom')), who, rule, el('div', 'rows', this.invite, link, road, rack, this.row('settings', () => this.show('settings'), '', 'settings'))), teams[1]!];
+    this.offer(); return [teams[0]!, el('section', 'panel hall', code, lead, go, own, again, el('h3', '', say('inRoom')), who), el('section', 'panel there', rule, el('div', 'rows', this.invite, link, crew, road, rack, this.row('settings', () => this.show('settings'), '', 'settings'))), teams[1]!];
   }
   /** A team in the room: who sits in it and what they do, and a way over to it. */
-  private bench(b: Bench): Node[] {
+  private bench(b: Bench, bots: boolean): Node[] {
     const over = b.free ? button('over', () => { this.d.stand(b.team); this.look(); }, say('comeOver')) : null; if (over) over.dataset.side = String(b.team);
-    return [el('h3', '', el('b', '', say(b.team === ATTACK ? 'att' : 'def')), el('span', '', `${b.people} / ${b.seats.length}`)), el('ol', 'seats', ...b.seats.map((p) => (p ? el('li', `${p.me ? 'mine ' : ''}${p.mood}`, sign(p.mood === 'isReady' ? 'check' : b.team === ATTACK ? 'att' : 'def'), el('b', '', p.name || say(p.me ? 'you' : 'friend')), el('span', '', say(p.mood))) : el('li', 'bot', sign(b.team === ATTACK ? 'att' : 'def'), el('span', '', say('botSeat')))))), ...(over ? [over] : [])];
+    return [el('h3', '', el('b', '', say(b.team === ATTACK ? 'att' : 'def')), el('span', '', `${b.people} / ${b.many}`)), el('ol', 'seats', ...b.seats.map((p) => (p ? el('li', `${p.me ? 'mine ' : ''}${p.mood}`, sign(p.mood === 'isReady' ? 'check' : b.team === ATTACK ? 'att' : 'def'), el('b', '', p.name || say(p.me ? 'you' : 'friend')), el('span', '', say(p.mood))) : el('li', 'bot', sign(b.team === ATTACK ? 'att' : 'def'), el('span', '', say(bots ? 'botSeat' : 'freeSeat')))))), ...(over ? [over] : [])];
   }
 }
 /** A mouse with the button that is meant. */

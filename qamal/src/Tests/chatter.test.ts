@@ -10,7 +10,7 @@ import { Page, Room } from './hall.ts';
 const RULES: Partial<Rules> = { mode: 'bomb', bots: 0, goal: 4 };
 /** Aliya keeps the room and attacks, Bolat stands on her side, Saule on the other one; the round runs. */
 function three(rules: Partial<Rules> = {}, line: Partial<Room['hall']> = {}): { r: Room; a: Page; b: Page; c: Page } {
-  const r = new Room(); Object.assign(r.hall, line); const a = r.add('aaa', 'Алия', { ...RULES, ...rules }), b = r.add('bbb', 'Болат'), c = r.add('ccc', 'Сәуле'); a.m.enter(); r.wait(0.6); b.m.side = 1; b.m.enter(); c.m.side = 2; c.m.enter(); r.wait(0.6); expect([a, b, c].map((p) => p.m.me.team)).toEqual([1, 1, 2]);
+  const r = new Room(); Object.assign(r.hall, line); const a = r.add('aaa', 'Алия', { ...RULES, ...rules }), b = r.add('bbb', 'Болат'), c = r.add('ccc', 'Сәуле'); a.m.enter(); r.wait(0.6); /* without bots the empty side is filled first */ c.m.side = 2; c.m.enter(); r.wait(0.3); b.m.side = 1; b.m.enter(); r.wait(0.6); expect([a, b, c].map((p) => p.m.me.team)).toEqual([1, 1, 2]);
   r.wait(BOMB.ready + 0.3); expect(b.m.siege!.stage).toBe('hunt'); a.put(-350, -1500, 0.1); b.put(-250, -1500, 0.1); for (const p of [a, b, c]) p.log = []; r.wait(0.3); return { r, a, b, c };
 }
 const heard = (p: Page): string[] => p.of('radio').map((e) => `${e.who.name} ${e.what}${e.site ? ` ${e.site}` : ''}`), chat = (p: Page): string[] => p.of('chat').map((e) => `${e.who.name}: ${e.text}`);

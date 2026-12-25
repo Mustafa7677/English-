@@ -121,26 +121,32 @@ export class Match implements Session {
   get warm(): boolean { return this.siege?.stage === 'warm'; }
   /** How long that lasts, seconds, and whether it waits for somebody. */
   get warmth(): number { return BOMB.alone; } get awaits(): boolean { return false; }
-  /** So many bots there should be. */
-  protected get wanted(): number { const { mode, bots } = this.rules; return mode === 'bomb' ? Math.max(0, bots + 1 - Math.max(1, this.takers.length)) : bots; }
+  /** Only people play, and one side has none of them: nothing begins before somebody is there. */
+  get vacant(): boolean { return false; }
+  /** How many bots there are if the rules say `n`: with the bomb people take their places. */
+  protected wants(n: number): number { return this.rules.mode === 'bomb' ? Math.max(0, n + 1 - Math.max(1, this.takers.length)) : n; }
+  /** There should not be fewer bots now than the first number, nor more than the second. */
+  protected get crew(): readonly [number, number] { const n = this.wants(this.rules.bots); return [n, n]; }
 
   /** Brings as many bots as the rules want, on the side that has fewer people. */
   fill(): void {
-    const { wanted } = this, siege = this.rules.mode === 'bomb', mine = this.people.filter((f) => f.kind === 'bot'); for (; mine.length > wanted;) { const many = 3 - this.smaller(), side = siege ? mine.filter((f) => f.team === many) : mine, f = side.find((o) => siege && o.dead > 0) ?? side.at(-1) ?? mine.at(-1)!; mine.splice(mine.indexOf(f), 1); this.drop(f); }
-    for (let n = mine.length; n < wanted; n++) {
+    const [few, many] = this.crew, siege = this.rules.mode === 'bomb', mine = this.people.filter((f) => f.kind === 'bot'); for (; mine.length > many;) { const fuller = 3 - this.smaller(), side = siege ? mine.filter((f) => f.team === fuller) : mine, f = side.find((o) => siege && o.dead > 0) ?? side.at(-1) ?? mine.at(-1)!; mine.splice(mine.indexOf(f), 1); this.drop(f); }
+    for (let n = mine.length; n < few; n++) {
       const used = new Set(this.all.map((f) => f.name)), team = alone(this.rules.mode) ? 0 : this.rules.mode === 'together' ? 2 : this.smaller(), told = this.cast?.[team === this.me.team ? 'mates' : 'rivals'].find((x) => !used.has(x)), name = told ?? this.rng.pick(BOT_NAMES.filter((x) => !used.has(x))) ?? `Бот ${n + 1}`, look = team ? lookOf(team) : n % 3 === 1 ? 'att' : 'def';
       const f = newFighter({ id: this.newId(), name, team, look, kind: 'bot' }, siege ? startKit(team) : kitOf(this.rng.pick(TASTE), this.rng.pick(HANDS))); f.dead = this.siege && !this.warm ? Infinity : 0.01; if (siege) f.money = this.purse(team); this.people.push(f); if (this.nav) this.brains.set(f, new Brain(f, this, this.rng.int(1, 1e9)));
     }
   }
   drop(f: Fighter): void { this.people = this.people.filter((x) => x !== f); this.brains.delete(f); this.keeps.delete(f); }
-  /** What somebody who comes in the middle of a match has: as much as the others of their side, on average. */
-  protected purse(team: number): number { const l = this.all.filter((f) => f.team === team && f.money > 0); return Math.max(this.terms.start, l.length ? Math.round(l.reduce((s, f) => s + f.money, 0) / l.length / 50) * 50 : 0); }
+  /** What somebody who comes in the middle of a match has: as much as the others of their side, on average, or as much as their enemies if they are alone there. */
+  protected purse(team: number): number { const all = this.all.filter((f) => f.money > 0), own = all.filter((f) => f.team === team), l = own.length ? own : all; return Math.max(this.terms.start, l.length ? Math.round(l.reduce((s, f) => s + f.money, 0) / l.length / 50) * 50 : 0); }
   /** Everybody who is played here begins with nothing but a pistol and some money: a new match, or another half. */
   anew(money: number = this.terms.start): void { for (const f of this.all) if (f.kind !== 'far') { f.money = money; this.keeps.delete(f); } }
   /** Somebody may keep what they have for the next round. */
   protected keep(f: Fighter): void { if (f.dead <= 0) this.keeps.add(f); }
   /** Somebody goes to the other side and leaves their things behind. */
   swap(f: Fighter): void { turn(f); this.strip(f); }
+  /** Looks whether both sides still have somebody when some have come over as they wished. */
+  protected even(_came: ReadonlySet<Fighter>): void {}
   /** Next time they come they have what the others of their side begin with. */
   protected strip(f: Fighter): void { this.keeps.delete(f); }
   /** The side with fewer people. */
@@ -194,7 +200,7 @@ export class Match implements Session {
   restart(): void { this.siege?.reset(); this.renew(true); }
   /** Everybody stands at home again, and everything is whole. */
   renew(clean = false): void {
-    this.arena.mend(); this.loot.clear(); this.signals.clear(); this.phase = 'play'; this.winner = null; this.left = 0; if (clean) this.anew(); if (this.siege) { this.siege.stage = 'ready'; /* nobody warms up any more */ for (const f of this.all) { if (f.wish && f.wish !== f.team) this.swap(f); f.wish = 0; } if (this.decides) { this.fill(); this.siege.balance(); } }
+    this.arena.mend(); this.loot.clear(); this.signals.clear(); this.phase = 'play'; this.winner = null; this.left = 0; if (clean) this.anew(); if (this.siege) { this.siege.stage = 'ready'; /* nobody warms up any more */ const came = new Set<Fighter>(); for (const f of this.all) { if (f.wish && f.wish !== f.team) { this.swap(f); came.add(f); } f.wish = 0; } this.even(came); if (this.decides) { this.fill(); this.siege.balance(); } }
     for (const f of this.all) if (f.kind !== 'far') { if (clean) { f.kills = f.heads = f.deaths = f.assists = f.stars = f.dealt = 0; f.bought = []; f.before = []; } f.dead = 1; } this.emit({ type: 'restart' }); for (const f of this.all) if (f.kind !== 'far') { this.place(f, true); if (f === this.me && !this.present) f.dead = Infinity; this.emit(f === this.me ? { type: 'spawn' } : { type: 'revive', who: f }); } this.siege?.begin(); this.emit({ type: 'round', phase: 'play' });
   }
 

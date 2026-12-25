@@ -81,8 +81,8 @@ export class Siege {
   get target(): number { return targetOf(this.round, this.m.rules.goal, this.kind); }
   /** Nobody can move, buy nothing but before a round, or be hurt. */
   get still(): boolean { return this.stage === 'ready' || this.stage === 'half'; }
-  /** The clock of the warm-up stands: it waits for a second person, and whoever is there does not want to begin without them. */
-  get waits(): boolean { return this.stage === 'warm' && this.m.awaits && !this.eager(); }
+  /** The clock stands. In the warm-up it waits for a second person, if whoever is there does not want to begin without them; where only people play it also waits as long as one side has nobody. */
+  get waits(): boolean { return this.stage === 'warm' ? this.m.vacant || (this.m.awaits && !this.eager()) : this.stage === 'ready' && this.m.vacant; }
   /** The round is decided. */
   get done(): boolean { return this.stage === 'over' || this.stage === 'half'; }
   /** There is no round to save for: everybody begins anew after this one, or it may end the match. */
@@ -103,6 +103,8 @@ export class Siege {
   // ---------------------------------------------------------------- who has the bomb
   /** One of the attackers gets it: people in turn, a bot only when there are none. */
   private hand(): void { const mine = this.m.all.filter((f) => f.team === ATTACK && f.dead <= 0), real = mine.filter((f) => f.kind !== 'bot').sort((a, b) => a.id - b.id), f = real.length ? real[this.turn++ % real.length]! : mine.length ? this.m.rng.pick(mine) : null; if (f) this.take(f); }
+  /** Before a round somebody gets it as soon as every page has said who stands: a person if there is one, and somebody else at once when its carrier has gone. */
+  deal(): void { const { by } = this.bomb, { all } = this.m, gone = !!by && !all.includes(by); if (gone) this.bomb.by = null; if (gone || (this.left < this.terms.ready - 0.8 && (!by || (by.kind === 'bot' && all.some((f) => f.kind !== 'bot' && f.team === ATTACK && f.dead <= 0))))) this.hand(); }
   private take(f: Fighter): void { this.bomb.by = f; this.firm = { ...f.player.pos }; this.say('taken', f); }
   /** It falls to the ground where its carrier stands, or (`ahead`) is put down in front of them for others. */
   drop(ahead = false): void { const b = this.bomb, f = b.by; if (!f) return; b.by = null; b.p = this.ground(f, ahead); b.yaw = f.yaw; this.last = f; this.keep = BOMB.keep; this.say('dropped', f); }
@@ -135,15 +137,15 @@ export class Siege {
   // ---------------------------------------------------------------- the round
   /** Everybody has moved. */
   tick(): void {
-    const { m } = this, { decides } = m; if (m.phase === 'end') return; for (const f of m.all) if (f.asks && f.kind !== 'far' && (this.stage === 'warm' || !this.rests[f.team - 1])) f.asks = false; if (this.stage === 'warm') { this.warm(); return; } if (this.stage === 'ready' && this.paused()) return; this.left = Math.max(0, this.left - DT);
+    const { m } = this, { decides } = m; if (m.phase === 'end') return; for (const f of m.all) if (f.asks && f.kind !== 'far' && (this.stage === 'warm' || !this.rests[f.team - 1])) f.asks = false; if (this.stage === 'warm') { this.warm(); return; } if (this.stage === 'ready' && (this.paused() || this.waits)) { if (decides) this.deal(); return; } this.left = Math.max(0, this.left - DT);
     if (decides && this.awaited()) return;
-    if (this.stage === 'ready') { if (decides && this.left > BOMB.prompt && this.eager()) this.left = BOMB.prompt; if (decides && this.left < this.terms.ready - 0.8 && (!this.bomb.by || (this.bomb.by.kind === 'bot' && this.m.all.some((f) => f.kind !== 'bot' && f.team === ATTACK && f.dead <= 0)))) this.hand(); this.carried(); if (this.left <= 0) { if (decides) this.lonely = !this.real || !this.standing(ATTACK) || !this.standing(DEFEND); this.enter('hunt', this.terms.round); } return; }
+    if (this.stage === 'ready') { if (decides && this.left > BOMB.prompt && this.eager()) this.left = BOMB.prompt; if (decides) this.deal(); this.carried(); if (this.left <= 0) { if (decides) this.lonely = !this.real || !this.standing(ATTACK) || !this.standing(DEFEND); this.enter('hunt', this.terms.round); } return; }
     if (this.stage === 'over') { if (this.left <= 0 && decides) { if (this.round >= this.part.last) this.enter('half', BOMB.half); else this.next(); } return; } if (this.stage === 'half') { if (decides && this.left > BOMB.prompt && this.left < BOMB.half - 1 && this.eager()) this.left = BOMB.prompt; if (this.left <= 0 && decides) this.next(); return; }
     for (const t of [ATTACK, DEFEND]) this.had[t - 1] = Math.max(this.had[t - 1]!, this.standing(t)); this.carried(); this.labour(); if (this.stage === 'ticking' && (this.beep -= DT) <= 0 && this.left > 0.1) { this.beep += beepGap(this.left / BOMB.fuse); this.say('beep'); } if (decides) this.judge();
   }
   /** Before the match everybody runs and shoots as they like, with money for everything, and nothing counts. In a room the clock waits for a second person, unless whoever is there wants to begin. */
   private warm(): void {
-    const { m } = this, eager = this.eager(); this.real ||= m.takers.length > 0; for (const f of m.all) if (f.kind !== 'far') f.money = this.terms.most; if (!this.waits) this.left = Math.max(0, this.left - DT); if (!m.decides) return; if (eager && this.left > BOMB.prompt) this.left = BOMB.prompt; if (this.left <= 0) m.restart();
+    const { m } = this, eager = this.eager(); this.real ||= m.takers.length > 0; for (const f of m.all) if (f.kind !== 'far') f.money = this.terms.most; if (this.waits) return; this.left = Math.max(0, this.left - DT); if (!m.decides) return; if (eager && this.left > BOMB.prompt) this.left = BOMB.prompt; if (this.left <= 0) m.restart();
   }
   /** Before a round more than half of the people of a side can stop the clock for a while. True as long as it stands. */
   private paused(): boolean {

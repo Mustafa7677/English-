@@ -68,7 +68,7 @@ describe('a room with the bomb', () => {
   });
 
   it('begins when both sides have somebody, at home, and with the same bomb in the same hands on every page', () => {
-    const r = new Room(), a = r.add('aaa', 'Алия', RULES), b = r.add('bbb', 'Болат'); r.wait(1); expect(sg(a).stage).toBe('ready'); a.m.enter(); r.wait(BOMB.ready + 9); expect(sg(a).stage, 'alone one may try things out').toBe('hunt'); expect(sg(a).bomb.by).toBe(a.m.me); go(a, spots(a, 'A')[0]!); b.m.enter(); expect(b.m.me.dead).toBe(0); r.wait(0.8); expect([sg(a).stage, sg(b).stage], 'now it counts').toEqual(['ready', 'ready']); expect([a.m.me.team, b.m.me.team]).toEqual([1, 2]);
+    const r = new Room(), a = r.add('aaa', 'Алия', RULES), b = r.add('bbb', 'Болат'); r.wait(1); expect(sg(a).stage).toBe('ready'); a.m.enter(); r.wait(BOMB.ready + 9); expect(sg(a), 'nobody plays against nobody').toMatchObject({ stage: 'ready', round: 1, waits: true }); expect(sg(a).bomb.by).toBe(a.m.me); b.m.enter(); expect(b.m.me.dead).toBe(0); r.wait(0.8); expect([sg(a), sg(b)].map((s) => [s.stage, s.waits]), 'now it counts').toEqual([['ready', false], ['ready', false]]); expect([a.m.me.team, b.m.me.team]).toEqual([1, 2]);
     for (const p of [a, b]) for (const f of p.m.all) { expect(f.dead).toBe(0); expect(p.m.map.spawns.some((s) => s.team === f.team && dist(s.pos, f.player.pos) < 4), f.name).toBe(true); } r.wait(BOMB.ready); expect(plain(b)).toEqual(plain(a)); expect(sg(b).bomb.by).toBe(b.who('Алия')); expect(sg(a)).toMatchObject({ stage: 'hunt', round: 1 }); expect(Math.abs(sg(a).left - sg(b).left)).toBeLessThan(0.35); expect(a.m.sides).toEqual([0, 0]);
   });
 
