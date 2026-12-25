@@ -10,6 +10,7 @@ import { isWeapon, weapon, type WeaponDef } from '../Weapons/defs.ts';
 import { boardOf, fallOf, reportOf, type FallLine, type Named } from './boardMath.ts';
 import { BoardView } from './boardView.ts';
 import { el, put } from './dom.ts';
+import { told } from './keyNames.ts';
 import { Lines, nameOf, sideOf } from './lines.ts';
 import { aimedAt, atLast, endOf, foremost, linesOf, onScreen, rowsOf, wonBy, woundAt } from './matchMath.ts';
 import { breakOf, SHOW } from './siegeMath.ts';
@@ -79,7 +80,7 @@ export class MatchHud {
     for (const [f, e] of this.named) if (!m.people.includes(f)) { e.remove(); this.named.delete(f); }
   }
   private rounds(m: Match, over: boolean): void {
-    const s = m.siege!, won = over ? wonBy(m) : null, b = over ? null : breakOf(s, m); if (b) { this.board.siege(boardOf(m)!, { head: say(b.head), won: false, note: say('startsWith', cash(b.sum)), foot: [say('breakLeft', b.left), ...(b.waits ? [say('waitReady')] : this.fingers || m.me.ready ? [] : [say('readyHint', 'Enter')])].join('. ') }); return; }
+    const s = m.siege!, won = over ? wonBy(m) : null, b = over ? null : breakOf(s, m); if (b) { this.board.siege(boardOf(m)!, { head: say(b.head), won: false, note: say('startsWith', cash(b.sum)), foot: [say('breakLeft', b.left), ...(b.waits ? [say('waitReady')] : this.fingers || m.me.ready ? [] : [told('readyHint')])].join('. ') }); return; }
     this.board.siege(boardOf(m)!, { head: won ? say(won.mine ? 'victory' : 'defeat') : say('bomb'), won: !!won?.mine, note: `${say(m.map.meta.name)}, ${s.stage === 'warm' ? say('warmUp') : say('round', s.round)}`, foot: over ? say('nextMatch', Math.max(1, Math.ceil(m.left))) : m.dead > 0 ? say('nextTurn') : '' });
   }
   private list(m: Match, over: boolean): void {

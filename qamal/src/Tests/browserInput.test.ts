@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { BrowserInput, type PageLike, type StageLike } from '../Input/browser.ts';
 import { B } from '../Input/buttons.ts';
 import { Controls } from '../Input/controls.ts';
+import { bind, USUAL_KEYS } from '../Input/keys.ts';
 
 /** A browser with nothing in it but events. */
 class Win extends EventTarget { innerWidth = 1000; innerHeight = 600; }
@@ -51,5 +52,14 @@ describe('keyboard and mouse of the browser', () => {
   it('gives the pointer back to that page also when it arrives only then', async () => { stage.late = true; void i.start(); void i.free(true); expect(i.locked).toBe(false); stage.arrive(); expect(doc.pointerLockElement, 'it would lie dead over the page').toBeNull(); expect(i.playing).toBe(true); expect(stops).toBe(0); stage.late = false; await i.free(false); expect(i.locked).toBe(true); expect(stops).toBe(0); });
   it('does not ask for it as long as that page is there', async () => { stage.refuse = 9; const got = i.start(); void i.free(true); expect(await got).toBe(false); expect(stage.asked).toBe(1); expect(i.playing).toBe(true); });
   it('forgets that page when the game stops', async () => { await i.start(); i.free(true); i.stop(); await i.start(); expect(i.locked).toBe(true); send(win, 'mousemove', { movementX: 0, movementY: 0 }); const y = c.yaw; send(win, 'mousemove', { movementX: 50, movementY: 0 }); expect(c.yaw).toBeLessThan(y); });
+  it('shows the table with the key that the player has chosen, be it a button of the mouse', async () => {
+    const seen: boolean[] = []; i.onTable = (on) => seen.push(on); c.keys = bind(USUAL_KEYS, 'table', 'CapsLock'); await i.start(); send(win, 'keydown', { code: 'Tab' }); send(win, 'keyup', { code: 'Tab' }); expect(seen).toEqual([]); expect(send(win, 'keydown', { code: 'CapsLock' }).defaultPrevented).toBe(true); send(win, 'keyup', { code: 'CapsLock' }); expect(seen).toEqual([true, false]);
+    c.keys = bind(USUAL_KEYS, 'table', 'Mouse4'); send(win, 'mousedown', { button: 4 }); expect(seen).toEqual([true, false, true]); expect(send(win, 'mouseup', { button: 4 }).defaultPrevented, 'the browser would go back a page').toBe(true); expect(seen).toEqual([true, false, true, false]);
+  });
+  it('asks the interface about buttons of the mouse as well', async () => {
+    await i.start(); const up: string[] = []; i.onUp = (k) => { up.push(k); }; i.onKey = (k) => { keys.push(k); return k === 'Mouse3'; }; send(win, 'mousedown', { button: 3 }); send(win, 'mouseup', { button: 3 }); send(win, 'mousedown', { button: 0 }); expect(keys).toEqual(['Mouse3', 'Mouse0']); expect(up).toEqual(['Mouse3']); expect(c.take().pressed, 'what the interface takes does nothing else').toBe(B.FIRE);
+    i.free(true); keys = []; send(win, 'mouseup', { button: 0 }); expect(send(win, 'mousedown', { button: 0 }).defaultPrevented, 'the page over the game has the usual ones').toBe(false); expect(send(win, 'mousedown', { button: 3 }).defaultPrevented).toBe(true); expect(keys).toEqual(['Mouse3']); expect(c.take().pressed).toBe(0);
+  });
+  it('keeps keys that mean something from the browser, also when there is nothing to do', async () => { await i.start(); for (const [code, kept] of [['F1', true], ['F3', true], ['F6', false], ['F5', false]] as const) expect(send(win, 'keydown', { code, key: code }).defaultPrevented, code).toBe(kept); });
   it('does not open the menu of the right button while playing', async () => { expect(send(win, 'contextmenu').defaultPrevented).toBe(false); await i.start(); expect(send(win, 'contextmenu').defaultPrevented).toBe(true); });
 });

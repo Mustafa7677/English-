@@ -5,7 +5,7 @@ import type { Rules } from '../Game/match.ts';
 import { ATTACK } from '../Game/siege.ts';
 import { v3 } from '../Physics/vec.ts';
 import { CollisionWorld } from '../Physics/world.ts';
-import { atRim, beltOf, cornersOf, firstWord, gapOf, onRadar, Rate, share, Till } from '../UI/hudMath.ts';
+import { atRim, beltOf, cornersOf, firstWord, gapOf, headingOf, onRadar, Rate, share, Till } from '../UI/hudMath.ts';
 import { aimedAt, endOf, foremost, onScreen, rowsOf, scoreOf, wonBy, woundAt, type Standing } from '../UI/matchMath.ts';
 import { nameFor, setLanguage, times } from '../UI/text.ts';
 import { codeOf, newArms } from '../Weapons/arms.ts';
@@ -34,6 +34,11 @@ describe('numbers of the display', () => {
     f.kind = 'far'; f.rounds = [7, 21]; expect(cornersOf(p.m, f), 'as the page of a friend says').toMatchObject({ mag: 7, reserve: 21 }); f.dead = 1; expect(cornersOf(p.m, f).up).toBe(false);
   });
   it('says how often something has happened', () => { const all = (l: 'kk' | 'ru' | 'en'): string[] => { setLanguage(l); return [1, 2, 5, 11, 12, 21, 22].map(times); }; expect(all('ru')).toEqual(['1 раз', '2 раза', '5 раз', '11 раз', '12 раз', '21 раз', '22 раза']); expect(all('en').slice(0, 2)).toEqual(['1 hit', '2 hits']); expect(all('kk').slice(0, 2)).toEqual(['1 рет', '2 рет']); });
+  it('turns the small map with the view, or leaves north at the top and turns the player instead', () => {
+    // somebody looks east: with the map turned their way is up; with north at the top their arrow points to the right
+    expect(headingOf(0, true)).toEqual({ map: -90, own: 0 }); expect(headingOf(0, false)).toEqual({ map: 0, own: 90 }); expect(headingOf(90, true)).toEqual({ map: 0, own: 0 }); expect(headingOf(90, false)).toEqual({ map: 0, own: 0 }); expect(headingOf(180, false).own, 'west').toBe(-90);
+    for (const yaw of [-170, -20, 45, 133]) { const a = headingOf(yaw, true), b = headingOf(yaw, false); expect(a.own - a.map, 'on the map itself both point the same way').toBeCloseTo(b.own - b.map, 9); }
+  });
   it('keeps what is far away on the rim of the round map, in the same direction', () => { expect(atRim(3, 4, 10)).toEqual([3, 4]); const [x, y] = atRim(30, 40, 10); expect(x).toBeCloseTo(6, 6); expect(y).toBeCloseTo(8, 6); const [u, v] = atRim(9, 9, 10); expect(Math.hypot(u, v), 'the corners of a square do not exist').toBeCloseTo(10, 6); });
   it('shows for a while what has been paid and earned, and not what somebody begins with', () => {
     const t = new Till(); expect(t.push(800, 0)).toEqual([]); expect(t.push(150, 1)).toEqual([-650]); expect(t.push(150, 2)).toEqual([-650]); expect(t.push(450, 3)).toEqual([-650, 300]); expect(t.push(450, 1 + Till.SHOWN + 0.1)).toEqual([300]); expect(t.push(450, 30)).toEqual([]);

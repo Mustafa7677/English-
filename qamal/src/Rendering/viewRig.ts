@@ -11,7 +11,12 @@ import { partGeometry, PartMeshes, rawMesh, type PartGeometry } from './partMesh
 import { BoneTexture, skinGeometry, skinMaterial } from './skinned.ts';
 
 export interface HandState { xf: Xf; pose: HandPose; show: boolean }
-const IDENT = new Xf();
+/** Everything as in a mirror that stands upright in the middle of the view: a point stays as far before the eye and as high, and changes sides. */
+export function mirrorAt(cam: Xf, out: THREE.Matrix4): THREE.Matrix4 {
+  const [x, y, z] = cam.dir(0, 1, 0, N) as [number, number, number], d = 2 * (x * cam.x + y * cam.y + z * cam.z);
+  return out.set(1 - 2 * x * x, -2 * x * y, -2 * x * z, d * x, -2 * x * y, 1 - 2 * y * y, -2 * y * z, d * y, -2 * x * z, -2 * y * z, 1 - 2 * z * z, d * z, 0, 0, 0, 1);
+}
+const N = [0, 0, 0];
 
 export class ViewRig {
   readonly group = new THREE.Group();
@@ -40,12 +45,12 @@ export class ViewRig {
   /** Builds what will come into the hands all of a sudden. */
   prepare(...ids: string[]): void { for (const id of ids) this.shape(id); }
   set weaponMaterial(m: THREE.RawShaderMaterial) { this.gunMat = m; if (this.gun) this.gun.material = m; }
-  /** `cam` places the view in the world; all other transforms are in view space (forward, left, up). */
-  draw(cam: Xf, hands: Record<'r' | 'l', HandState>, parts: (name: string, out: Xf) => boolean): void {
-    for (const s of ['r', 'l'] as const) { const h = hands[s], m = this.meshes[s]; if (!m) continue; m.visible = h.show; if (!h.show) continue; const a = this.arms[s]; a.solve(SHOULDER[s], h.xf, h.pose, POLE[s]); this.bones.write(0, s === 'r' ? 0 : ARM_BONES, a.bones, a.inv, cam); m.matrixWorld.identity(); }
-    if (this.gun) for (const name of this.gun.meshes.keys()) { const show = parts(name, P); W.mul(cam, P); this.gun.place(name, W, show); }
-    void IDENT;
+  /** `cam` places the view in the world; all other transforms are in view space (forward, left, up). `left`: the weapon is in the left hand, so everything changes sides; three.js turns the faces of what is mirrored by itself. */
+  draw(cam: Xf, hands: Record<'r' | 'l', HandState>, parts: (name: string, out: Xf) => boolean, left = false): void {
+    if (left) mirrorAt(cam, M); else M.identity();
+    for (const s of ['r', 'l'] as const) { const h = hands[s], m = this.meshes[s]; if (!m) continue; m.visible = h.show; if (!h.show) continue; const a = this.arms[s]; a.solve(SHOULDER[s], h.xf, h.pose, POLE[s]); this.bones.write(0, s === 'r' ? 0 : ARM_BONES, a.bones, a.inv, cam); m.matrixWorld.copy(M); }
+    if (this.gun) for (const name of this.gun.meshes.keys()) { const show = parts(name, P); W.mul(cam, P); this.gun.place(name, W, show); if (left && show) this.gun.meshes.get(name)!.matrixWorld.premultiply(M); }
   }
   dispose(): void { for (const m of Object.values(this.meshes)) m?.geometry.dispose(); for (const g of this.guns.values()) for (const p of g.values()) p.geo.dispose(); this.bones.tex.dispose(); this.gloveMat.dispose(); }
 }
-const P = new Xf(), W = new Xf();
+const P = new Xf(), W = new Xf(), M = new THREE.Matrix4();

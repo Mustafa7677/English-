@@ -1,12 +1,16 @@
 /** What stands over the picture while playing: the small map, money, health and armor, rounds, what one carries, crosshair, scope, and the stall. */
 import type { Client } from '../Client/client.ts';
+import type { Settings } from '../Client/settings.ts';
 import { placeAt } from '../Game/places.ts';
 import type { GameEvent } from '../Game/session.ts';
 import type { RadarImage } from '../Maps/lightData.ts';
 import { Online } from '../Net/online.ts';
 import { inHand } from '../Weapons/arms.ts';
+import { CrossView } from './cross.ts';
+import { USUAL_CROSS } from './crossMath.ts';
 import { button, el, press, put } from './dom.ts';
 import { beltOf, cornersOf, firstWord, gapOf, Rate, share, Till } from './hudMath.ts';
+import { keyOf, told } from './keyNames.ts';
 import { MatchHud } from './matchHud.ts';
 import { Radar } from './radar.ts';
 import { SiegeHud } from './siegeHud.ts';
@@ -26,29 +30,32 @@ const gauge = (kind: string, name: SignName): { root: HTMLElement; n: HTMLElemen
 
 export interface HudDeeds extends Omit<StallDeeds, 'close'>, TalkDeeds { /** Opens and closes the stall. */ stall(on: boolean): void; /** Takes something in hand. */ take(code: number): void }
 
+/** The keys for what one carries, by slots. */
+const TAKES = ['gun', 'pistol', 'blade', 'nade'] as const;
+
 export class Hud {
   readonly root = el('div', 'hud'); readonly match: MatchHud; readonly siege: SiegeHud; readonly stall: Stall; readonly talk: Talk; /** What fingers may touch while the game goes on; for them it lies among their buttons. */ readonly near = el('div', 'near'); private c: Client; private radar: Radar; private fingers: boolean; private deeds: HudDeeds;
   /** Shows pictures per second. */ private speed = el('span', 'rate'); private rate = new Rate(); private place = el('p'); private hp = gauge('hp', 'health'); private armor = gauge('armor', 'vest'); private tools = sign('pliers'); private health = el('div', 'health', this.hp.root, this.armor.root, this.tools); private name = el('span', 'name'); private mag = el('b'); private spare = el('span', 'rest'); private ammo = el('div', 'ammo', this.name, this.mag, this.spare); private belt = el('ol', 'belt'); private score = el('dl', 'score plain');
-  private purse = el('div', 'purse'); private money = el('b', 'cash'); private sums = el('ol', 'sums'); private till = new Till(); private asks: HTMLButtonElement; private askWord = el('span'); private askLeft = el('b');
-  private aim = el('div', 'cross', ...bits(4), el('b')); private struck = el('div', 'struck', ...bits(4)); private dealt = el('span', 'dealt'); private hint = el('p', 'hint'); private tips = el('p', 'tips'); private news = el('p', 'news'); private lens = el('div', 'lens');
-  private was = { hp: -1, armor: '', mag: '', w: '', belt: '', place: '', aim: '', hint: '', line: '', money: '' }; private t = 0; /** What the score plate says, and when to look at it again: in a room others count for themselves. */ private tally = ''; private countAt = 0; private beltUntil = 0; private advice: TextKey = 'rackHint'; private newsUntil = 0; private tipUntil = -1; private lessons = LESSONS; /** The player knows that the button for marks has phrases as well. */ private taught = false;
+  private purse = el('div', 'purse'); private money = el('b', 'cash'); private sums = el('ol', 'sums'); private till = new Till(); private asks: HTMLButtonElement; private askKey = el('kbd'); private askWord = el('span'); private askLeft = el('b');
+  private cross = new CrossView(USUAL_CROSS); private struck = el('div', 'struck', ...bits(4)); private dealt = el('span', 'dealt'); private hint = el('p', 'hint'); private tips = el('p', 'tips'); private news = el('p', 'news'); private lens = el('div', 'lens');
+  private was = { hp: -1, armor: '', mag: '', w: '', belt: '', place: '', hint: '', line: '', money: '' }; private t = 0; /** What the score plate says, and when to look at it again: in a room others count for themselves. */ private tally = ''; private countAt = 0; private beltUntil = 0; private advice: TextKey = 'rackHint'; private newsUntil = 0; private tipUntil = -1; private lessons = LESSONS; /** The player knows that the button for marks has phrases as well. */ private taught = false;
 
   constructor(c: Client, radar: RadarImage, fingers: boolean, deeds: HudDeeds) {
-    this.c = c; this.fingers = fingers; this.deeds = deeds; this.root.classList.toggle('fingers', fingers); this.near.classList.toggle('fingers', fingers); this.radar = new Radar(radar); this.lens.innerHTML = LENS; for (const e of [this.aim, this.struck, this.dealt]) e.setAttribute('aria-hidden', 'true');
-    this.stall = new Stall({ ...deeds, close: () => deeds.stall(false) }, fingers); this.asks = button('ask', () => {}, sign('cart'), fingers ? null : el('kbd', '', 'B'), this.askWord, this.askLeft); press(this.asks, () => deeds.stall(true)); this.purse.append(sign('cart'), this.money, this.sums); for (const e of [this.lens, this.news, this.hint, this.tips, this.asks, this.purse, this.armor.root, this.tools as unknown as HTMLElement]) e.toggleAttribute('hidden', true);
-    this.near.append(this.asks, this.belt); this.root.append(this.lens, el('div', 'map', this.radar.canvas, this.speed, this.place, this.purse), this.score, this.health, this.ammo, this.aim, this.struck, this.dealt, this.hint, this.tips, this.news); if (!fingers) this.root.append(this.near); this.match = new MatchHud(c, this.root, fingers); this.talk = new Talk(c, this.root, fingers, deeds); this.siege = new SiegeHud(c, this.root, fingers, this.talk); this.score.after(this.siege.plate); this.root.append(el('div', 'beneath', this.match.card, this.siege.watch)); this.root.append(this.stall.root); this.relabel();
+    this.c = c; this.fingers = fingers; this.deeds = deeds; this.root.classList.toggle('fingers', fingers); this.near.classList.toggle('fingers', fingers); this.radar = new Radar(radar); this.lens.innerHTML = LENS; for (const e of [this.struck, this.dealt]) e.setAttribute('aria-hidden', 'true');
+    this.stall = new Stall({ ...deeds, close: () => deeds.stall(false) }, fingers); this.asks = button('ask', () => {}, sign('cart'), fingers ? null : this.askKey, this.askWord, this.askLeft); press(this.asks, () => deeds.stall(true)); this.purse.append(sign('cart'), this.money, this.sums); for (const e of [this.lens, this.news, this.hint, this.tips, this.asks, this.purse, this.armor.root, this.tools as unknown as HTMLElement]) e.toggleAttribute('hidden', true);
+    this.near.append(this.asks, this.belt); this.root.append(this.lens, el('div', 'map', this.radar.canvas, this.speed, this.place, this.purse), this.score, this.health, this.ammo, this.cross.root, this.struck, this.dealt, this.hint, this.tips, this.news); if (!fingers) this.root.append(this.near); this.match = new MatchHud(c, this.root, fingers); this.talk = new Talk(c, this.root, fingers, deeds); this.siege = new SiegeHud(c, this.root, fingers, this.talk); this.score.after(this.siege.plate); this.root.append(el('div', 'beneath', this.match.card, this.siege.watch)); this.root.append(this.stall.root); this.relabel();
   }
-  /** Whether pictures per second are shown. */
-  set counts(yes: boolean) { this.speed.hidden = !yes; }
+  /** As the player wants it to look. */
+  dress(s: Pick<Settings, 'rate' | 'cross' | 'turns' | 'digits'>): void { this.speed.hidden = !s.rate; this.cross.wear(s.cross); this.radar.turns = s.turns; this.siege.digits = s.digits; }
   /** The small map of another town. */
-  chart(r: RadarImage): void { const n = new Radar(r); this.radar.canvas.replaceWith(n.canvas); this.radar = n; this.was.place = this.place.textContent = ''; }
+  chart(r: RadarImage): void { const n = new Radar(r); n.turns = this.radar.turns; this.radar.canvas.replaceWith(n.canvas); this.radar = n; this.was.place = this.place.textContent = ''; }
   /** Writes all words anew, after another language was chosen. */
-  relabel(): void { this.was = { hp: -1, armor: '', mag: '', w: '', belt: '', place: '', aim: '', hint: '', line: '', money: '' }; this.match.clear(); this.talk.clear(); this.siege.relabel(); this.stall.relabel(); put(this.askWord, say('stall')); put(this.tips, say(this.advice)); this.news.hidden = true; this.tally = ''; this.count(); }
+  relabel(): void { this.was = { hp: -1, armor: '', mag: '', w: '', belt: '', place: '', hint: '', line: '', money: '' }; this.match.clear(); this.talk.clear(); this.siege.relabel(); this.stall.relabel(); put(this.askKey, keyOf('stall')); put(this.askWord, say('stall')); put(this.tips, told(this.advice)); this.news.hidden = true; this.tally = ''; this.count(); }
   /** Shows for a while which keys lead out of the game, or what the two thumbs do, unless that is `known`. */
   tip(known: Set<string>): void { const key = firstWord(this.fingers, this.c.match, known); if (key) this.advise(key, 8); }
   /** The place under the score is taken, so a question has to wait where there is no other room for it. */
   get speaks(): boolean { return !this.tips.hidden || this.siege.speaks; }
-  private advise(key: TextKey, time: number): void { this.advice = key; this.tips.textContent = say(key); this.tipUntil = this.t + time; }
+  private advise(key: TextKey, time: number): void { this.advice = key; this.tips.textContent = told(key); this.tipUntil = this.t + time; }
 
   on(e: GameEvent): void {
     const m = this.c.match, siege = !!m?.siege; if (m) this.match.on(e, m); if (e.type === 'bomb' || e.type === 'siege') this.siege.on(e); else if (e.type === 'radio' || e.type === 'chat') this.talk.on(e);
@@ -78,9 +85,8 @@ export class Hud {
     const left = `${mag} ${reserve} ${!!s}`; if (left !== was.mag) { was.mag = left; put(this.mag, w.grenade && !m ? '∞' : mag); put(this.spare, w.grenade || !w.mag ? '' : s ? reserve : '∞'); this.spare.hidden = !w.mag || !!w.grenade; this.ammo.classList.toggle('low', w.mag > 0 && !w.grenade && mag <= w.mag * 0.2); }
     this.carry(); this.near.classList.toggle('shown', this.t < this.beltUntil); this.belt.classList.toggle('shown', this.t < this.beltUntil); if (this.t > this.newsUntil) this.news.hidden = true;
     // long rifles have no crosshair of their own when it is about the bomb
-    const scoped = first.scope > 0.6, plain = !!s && w.zoom.length > 0 && !!w.time.cycle; this.lens.hidden = !scoped; const gap = Math.round(gapOf(cone, first.fov, innerHeight)) + 2, aim = scoped || plain || !up || (other && !first.who) || this.stall.open ? 'none' : w.mag && !w.grenade ? String(gap) : 'dot';
-    if (aim !== was.aim) { was.aim = aim; this.aim.hidden = aim === 'none'; const i = this.aim.children as HTMLCollectionOf<HTMLElement>; for (let n = 0; n < 4; n++) i[n]!.hidden = aim === 'dot'; i[0]!.style.transform = `translateX(${-gap}px)`; i[1]!.style.transform = `translateX(${gap}px)`; i[2]!.style.transform = `translateY(${-gap}px)`; i[3]!.style.transform = `translateY(${gap}px)`; }
-    const may = s && g.dead <= 0 && !m!.me.works ? s.may(m!.me) : null, thing = s && !may && !this.fingers ? m!.near(m!.me)?.w : null, hint = this.fingers || g.dead > 0 ? '' : may ? say(may === 'plant' ? 'plantHint' : 'defuseHint', 'E') : thing ? say('takeHint', 'E', nameFor(thing)) : w.grenade ? '' : w.mag && mag === 0 && g.arms.phase === 'ready' ? say('reloadHint', 'R') : ''; if (hint !== was.hint) { was.hint = hint; this.hint.hidden = !hint; this.hint.textContent = hint; } const line = m instanceof Online ? m.trouble ?? '' : ''; if (line !== was.line) { was.line = line; this.tipUntil = -1; if (line) this.tips.textContent = say(line); } const told = !line && (this.t > this.tipUntil || !!hint); if (this.tips.hidden !== told) this.tips.hidden = told;
+    const scoped = first.scope > 0.6, plain = !!s && w.zoom.length > 0 && !!w.time.cycle; this.lens.hidden = !scoped; this.cross.show(w.mag && !w.grenade ? gapOf(cone, first.fov, innerHeight) : null, !(scoped || plain || !up || (other && !first.who) || this.stall.open));
+    const may = s && g.dead <= 0 && !m!.me.works ? s.may(m!.me) : null, thing = s && !may && !this.fingers ? m!.near(m!.me)?.w : null, hint = this.fingers || g.dead > 0 ? '' : may ? told(may === 'plant' ? 'plantHint' : 'defuseHint') : thing ? told('takeHint', nameFor(thing)) : w.grenade ? '' : w.mag && mag === 0 && g.arms.phase === 'ready' ? told('reloadHint') : ''; if (hint !== was.hint) { was.hint = hint; this.hint.hidden = !hint; this.hint.textContent = hint; } const line = m instanceof Online ? m.trouble ?? '' : ''; if (line !== was.line) { was.line = line; this.tipUntil = -1; if (line) this.tips.textContent = say(line); } const known = !line && (this.t > this.tipUntil || !!hint); if (this.tips.hidden !== known) this.tips.hidden = known;
     if ((this.t * 30) % 1 < dt * 30) { const { watch } = this.c, p = watch.on ? watch.who?.player.pos ?? s?.bomb.p ?? g.player.pos : g.player.pos; this.radar.draw(p, watch.on ? first.cam.yaw : this.c.controls.yaw, m ? [...this.match.marks(m, watch.who), ...this.siege.marks(m), ...this.talk.marks(m)] : g.dummies.flatMap((o) => (o.state === 'up' ? [{ x: o.pos.x, y: o.pos.y, kind: 'target' as const }] : []))); const n = placeAt(g.map, p), name = n ? say(n) : ''; if (name && name !== was.place) { was.place = name; this.place.textContent = name; } }
   }
   /** Money, armor and the stall: only in rounds with the bomb. */
@@ -93,6 +99,6 @@ export class Hud {
   /** Outlines of everything one has, the one in hand marked. */
   private carry(): void {
     const m = this.c.match, f = this.c.shown, a = (f ?? this.c.game).arms, bomb = !!m?.siege && m.siege.bomb.by === f, belt = beltOf(m && f ? m.belongings(f) : a.items, inHand(a)), all = `${belt.map((l) => `${l.id}${l.many}${l.now}`).join()} ${bomb}`; if (all === this.was.belt) return; this.was.belt = all;
-    this.belt.replaceChildren(...belt.map((l) => { const e = el('li', `s${Math.min(4, +l.key)}${l.now ? ' now' : ''}`, this.fingers ? null : el('kbd', '', l.key), shape(l.id), l.many > 1 ? el('small', '', `×${l.many}`) : null); e.setAttribute('aria-label', l.name); if (this.fingers) e.addEventListener('pointerdown', (p) => { p.stopPropagation(); this.deeds.take(l.code); }); return e; }), ...(bomb ? [el('li', 's4 bomb', sign('bomb'))] : []));
+    this.belt.replaceChildren(...belt.map((l) => { const e = el('li', `s${Math.min(4, +l.key)}${l.now ? ' now' : ''}`, this.fingers ? null : el('kbd', '', keyOf(TAKES[+l.key - 1] ?? 'nade')), shape(l.id), l.many > 1 ? el('small', '', `×${l.many}`) : null); e.setAttribute('aria-label', l.name); if (this.fingers) e.addEventListener('pointerdown', (p) => { p.stopPropagation(); this.deeds.take(l.code); }); return e; }), ...(bomb ? [el('li', 's4 bomb', sign('bomb'))] : []));
   }
 }

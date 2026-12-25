@@ -1,8 +1,8 @@
-/** The round map of the town in the corner, turned so that the view of the player is up. */
+/** The round map of the town in the corner, turned so that the view of the player is up, or with north at the top. */
 import type { RadarImage } from '../Maps/lightData.ts';
 import { DEG, type V3 } from '../Physics/vec.ts';
 import { el } from './dom.ts';
-import { atRim, onRadar } from './hudMath.ts';
+import { atRim, headingOf, onRadar } from './hudMath.ts';
 
 /** Distance from the middle to the rim, HU, and how low the player is when the lower floor is shown. */
 const REACH = 820, BELOW = -40;
@@ -24,18 +24,18 @@ export function chart(d: Uint8Array, n: number): Uint8ClampedArray<ArrayBuffer> 
 }
 
 export class Radar {
-  readonly canvas = el('canvas'); private r: RadarImage; private high: HTMLCanvasElement; private low: HTMLCanvasElement | null; private size = 0;
+  readonly canvas = el('canvas'); /** The map turns with the view. */ turns = true; private r: RadarImage; private high: HTMLCanvasElement; private low: HTMLCanvasElement | null; private size = 0;
   constructor(r: RadarImage) { this.r = r; const pic = (d: Uint8Array): HTMLCanvasElement => { const c = el('canvas'); c.width = c.height = r.size; c.getContext('2d')!.putImageData(new ImageData(chart(d, r.size), r.size, r.size), 0, 0); return c; }; this.high = pic(r.upper); this.low = r.lower ? pic(r.lower) : null; this.canvas.setAttribute('aria-hidden', 'true'); }
   draw(at: V3, yaw: number, marks: readonly Mark[]): void {
     const d = Math.min(2, devicePixelRatio || 1), n = Math.round(this.canvas.clientWidth * d); if (!n) return; if (n !== this.size) this.canvas.width = this.canvas.height = this.size = n;
-    const c = this.canvas.getContext('2d')!, k = n / 2 / (REACH / this.r.scale), [px, py] = onRadar(this.r, at.x, at.y), turn = (yaw - 90) * DEG, half = n / 2 / d; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, n, n); c.translate(n / 2, n / 2); c.rotate(turn); c.scale(k, k); c.translate(-px, -py); c.imageSmoothingQuality = 'high'; c.drawImage(at.z < BELOW && this.low ? this.low : this.high, 0, 0);
+    const c = this.canvas.getContext('2d')!, k = n / 2 / (REACH / this.r.scale), [px, py] = onRadar(this.r, at.x, at.y), way = headingOf(yaw, this.turns), turn = way.map * DEG, half = n / 2 / d; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, n, n); c.translate(n / 2, n / 2); c.rotate(turn); c.scale(k, k); c.translate(-px, -py); c.imageSmoothingQuality = 'high'; c.drawImage(at.z < BELOW && this.low ? this.low : this.high, 0, 0);
     // everything else stands upright and has the same size at any scale
     c.setTransform(d, 0, 0, d, n / 2, n / 2); const place = (o: Mark): [number, number] => { const [mx, my] = onRadar(this.r, o.x, o.y), dx = ((mx - px) * k) / d, dy = ((my - py) * k) / d; return [dx * Math.cos(turn) - dy * Math.sin(turn), dx * Math.sin(turn) + dy * Math.cos(turn)]; };
-    const view = c.createLinearGradient(0, 0, 0, -half); view.addColorStop(0, 'rgba(255,255,255,.2)'); view.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = view; c.beginPath(); c.moveTo(0, 0); c.lineTo(-half * 0.72, -half); c.lineTo(half * 0.72, -half); c.closePath(); c.fill();
+    const view = c.createLinearGradient(0, 0, 0, -half); view.addColorStop(0, 'rgba(255,255,255,.2)'); view.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = view; c.save(); c.beginPath(); c.arc(0, 0, half, 0, 7); c.clip(); c.rotate(way.own * DEG); c.beginPath(); c.moveTo(0, 0); c.lineTo(-half * 0.72, -half); c.lineTo(half * 0.72, -half); c.closePath(); c.fill(); c.restore();
     const pins = marks.filter((o) => o.kind === 'pin' || o.kind === 'alarm'), fixed = marks.filter((o) => o.kind === 'site' || o.kind === 'bomb'), hot = fixed.some((q) => q.hot);
     for (const o of marks) {
       if (fixed.includes(o) || pins.includes(o)) continue; const [x, y] = place(o); if (Math.hypot(x, y) > half) continue; if (o.kind === 'target') { c.fillStyle = BOMB; c.beginPath(); c.arc(x, y, 2.2, 0, 7); c.fill(); continue; }
-      c.save(); c.translate(x, y); if (o.yaw !== undefined) c.rotate((yaw - o.yaw) * DEG); c.beginPath(); c.arc(0, 0, 3.3, 0, 7); if (o.yaw !== undefined) { c.moveTo(-2.6, -2.6); c.lineTo(0, -6.8); c.lineTo(2.6, -2.6); } c.lineWidth = 2; c.strokeStyle = INK; c.stroke(); c.fillStyle = o.kind === 'foe' ? FOE : SIDES[o.team ?? 0] ?? SIDES[0]!; c.fill(); c.restore();
+      c.save(); c.translate(x, y); if (o.yaw !== undefined) c.rotate((90 - o.yaw + way.map) * DEG); c.beginPath(); c.arc(0, 0, 3.3, 0, 7); if (o.yaw !== undefined) { c.moveTo(-2.6, -2.6); c.lineTo(0, -6.8); c.lineTo(2.6, -2.6); } c.lineWidth = 2; c.strokeStyle = INK; c.stroke(); c.fillStyle = o.kind === 'foe' ? FOE : SIDES[o.team ?? 0] ?? SIDES[0]!; c.fill(); c.restore();
     }
     c.font = "700 12px 'Fira Sans Condensed', sans-serif"; c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const o of fixed) {
@@ -43,6 +43,6 @@ export class Radar {
       for (const [r, colour] of [[SIGN, INK], [SIGN - 2.4, BOMB]] as const) { c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath(); c.fillStyle = colour; c.fill(); }
     }
     for (const o of pins) { const [x, y] = atRim(...place(o), half - PIN), e = o.kind === 'alarm'; c.beginPath(); c.arc(x, y, PIN, 0, 7); c.lineWidth = 4; c.strokeStyle = INK; c.stroke(); c.lineWidth = 2; c.strokeStyle = e ? FOE : LIGHT; c.stroke(); c.beginPath(); c.arc(x, y, 1.9, 0, 7); c.fillStyle = e ? FOE : LIGHT; c.fill(); }
-    c.beginPath(); c.moveTo(0, -7); c.lineTo(5, 5.5); c.lineTo(0, 3); c.lineTo(-5, 5.5); c.closePath(); c.fillStyle = LIGHT; c.strokeStyle = INK; c.lineWidth = 1.6; c.stroke(); c.fill();
+    c.rotate(way.own * DEG); c.beginPath(); c.moveTo(0, -7); c.lineTo(5, 5.5); c.lineTo(0, 3); c.lineTo(-5, 5.5); c.closePath(); c.fillStyle = LIGHT; c.strokeStyle = INK; c.lineWidth = 1.6; c.stroke(); c.fill();
   }
 }

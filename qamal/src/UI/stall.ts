@@ -3,8 +3,10 @@ import { HU_MM } from '../Config/index.ts';
 import type { Fighter } from '../Game/fighter.ts';
 import type { Match } from '../Game/match.ts';
 import type { Loadout, Ware } from '../Game/shop.ts';
+import type { Action } from '../Input/keys.ts';
 import { isWeapon, weapon } from '../Weapons/defs.ts';
 import { button, el, press, put } from './dom.ts';
+import { doing, keyOf } from './keyNames.ts';
 import { nameOf } from './lines.ts';
 import { shape, sign } from './signs.ts';
 import { Digits, mainOf, matesOf, needy, stallOf, tap, type Stall as View, type Tile } from './stallMath.ts';
@@ -19,23 +21,23 @@ export const cash = (n: number): string => `$${n}`;
 export interface StallDeeds { buy(id: Ware): boolean; sell(id: Ware): boolean; /** Buys a gun for somebody of the own side. */ gift(o: Fighter, id: Ware): boolean; /** What the player wants to have in the stall. */ loadout(): Loadout; /** The player needs no more time. */ ready(): void; close(): void; signal(kind: 'press'): void }
 interface Shown { root: HTMLElement; main: HTMLButtonElement; undo: HTMLButtonElement; price: HTMLElement; many: HTMLElement }
 interface Chip { root: HTMLButtonElement; name: HTMLElement; money: HTMLElement; gun: HTMLElement }
-/** Things that are taken all at once, with the key for them. */
-type Lot = 'kit' | 'again'; const KEYS: Readonly<Record<Lot, string>> = { kit: 'F3', again: 'F4' };
+/** Things that are taken all at once. */
+type Lot = 'kit' | 'again';
 
 export class Stall {
-  readonly root = el('section', 'stall'); private deeds: StallDeeds; private touch: boolean; private digits = new Digits(); private view: View | null = null; /** What the page has been built for. */ private built = ''; private next = 0; private m: Match | null = null; /** Who is to have what is bought; null for the player. */ private mate: Fighter | null = null;
+  readonly root = el('section', 'stall'); private deeds: StallDeeds; private touch: boolean; private digits = new Digits(); private view: View | null = null; /** What the page has been built for. */ private built = ''; private next = 0; private m: Match | null = null; /** Who is to have what is bought; null for the player. */ private mate: Fighter | null = null; /** Signs of keys, and what these do. */ private caps: [HTMLElement, Action][] = [];
   private money = el('b', 'cash'); private plan = el('span', 'plan'); private least = el('span', 'least'); private left = el('b', 'left'); private lots: Record<Lot, { root: HTMLButtonElement; word: HTMLElement; cost: HTMLElement }>; private forWord = el('span'); private give: HTMLButtonElement; private mates = el('div', 'mates'); private chips = new Map<Fighter, Chip>(); private go = el('button', 'ready'); private shut = el('button', 'shut', sign('back')); private shelves = el('div', 'shelves'); private tiles = new Map<Ware, Shown>(); private heads: HTMLElement[] = [];
   constructor(deeds: StallDeeds, touch: boolean) {
-    this.deeds = deeds; this.touch = touch; this.root.hidden = true; this.root.setAttribute('role', 'dialog'); const key = (k: string): HTMLElement | null => (touch ? null : el('kbd', '', k));
-    const lot = (w: Lot): Stall['lots'][Lot] => { const word = el('span'), cost = el('b', 'cash'); return { root: el('button', w, key(KEYS[w]), w === 'again' ? sign('again') : null, word, cost), word, cost }; }; this.lots = { kit: lot('kit'), again: lot('again') }; this.give = el('button', 'give', key('G'), sign('people'), this.forWord);
+    this.deeds = deeds; this.touch = touch; this.root.hidden = true; this.root.setAttribute('role', 'dialog'); const key = (a: Action): HTMLElement | null => { if (touch) return null; const e = el('kbd'); this.caps.push([e, a]); return e; };
+    const lot = (w: Lot): Stall['lots'][Lot] => { const word = el('span'), cost = el('b', 'cash'); return { root: el('button', w, key(w), w === 'again' ? sign('again') : null, word, cost), word, cost }; }; this.lots = { kit: lot('kit'), again: lot('again') }; this.give = el('button', 'give', key('drop'), sign('people'), this.forWord);
     for (const [b, act] of [[this.lots.kit.root, () => this.take('kit')], [this.lots.again.root, () => this.take('again')], [this.give, () => this.turnTo(this.mate ? null : this.first())], [this.go, () => deeds.ready()], [this.shut, () => deeds.close()]] as const) { b.type = 'button'; press(b, () => { deeds.signal('press'); act(); }); }
     this.root.append(el('header', '', this.shut, el('div', 'purse', this.money, this.plan, this.least), this.left, this.give, this.mates, this.lots.again.root, this.lots.kit.root, this.go), this.shelves);
   }
   get open(): boolean { return !this.root.hidden; }
   show(m: Match, f: Fighter): void { this.digits.back(); this.mate = null; this.root.hidden = false; this.frame(m, f, 0); }
   hide(): void { this.root.hidden = true; this.view = this.m = this.mate = null; this.next = 0; }
-  /** Another language was chosen. */
-  relabel(): void { this.built = ''; this.chips.clear(); }
+  /** Another language was chosen, or other keys. */
+  relabel(): void { this.built = ''; this.chips.clear(); for (const [e, a] of this.caps) put(e, keyOf(a)); }
 
   /** Call for every picture while it is open; `t` is any clock in seconds. */
   frame(m: Match, f: Fighter, t: number): void {
@@ -79,9 +81,9 @@ export class Stall {
 
   /** Keys while it is open; true when it has used one. Those with which one walks go on to the game. */
   key(code: string): boolean {
-    if (!this.open) return false; this.next = 0; if (code === 'KeyB') { this.deeds.close(); return true; } if (code === 'Escape' || code === 'Backspace') { if (!this.digits.back()) { if (this.mate) this.mate = null; else this.deeds.close(); } return true; }
-    for (const w of ['kit', 'again'] as const) if (code === KEYS[w]) { this.deeds.signal('press'); this.take(w); return true; } if (code === 'KeyG') { const l = this.give.hidden || !this.m ? [] : matesOf(this.m, this.m.me); if (l.length) { this.deeds.signal('press'); this.turnTo(this.mate ? l[(l.indexOf(this.mate) + 1) % l.length]! : this.first()); } return true; }
-    if (code === 'Enter' || code === 'NumpadEnter') { if (this.go.hidden) this.deeds.close(); else this.deeds.ready(); return true; } if (!/^(Digit|Numpad)\d$/.test(code) || !this.view) return false;
-    const id = this.digits.press(code, this.view); this.deeds.signal('press'); if (id) this.tap(id); return true;
+    if (!this.open) return false; this.next = 0; if (/^(Digit|Numpad)\d$/.test(code) && this.view) { const id = this.digits.press(code, this.view); this.deeds.signal('press'); if (id) this.tap(id); return true; }
+    if (code === 'Escape' || code === 'Backspace') { if (!this.digits.back()) { if (this.mate) this.mate = null; else this.deeds.close(); } return true; } if (code === 'Enter' || code === 'NumpadEnter') { if (this.go.hidden) this.deeds.close(); else this.deeds.ready(); return true; }
+    const a = doing(code); if (a === 'stall') { this.deeds.close(); return true; } if (a === 'kit' || a === 'again') { this.deeds.signal('press'); this.take(a); return true; } if (a !== 'drop') return false;
+    const l = this.give.hidden || !this.m ? [] : matesOf(this.m, this.m.me); if (l.length) { this.deeds.signal('press'); this.turnTo(this.mate ? l[(l.indexOf(this.mate) + 1) % l.length]! : this.first()); } return true;
   }
 }

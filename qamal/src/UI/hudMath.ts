@@ -21,6 +21,8 @@ export function cornersOf(g: Pick<Session, 'arms' | 'hp' | 'dead' | 'cone'>, f: 
 export function firstWord(fingers: boolean, m: { siege: unknown; issued: boolean } | null, known: Set<string>): TextKey | null { const key: TextKey = fingers ? 'touchHelp' : !m ? 'rackHint' : m.siege ? 'siegeHint' : m.issued ? 'issuedHint' : 'matchHint'; if (known.has(key)) return null; known.add(key); return key; }
 /** Pixel of the picture of the map for a place in the world. */
 export const onRadar = (r: Pick<RadarImage, 'x0' | 'y0' | 'scale'>, x: number, y: number): [number, number] => [(x - r.x0) / r.scale, (r.y0 - y) / r.scale];
+/** How far the small map and the arrow of whoever looks along `yaw` are turned on it, degrees to the right: either the map turns, and their way is up, or north stays at the top. */
+export const headingOf = (yaw: number, turns: boolean): { map: number; own: number } => (turns ? { map: yaw - 90, own: 0 } : { map: 0, own: 90 - yaw });
 /** Keeps something on a round map: what lies farther from the middle than `r` stands at the rim, in the same direction. */
 export const atRim = (x: number, y: number, r: number): [number, number] => { const k = Math.max(1, Math.hypot(x, y) / r); return [x / k, y / k]; };
 /** What somebody has just paid and earned. */

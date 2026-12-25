@@ -3,33 +3,39 @@
  * knows about the browser, so it can be driven by tests as well.
  */
 import { CAM } from '../Config/index.ts';
-import { clamp } from '../Physics/vec.ts';
+import { clamp, DEG, lerp } from '../Physics/vec.ts';
 import { codeOf, KIND } from '../Weapons/arms.ts';
 import { SLOT, weapon } from '../Weapons/defs.ts';
 import { B } from './buttons.ts';
+import { USUAL_KEYS, type Action, type Keys } from './keys.ts';
 
-/** Keys are named by their place (KeyboardEvent.code), so they work with every keyboard layout. */
-export const BINDINGS: Readonly<Record<string, number>> = {
-  KeyW: B.FWD, KeyS: B.BACK, KeyA: B.LEFT, KeyD: B.RIGHT, ArrowUp: B.FWD, ArrowDown: B.BACK, ArrowLeft: B.LEFT, ArrowRight: B.RIGHT,
-  Space: B.JUMP, ControlLeft: B.DUCK, KeyC: B.DUCK, ShiftLeft: B.WALK, Mouse0: B.FIRE, Mouse2: B.ALT, KeyR: B.RELOAD, KeyE: B.USE, KeyF: B.INSPECT, KeyG: B.DROP, KeyZ: B.MARK, Mouse1: B.MARK,
-};
-const SLOTS: Readonly<Record<string, number>> = { Digit1: 1, Digit2: 2, Digit3: 3, Numpad1: 1, Numpad2: 2, Numpad3: 3, Digit4: SLOT.UTILITY, Numpad4: SLOT.UTILITY, Digit6: codeOf(weapon('he')), Digit7: codeOf(weapon('flash')), Digit8: codeOf(weapon('smoke')), Digit9: codeOf(weapon('decoy')), Numpad9: codeOf(weapon('decoy')) };
+/** What the simulation does as long as a key is held, and what a key takes in hand. All other actions belong to the display. */
+const HELD: Partial<Record<Action, number>> = { fwd: B.FWD, back: B.BACK, left: B.LEFT, right: B.RIGHT, jump: B.JUMP, duck: B.DUCK, walk: B.WALK, fire: B.FIRE, aim: B.ALT, reload: B.RELOAD, use: B.USE, inspect: B.INSPECT, drop: B.DROP, mark: B.MARK };
+const SLOTS: Partial<Record<Action, number>> = { gun: 1, pistol: 2, blade: 3, nade: SLOT.UTILITY, he: codeOf(weapon('he')), flash: codeOf(weapon('flash')), smoke: codeOf(weapon('smoke')), decoy: codeOf(weapon('decoy')) };
 /** Each side has a fire of its own; one key takes whichever there is. */
 const FIRES = [codeOf(weapon('molotov')), codeOf(weapon('incendiary'))];
 /** Some systems report a jump of the pointer when the window takes it; no hand moves this far between two events. */
 const WILD = 1200;
 
+/** Share of the usual turning speed: as much slower as the picture is larger, and behind a scope (`scope` 0..1) what the player likes of that. */
+export const paceOf = (fov: number, scope: number, likes: number): number => (Math.tan((fov / 2) * DEG) / Math.tan((CAM.fovVertical / 2) * DEG)) * lerp(1, likes, scope);
+
+const means = (k: Keys): Map<string, Action> => new Map((Object.keys(k) as Action[]).flatMap((a) => k[a].map((c): [string, Action] => [c, a])));
+
 export interface TickInput { buttons: number; pressed: number; select: number | null }
 
 export class Controls {
-  yaw = 90; pitch = 0; sensitivity = 2; invertY = false; /** Share of the usual turning speed, below 1 while looking through a scope. */ zoom = 1; /** As long as this is set, movements of the hand go there and do not turn the view. */ turns: ((dx: number, dy: number) => void) | null = null;
+  yaw = 90; pitch = 0; sensitivity = 2; /** Share of it behind a scope. */ scoped = 1; invertY = false; /** Share of the usual turning speed, below 1 while looking through a scope. */ zoom = 1; /** As long as this is set, movements of the hand go there and do not turn the view. */ turns: ((dx: number, dy: number) => void) | null = null;
   /** What can be taken in hand, what is there now and what was before: slots, and a number of its own for each kind of grenade. Kept up to date by the game. */ slots: readonly number[] = [1, 2, 3]; slot = 1; lastSlot = 2;
-  private held = new Set<string>(); private touch = 0; private way = 0; private tapped = 0; private want: number | null = null;
+  private held = new Set<string>(); private touch = 0; private way = 0; private tapped = 0; private want: number | null = null; private chosen: Keys = USUAL_KEYS; private does = means(USUAL_KEYS);
+  /** The keys that the player has chosen. */
+  get keys(): Keys { return this.chosen; }
+  set keys(k: Keys) { if (k === this.chosen) return; this.clear(); this.chosen = k; this.does = means(k); }
 
   /** A key or mouse button goes down. True when the game uses it. */
   down(code: string): boolean {
-    if (code === 'KeyQ') { if (!this.held.has(code)) this.want = this.lastSlot; this.held.add(code); return true; } const slot = SLOTS[code]; if (slot) { this.want = slot; return true; } if (code === 'Digit0' || code === 'Numpad0') { this.want = FIRES.find((s) => this.slots.includes(s)) ?? null; return true; }
-    const b = BINDINGS[code]; if (b === undefined) return false; if (!this.held.has(code)) { if (!(this.buttons & b)) this.tapped |= b; this.held.add(code); } return true;
+    const a = this.does.get(code); if (!a) return false; if (a === 'last') { if (!this.held.has(code)) this.want = this.lastSlot; this.held.add(code); return true; } const slot = SLOTS[a]; if (slot) { this.want = slot; return true; } if (a === 'burn') { this.want = FIRES.find((s) => this.slots.includes(s)) ?? null; return true; }
+    const b = HELD[a]; if (b === undefined) return false; if (!this.held.has(code)) { if (!(this.buttons & b)) this.tapped |= b; this.held.add(code); } return true;
   }
   up(code: string): void { this.held.delete(code); }
   /** A button on the screen. */
@@ -48,7 +54,7 @@ export class Controls {
   }
   /** Lets go of everything, for a pause or when another window takes over. */
   clear(): void { this.held.clear(); this.touch = this.way = this.tapped = 0; this.want = null; }
-  get buttons(): number { let b = this.touch | this.way; for (const c of this.held) b |= BINDINGS[c] ?? 0; return b; }
+  get buttons(): number { let b = this.touch | this.way; for (const c of this.held) b |= HELD[this.does.get(c)!] ?? 0; return b; }
   /** Input of one tick. A tap shorter than a tick still counts. */
   take(): TickInput { const pressed = this.tapped, select = this.want; this.tapped = 0; this.want = null; return { buttons: this.buttons | pressed, pressed, select }; }
 }

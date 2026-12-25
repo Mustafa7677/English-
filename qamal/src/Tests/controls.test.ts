@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { B } from '../Input/buttons.ts';
-import { Controls } from '../Input/controls.ts';
+import { Controls, paceOf } from '../Input/controls.ts';
 import { Ticker } from '../Client/ticker.ts';
 import { CAM, DT } from '../Config/index.ts';
 import { KIND } from '../Weapons/arms.ts';
@@ -27,6 +27,7 @@ describe('controls', () => {
     const c = new Controls(); c.yaw = 0; c.sensitivity = 2; c.look(100, 50); expect(c.yaw).toBeCloseTo(-100 * 2 * CAM.mouseYawPerCount, 9); expect(c.pitch).toBeCloseTo(50 * 2 * CAM.mouseYawPerCount, 9); c.look(0, 1e5); c.look(0, 1e5); c.look(0, 1e5); for (let i = 0; i < 60; i++) c.look(0, 300); expect(c.pitch).toBe(CAM.pitchLimit); c.invertY = true; for (let i = 0; i < 99; i++) c.look(0, 300); expect(c.pitch).toBe(-CAM.pitchLimit);
   });
   it('turns slower through a scope', () => { const c = new Controls(); c.yaw = 0; c.zoom = 0.25; c.look(-100, 0); expect(c.yaw).toBeCloseTo(100 * c.sensitivity * CAM.mouseYawPerCount * 0.25, 9); });
+  it('turns through a scope as much slower as it magnifies, and then as the player likes it', () => { const wide = CAM.fovVertical; expect(paceOf(wide, 0, 0.5)).toBeCloseTo(1, 9); const near = paceOf(15, 1, 1); expect(near).toBeLessThan(0.3); expect(paceOf(15, 1, 0.5)).toBeCloseTo(near / 2, 9); expect(paceOf(15, 1, 2)).toBeCloseTo(near * 2, 9); expect(paceOf(wide, 0, 2), 'without a scope nothing changes').toBeCloseTo(1, 9); });
   it('ignores single jumps of the pointer that no hand can do', () => { const c = new Controls(); c.yaw = 10; c.look(2400, 0); expect(c.yaw).toBe(10); });
   it('keeps the yaw within one turn', () => { const c = new Controls(); for (let i = 0; i < 400; i++) c.look(-200, 0); expect(Math.abs(c.yaw)).toBeLessThanOrEqual(180); });
   it('forgets everything when the window loses the focus', () => { const c = new Controls(); c.down('KeyW'); c.down('Mouse0'); c.clear(); expect(c.take()).toEqual({ buttons: 0, pressed: 0, select: null }); });

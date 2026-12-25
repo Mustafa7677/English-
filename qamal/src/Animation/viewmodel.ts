@@ -37,6 +37,7 @@ export class ViewModel {
   id = ''; clip: Clip = idleClip(true); time = 0; rate = 1; private loop = false; private hasLeft = true;
   /** Resting place adjustments from the player's settings (forward, left, up). */
   offset: [number, number, number] = [0, 0, 0];
+  /** Share of the usual swinging. */ swing = 1;
   onEvent: ((name: string) => void) | null = null; onDone: (() => void) | null = null;
   readonly gun = new Xf(); readonly hands = { r: { xf: new Xf(), pose: newPose(), show: true }, l: { xf: new Xf(), pose: newPose(), show: true } };
   readonly parts = new Map<string, { xf: Xf; show: boolean }>();
@@ -74,10 +75,10 @@ export class ViewModel {
     if (t1 >= 1) { if (this.loop) { this.time %= this.clip.dur; t1 = this.time / this.clip.dur; } else { if (t0 < 1) { const d = this.onDone; this.onDone = null; d?.(); if (this.time / this.clip.dur < 1) t1 = this.time / this.clip.dur; } t1 = Math.min(1, t1); } }
     // ---- living layers
     if (Number.isNaN(this.lastYaw)) { this.lastYaw = i.yaw; this.lastPitch = i.pitch; }
-    let dy = i.yaw - this.lastYaw; dy -= Math.round(dy / 360) * 360; const dp = i.pitch - this.lastPitch; this.lastYaw = i.yaw; this.lastPitch = i.pitch; const calm = 1 - i.scope * 0.8, lim = (x: number, m: number): number => Math.max(-m, Math.min(m, x)), rate = dt > 0 ? 1 / dt : 0;
+    let dy = i.yaw - this.lastYaw; dy -= Math.round(dy / 360) * 360; const dp = i.pitch - this.lastPitch; this.lastYaw = i.yaw; this.lastPitch = i.pitch; const calm = (1 - i.scope * 0.8) * this.swing, lim = (x: number, m: number): number => Math.max(-m, Math.min(m, x)), rate = dt > 0 ? 1 / dt : 0;
     const sy = this.sway.y.step(dt, lim(-dy * rate * 0.0052, 1.25)) * calm, sp = this.sway.p.step(dt, lim(dp * rate * 0.0052, 1.0)) * calm, sr = this.sway.roll.step(dt, lim(-dy * rate * 0.018, 4)) * calm;
     if (i.grounded && !this.wasGrounded) this.land.v -= lim(-this.lastVz * 0.055, 26); this.wasGrounded = i.grounded; this.lastVz = i.vz;
-    const land = this.land.step(dt), air = this.air.step(dt, i.grounded ? 0 : lim(-i.vz * 0.0022, 0.8)), tilt = this.tilt.step(dt, lim(-i.vl / 250, 1.2) * 2.2);
+    const land = this.land.step(dt) * this.swing, air = this.air.step(dt, i.grounded ? 0 : lim(-i.vz * 0.0022, 0.8)) * this.swing, tilt = this.tilt.step(dt, lim(-i.vl / 250, 1.2) * 2.2) * this.swing;
     this.breathe += dt; this.bobAmt += ((i.grounded ? i.stride : 0) - this.bobAmt) * damp(9, dt); const w = i.phase * Math.PI * 2, bob = this.bobAmt * calm, by = Math.sin(w) * 0.34 * bob, bz = -Math.abs(Math.cos(w)) * 0.3 * bob + 0.15 * bob, br = Math.sin(this.breathe * 1.35), br2 = Math.sin(this.breathe * 0.81 + 1.3);
     const R = this.rec, rx = R.x.step(dt), rz = R.z.step(dt), rp = R.pitch.step(dt), rr = R.roll.step(dt), ry = R.yaw.step(dt);
     // ---- weapon

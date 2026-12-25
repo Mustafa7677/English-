@@ -25,10 +25,10 @@ export interface Half { team: number; wins: number; up: number; tags: Tag[] }
 export interface Plate { round: number; stage: Stage; time: string; short: boolean; site: SiteId | null; word: TextKey; of: string | number; calm: boolean; halves: [Half, Half] }
 /** Seconds that count as the last ones. */
 const LAST = 10;
-export function plateOf(m: Field, s: Siege): Plate {
+export function plateOf(m: Field, s: Siege, digits = true): Plate {
   const half = (team: number): Half => { const own = team === m.me.team, l = m.all.filter((f) => f.team === team).sort((a, b) => Number(b === m.me) - Number(a === m.me) || a.id - b.id); return { team, wins: s.wins[team - 1]!, up: l.filter((f) => f.dead <= 0).length, tags: l.map((f) => ({ id: f.id, name: f.name, me: f === m.me, up: f.dead <= 0, hp: own ? Math.ceil(f.hp) : null, bomb: own && s.bomb.by === f, tools: own && f.tools })) }; };
   const site = s.stage === 'ticking' ? s.bomb.site : null, warm = s.stage === 'warm', { rest } = s;
-  return { round: s.round, stage: s.stage, time: clock(rest ? rest.left : s.left), word: site ? 'bombAt' : warm ? 'warmUp' : rest ? 'timeout' : 'round', of: site ?? (warm || rest ? '' : s.round), calm: warm || s.still, short: (s.stage === 'hunt' || s.stage === 'ticking') && s.left <= LAST, site, halves: [half(DEFEND), half(ATTACK)] };
+  return { round: s.round, stage: s.stage, time: site && !digits ? '' : clock(rest ? rest.left : s.left), word: site ? 'bombAt' : warm ? 'warmUp' : rest ? 'timeout' : 'round', of: site ?? (warm || rest ? '' : s.round), calm: warm || s.still, short: (s.stage === 'hunt' || (s.stage === 'ticking' && digits)) && s.left <= LAST, site, halves: [half(DEFEND), half(ATTACK)] };
 }
 
 /** Seconds for which nothing covers the picture when the bomb goes off. */

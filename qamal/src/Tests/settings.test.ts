@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, guessQuality, Memory, repair, rulesOf, Way } from '../Client/settings.ts';
+import { DEFAULTS, guessQuality, Memory, RANGE, repair, rulesOf, Way } from '../Client/settings.ts';
 import { finest, Pace } from '../Client/pace.ts';
 import { exchange, USUAL } from '../Game/shop.ts';
 import { MAP_IDS } from '../Maps/registry.ts';
+import { USUAL_CROSS } from '../UI/crossMath.ts';
 import { say, setLanguage, TEXT } from '../UI/text.ts';
 
 describe('settings', () => {
@@ -23,6 +24,10 @@ describe('settings', () => {
   it('remember the town, as long as there is one of that name', () => { expect(DEFAULTS.map).toBe('sarai'); expect(MAP_IDS.length).toBeGreaterThan(1); for (const map of MAP_IDS) expect(repair({ map }).map).toBe(map); for (const map of ['atlantis', '', 5, null, {}, 'toString', '__proto__']) expect(repair({ map }).map, String(map)).toBe('sarai'); });
   it('remember where the buttons for fingers were put, and how large they are', () => { const pad = { size: 1.2, wide: { fire: [-20, -30.5, 1.5] }, tall: {} }; expect(repair({ pad }).pad).toEqual(pad); for (const bad of ['left', null, [], 3]) expect(repair({ pad: bad }).pad).toEqual(DEFAULTS.pad); expect(repair(null).pad, 'everybody has their own').not.toBe(repair(null).pad); });
   it('remember what stands in the stall, for each side, and mend it when it is broken', () => { expect(DEFAULTS.loadout).toEqual(USUAL); const loadout = exchange(USUAL, 1, 'mid', USUAL[1]!.mid[0]!, USUAL[1]!.mid.at(-1)!); expect(repair(JSON.parse(JSON.stringify({ ...DEFAULTS, loadout }))).loadout).toEqual(loadout); for (const bad of ['x', null, [], 3, { 1: { mid: 5 } }]) expect(repair({ loadout: bad }).loadout).toEqual(USUAL); });
+  it('remember the crosshair, and mend it when it is broken', () => { expect(DEFAULTS.cross).toEqual(USUAL_CROSS); const cross = { ...USUAL_CROSS, colour: 'cyan' as const, size: 0.6, moves: false }; expect(repair({ cross }).cross).toEqual(cross); for (const bad of ['x', null, [], 3, { size: {} }]) expect(repair({ cross: bad }).cross).toEqual(USUAL_CROSS); });
+  it('remember how one looks through a scope, holds the weapon and reads the display', () => {
+    const own = { scoped: 0.6, hand: 'left' as const, calm: true, turns: false, digits: false }; expect(repair(own)).toEqual({ ...DEFAULTS, ...own }); expect(repair({ scoped: 40, hand: 'both', calm: 1, turns: 'no', digits: null })).toEqual({ ...DEFAULTS, scoped: RANGE.scoped[1] }); expect([DEFAULTS.scoped, DEFAULTS.hand, DEFAULTS.calm, DEFAULTS.turns, DEFAULTS.digits]).toEqual([1, 'right', false, true, true]);
+  });
   it('are kept in the browser, and live without it where storing is forbidden', () => {
     const box = new Map<string, string>(), m = new Memory(() => ({ getItem: (k) => box.get(k) ?? null, setItem: (k, v) => { box.set(k, v); } })); m.save({ ...DEFAULTS, master: 0.25 }); expect(m.load().master).toBe(0.25); box.forEach((_, k) => box.set(k, '{broken')); expect(m.load()).toEqual(DEFAULTS);
     const no = new Memory(() => { throw new Error('SecurityError'); }); expect(no.load()).toEqual(DEFAULTS); expect(() => no.save(DEFAULTS)).not.toThrow();

@@ -10,8 +10,8 @@ import { Practice } from '../Game/practice.ts';
 import type { GameEvent, Session, Stage } from '../Game/session.ts';
 import { SHELVES } from '../Game/shop.ts';
 import { B } from '../Input/buttons.ts';
-import type { Controls } from '../Input/controls.ts';
-import { DEG, dist, smooth, v3, type V3 } from '../Physics/vec.ts';
+import { paceOf, type Controls } from '../Input/controls.ts';
+import { dist, smooth, v3, type V3 } from '../Physics/vec.ts';
 import { AirView } from '../Rendering/airView.ts';
 import { BombView } from '../Rendering/bombView.ts';
 import { DummyView } from '../Rendering/dummyView.ts';
@@ -132,7 +132,7 @@ export class Client implements Stage {
   advance(dt: number): void {
     if (!this.paused) for (let n = this.ticker.advance(dt); n > 0; n--) this.tick();
     const c = this.controls, { alpha } = this.ticker, step = (this.step = this.paused ? 0 : dt); this.watch.think(step); const f = this.watch.seat; this.first.sit(f, f ? this.crowd.handsOf(f) : undefined); this.crowd.hidden = f;
-    const v = f ? this.crowd.look(f, alpha) : this.helper?.shown(c, alpha) ?? c, cam = this.first.frame(v.yaw, v.pitch, alpha, step), q = this.first.quake; if (this.watch.frame(cam, c, alpha, step)) { cam.x += q.x; cam.y += q.y; cam.z += q.z; cam.roll += q.roll; } c.zoom = Math.tan((cam.fov / 2) * DEG) / Math.tan((CAM.fovVertical / 2) * DEG); this.crowd.draw(cam, alpha, step, this.g.aspect); this.fx.frame(step); this.sound.frame(dt); this.since += step;
+    const v = f ? this.crowd.look(f, alpha) : this.helper?.shown(c, alpha) ?? c, cam = this.first.frame(v.yaw, v.pitch, alpha, step), q = this.first.quake; if (this.watch.frame(cam, c, alpha, step)) { cam.x += q.x; cam.y += q.y; cam.z += q.z; cam.roll += q.roll; } c.zoom = paceOf(cam.fov, this.first.scope, c.scoped); this.crowd.draw(cam, alpha, step, this.g.aspect); this.fx.frame(step); this.sound.frame(dt); this.since += step;
   }
   /** The bomb, what lies about, grenades, smoke, fire and all small things that fly. */
   private hang(cam: V3): void { const { alpha } = this.ticker; this.bomb.update(cam, this.step); this.lying.update(cam, alpha); this.airy.update(cam, alpha, this.step); const veil = this.airy.veil(cam); const { flame } = this.first, { rags } = this.airy; if (flame) rags.push({ p: flame, k: 1 }); this.fire.update(rags, veil); this.fx.draw(veil); }

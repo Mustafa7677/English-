@@ -2,6 +2,7 @@
 import { BrowserInput } from '../Input/browser.ts';
 import { B } from '../Input/buttons.ts';
 import { Controls } from '../Input/controls.ts';
+import { ACTIONS, actionOf } from '../Input/keys.ts';
 import { GameRenderer, QUALITY, type QualityName } from '../Rendering/renderer.ts';
 import { Helper } from '../Game/helper.ts';
 import { kitOf } from '../Game/kit.ts';
@@ -13,6 +14,7 @@ import { hosted, invitation, meet, ownAddress } from '../Net/rooms.ts';
 import { Arranger } from '../UI/arrange.ts';
 import { calm, el } from '../UI/dom.ts';
 import { Hud, type HudDeeds } from '../UI/hud.ts';
+import { setKeys } from '../UI/keyNames.ts';
 import { Loading } from '../UI/loading.ts';
 import { Menu, type Hall, type Page } from '../UI/menu.ts';
 import { askOf, type Ask } from '../UI/siegeMath.ts';
@@ -51,9 +53,9 @@ export class App {
     const deeds = {
       play: () => void this.play(), fight: () => void this.fight(), pick: (side: number) => this.pick(side), stand: (side: number) => { const m = this.hall?.match; if (m) m.side = side; }, leave: () => this.home(), now: () => (this.client?.match ? 'match' as const : 'practice' as const), again: () => { this.client?.game.restart(); void this.play(); }, take: (id: string) => this.take(id), issued: () => !!this.client?.match?.issued, change: (c: Partial<Settings>) => this.change(c), side: () => { const m = this.client?.match; return m?.siege ? { team: m.me.team, other: m.me.wish > 0 && m.me.wish !== m.me.team, turn: () => { m.me.wish = m.me.wish > 0 && m.me.wish !== m.me.team ? m.me.team : 3 - m.me.team; } } : null; }, rest: () => { const m = this.client?.match, s = m?.siege; return m && s && s.stage !== 'warm' && m.phase === 'play' ? { left: s.rests[m.me.team - 1] ?? 0, asked: m.me.asks, alone: !m.takers.some((f) => f !== m.me && f.team === m.me.team), turn: () => { m.me.asks = !m.me.asks; } } : null; }, apply: () => void this.load(), reload: () => location.reload(), full: () => this.wide(), isFull: () => !!document.fullscreenElement, canFull: () => (this.touch || document.fullscreenEnabled) && !own(), town: () => this.town, travel: (id: string, back: Page) => void this.choose(id, back), meet: (code: string | null, mine: boolean) => void (code === null && mine ? this.open() : this.meet(code, mine)), part: () => { this.part(); this.menu.show('friend'); }, hall: () => this.look(), share: ownAddress() ? () => this.share() : null, invite: invitation, signed: () => this.signed, signIn: (n: string, w: string) => this.signIn(n, w), signOut: () => { this.change({ ticket: '' }); this.lend(false); }, signal: (k: 'press' | 'hover') => this.client?.sound.signal(k), arrange: (on: boolean) => this.arrange(on),
     };
-    this.menu = new Menu(s, deeds, this.touch); this.input = new BrowserInput(window, document, this.stage, this.controls); if (s.ticket) void holds(s.ticket).then((yes) => { if (!yes) this.change({ ticket: '' }); this.lend(yes); }, () => {}); this.input.onStop = () => this.pause(); this.input.onKey = (k) => { const { hud } = this; if (hud?.stall.open) return hud.stall.key(k); if (hud?.talk.key(k)) return true; if (k === 'KeyX') return !!hud?.talk.show(); if (k === 'KeyY' || k === 'KeyU') return !!hud?.talk.write(k === 'KeyY'); if (k === 'Enter' || k === 'NumpadEnter') return this.agree('ready'); if (k === 'F1') return this.agree('rest'); if (k === 'F3' || k === 'F4') { const m = this.client?.match; if (!hud || !m?.siege?.sells(m.me)) return false; hud.stall.quick(m, k === 'F3' ? 'kit' : 'again'); return true; } if (k !== 'KeyB') return false; if (this.client?.match?.siege) this.stall(true); else this.rack(); return true; }; this.input.onUp = (k) => { if (k === 'KeyX') this.hud?.talk.shut(true); }; this.input.onTable = (on) => { if (this.hud) this.hud.match.table = on; }; root.append(this.stage, this.menu.root, this.loading.root); this.change({});
+    this.menu = new Menu(s, deeds, this.touch); this.input = new BrowserInput(window, document, this.stage, this.controls); if (s.ticket) void holds(s.ticket).then((yes) => { if (!yes) this.change({ ticket: '' }); this.lend(yes); }, () => {}); this.input.onStop = () => this.pause(); this.input.onKey = (k) => this.key(k); this.input.onUp = (k) => { if (actionOf(this.controls.keys, k) === 'words') this.hud?.talk.shut(true); }; this.input.onTable = (on) => { if (this.hud) this.hud.match.table = on; }; root.append(this.stage, this.menu.root, this.loading.root); this.change({});
     addEventListener('resize', () => this.fit()); addEventListener('pointerdown', () => this.client?.sound.start(), true); addEventListener('keydown', () => this.client?.sound.start(), true); document.addEventListener('visibilitychange', () => this.client?.sound.sleep(document.hidden)); addEventListener('pagehide', (e) => { if (!e.persisted) this.hall?.match?.leave(); }); addEventListener('hashchange', () => this.follow()); addEventListener('beforeunload', (e) => { if (this.mode === 'play' && !this.touch) e.preventDefault(); });
-    document.addEventListener('fullscreenchange', () => { const k = (navigator as { keyboard?: KeyboardLock }).keyboard, on = !!document.fullscreenElement; this.input.keysLocked = false; if (on) k?.lock?.(['ControlLeft', 'KeyW', 'KeyS', 'KeyD', 'KeyR', 'KeyC', 'KeyF', 'KeyE', 'KeyG', 'KeyA', 'KeyQ']).then(() => { this.input.keysLocked = true; }, () => {}); else k?.unlock?.(); this.menu.widened(); });
+    document.addEventListener('fullscreenchange', () => { this.guard(); this.menu.widened(); });
   }
 
   /** The town that is there. */
@@ -184,6 +186,19 @@ export class App {
     if (pad) { pad.reset(); this.controls.clear(); pad.root.hidden = on; } else void this.input.free(on);
   }
   /** The player needs no more time before the match, before a round or in the break, or a timeout suits them. False when nobody waits for that. */
+  /** Keys that belong to the display and not to the simulation. */
+  private key(code: string): boolean {
+    const { hud } = this, m = this.client?.match, a = actionOf(this.controls.keys, code); if (!hud) return false; if (hud.stall.open) return hud.stall.key(code); if (hud.talk.key(code)) return true;
+    switch (a) {
+      case 'words': return hud.talk.show(); case 'all': case 'own': return hud.talk.write(a === 'all'); case 'ready': case 'rest': return this.agree(a);
+      case 'kit': case 'again': if (!m?.siege?.sells(m.me)) return false; hud.stall.quick(m, a); return true;
+      case 'stall': if (m?.siege) this.stall(true); else this.rack(); return true;
+      case 'hand': this.change({ hand: this.settings.hand === 'left' ? 'right' : 'left' }); return true;
+      default: return false;
+    }
+  }
+  /** In full screen a browser may leave keys such as Ctrl+W to the game. */
+  private guard(): void { const k = (navigator as { keyboard?: KeyboardLock }).keyboard; this.input.keysLocked = false; if (!document.fullscreenElement) k?.unlock?.(); else void k?.lock?.([...new Set(['ControlLeft', ...ACTIONS.flatMap((a) => this.controls.keys[a])])].filter((c) => !/^(Mouse|Alt|Tab)/.test(c))).then(() => { this.input.keysLocked = true; }, () => {}); }
   private agree(what: Ask['what']): boolean { const m = this.client?.match, s = m?.siege; if (!m || !s) return false; if (what === 'rest') { if (askOf(s, m)?.what !== 'rest') return false; m.me.asks = true; } else { if (!(s.still || s.stage === 'warm') || m.me.ready) return false; m.me.ready = true; } this.client!.sound.signal('press'); return true; }
   /** What fingers could do in a match. */
   private task(c: Client): Task | null {
@@ -199,7 +214,7 @@ export class App {
   private lend(on: boolean): void { this.signed = on; if (this.client) this.client.helper = on ? new Helper(crypto.getRandomValues(new Uint32Array(1))[0]! & 0x7fffffff) : null; }
   /** Takes over new settings and keeps them. */
   private change(n: Partial<Settings>): void {
-    const s = Object.assign(this.settings, n), c = this.client; this.memory.save(s); this.controls.sensitivity = s.sensitivity; this.controls.invertY = s.invertY; if (this.hud) this.hud.counts = s.rate; if (n.pad) this.pad?.arrange(s.pad); if (c) { c.sound.levels = { master: s.master, effects: s.effects, ambience: s.ambience }; if (n.brightness !== undefined || !Object.keys(n).length) { c.g.setBrightness(s.brightness); if (this.mode === 'pause') c.draw(); } }
+    const s = Object.assign(this.settings, n), c = this.client; this.memory.save(s); this.controls.sensitivity = s.sensitivity; this.controls.scoped = s.scoped; this.controls.invertY = s.invertY; if (this.controls.keys !== s.keys) { this.controls.keys = s.keys; setKeys(s.keys); if (document.fullscreenElement) this.guard(); } this.hud?.dress(s); if (n.pad) this.pad?.arrange(s.pad); if (c) { c.sound.levels = { master: s.master, effects: s.effects, ambience: s.ambience }; c.first.calm = s.calm; c.first.hold(s.hand === 'left', this.mode === 'play'); if (n.brightness !== undefined || !Object.keys(n).length) c.g.setBrightness(s.brightness); if (this.mode === 'pause' && (n.brightness !== undefined || n.hand)) c.draw(); }
   }
   /** Between which limits the pace looks for the best picture. A phone begins below its best. */
   private grain(): void { const [least, most] = finest(this.quality, innerWidth, innerHeight, devicePixelRatio || 1); this.pace.range(least, most, this.touch ? least + (most - least) * 0.6 : most); }
