@@ -36,9 +36,10 @@ export function boardOf(m: Match): Board | null {
 export interface Named { name: string; team: number; me: boolean }
 /** `before`: signs before the one who did it, `signs`: after the weapon. Without a weapon it was the height. */
 export interface FallLine { by: Named | null; aid: Named | null; w: string | null; before: SignName[]; signs: SignName[]; who: Named; /** The player has done it, or has fallen. */ tone: 'did' | 'fell' | '' }
-export function fallOf(e: Extract<GameEvent, { type: 'kill' }>, me: Fighter): FallLine {
+/** `brief`: where there is little room, who has helped is named only when it was the player. */
+export function fallOf(e: Extract<GameEvent, { type: 'kill' }>, me: Fighter, brief = false): FallLine {
   const named = (f: Fighter | null): Named | null => f && { name: f.name, team: f.team, me: f === me }, by = e.by === e.who ? null : e.by;
-  return { by: named(by), aid: named(e.aid), w: e.w?.id ?? null, before: e.how & HOW.BLIND ? ['blind'] : [], signs: [...(e.how & HOW.BARE ? ['bare' as const] : []), ...(e.how & HOW.SMOKE ? ['smoke' as const] : []), ...(e.how & HOW.WALL ? ['wall' as const] : []), ...(e.head ? ['head' as const] : [])], who: named(e.who)!, tone: e.who === me ? 'fell' : by === me || e.aid === me ? 'did' : '' };
+  return { by: named(by), aid: named(brief && e.aid !== me ? null : e.aid), w: e.w?.id ?? null, before: e.how & HOW.BLIND ? ['blind'] : [], signs: [...(e.how & HOW.BARE ? ['bare' as const] : []), ...(e.how & HOW.SMOKE ? ['smoke' as const] : []), ...(e.how & HOW.WALL ? ['wall' as const] : []), ...(e.head ? ['head' as const] : [])], who: named(e.who)!, tone: e.who === me ? 'fell' : by === me || e.aid === me ? 'did' : '' };
 }
 /** Health that the player has taken from somebody and with how many hits, and the other way round. */
 export interface Sums { given: number; hits: number; taken: number; blows: number }

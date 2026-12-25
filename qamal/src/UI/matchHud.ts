@@ -24,6 +24,8 @@ import { nameFor, say, times } from './text.ts';
 
 /** Seconds for which a line about a fall stays, how many lines there are, and for how long a shot betrays a place. */
 const LINE = 5.5, LINES = 4, LOUD = 1.4;
+/** A touch screen lower than this is that of a phone, CSS pixels. */
+const PHONE = 500;
 /** Seconds after a fall until it is told who has brought it about, and for how long, when one is out until the next round. */
 const SOON = 0.4, REPORT = 7;
 /** Up to here people of the own side have a name over their head, farther away a dot; HU. */
@@ -42,7 +44,7 @@ export class MatchHud {
   on(e: GameEvent, m: Match): void {
     switch (e.type) {
       case 'person': if (e.e.type === 'shot') this.loud.set(e.who, this.t); break;
-      case 'kill': { const l = fallOf(e, m.me); this.line(l); if (e.who === m.me) { const f = { l, f: e.by, w: e.w }; this.lost = m.me.kills < this.kills; this.fall = { ...f, from: this.t + (endOf(f, m.me) === 'bombedYou' ? SHOW : SOON) }; this.back = -1; } else if (e.by === m.me && !m.siege) this.tell(say('downed', nameOf(e.who))); break; }
+      case 'kill': { const l = fallOf(e, m.me, this.fingers && Math.min(glass.w, glass.h) < PHONE); this.line(l); if (e.who === m.me) { const f = { l, f: e.by, w: e.w }; this.lost = m.me.kills < this.kills; this.fall = { ...f, from: this.t + (endOf(f, m.me) === 'bombedYou' ? SHOW : SOON) }; this.back = -1; } else if (e.by === m.me && !m.siege) this.tell(say('downed', nameOf(e.who))); break; }
       case 'hurt': if (e.from) this.wound(woundAt(this.c.controls.yaw, m.player.pos, e.from), e.amount); break;
       case 'spawn': this.fall = null; break;
       case 'hit': { const o = e.mate && m.all.find((f) => f.id === e.id); if (o) this.tell(e.killed ? say('mateDown', nameOf(o), cash(MONEY.mateFell)) : say('mateHit', nameOf(o)), e.killed ? 3 : 1.7); break; }
