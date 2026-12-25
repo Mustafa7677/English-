@@ -4,7 +4,7 @@ import { area, el, finger, press } from './dom.ts';
 import { percent, say, type TextKey } from './text.ts';
 import type { TouchPad } from './touch.ts';
 
-const NAMES: Record<Part, TextKey> = { stick: 'keyMove', fire: 'keyFire', aim: 'keyAim', jump: 'keyJump', duck: 'keyDuck', reload: 'keyReload', swap: 'keyWeapon', nade: 'keyGrenade', use: 'keyUse', inspect: 'keyInspect', pause: 'keyPause', rack: 'rack' };
+const NAMES: Record<Part, TextKey> = { stick: 'keyMove', fire: 'keyFire', aim: 'keyAim', jump: 'keyJump', duck: 'keyDuck', reload: 'keyReload', swap: 'keyWeapon', nade: 'keyGrenade', use: 'keyUse', inspect: 'keyInspect', pause: 'keyPause', rack: 'rack', talk: 'keyTalk' };
 /** Pixels by which a finger trembles without wanting to move anything. */
 const STILL = 5;
 

@@ -2,7 +2,7 @@
 import { clamp } from '../Physics/vec.ts';
 
 /** Everything that can be moved. The button that lays the bomb down is never there together with the one that plants it, so it goes along with that. */
-export const PARTS = ['stick', 'fire', 'aim', 'jump', 'duck', 'reload', 'swap', 'nade', 'use', 'inspect', 'pause', 'rack'] as const;
+export const PARTS = ['stick', 'fire', 'aim', 'jump', 'duck', 'reload', 'swap', 'nade', 'use', 'inspect', 'pause', 'rack', 'talk'] as const;
 export type Part = (typeof PARTS)[number];
 /** Middle and size of a button. The middle is told by its distance from the nearer sides in hundredths of the shorter side of the window: above zero from the left and from the top, below zero from the right and from the bottom. */
 export type Spot = [x: number, y: number, size: number];

@@ -71,7 +71,7 @@ export class Client implements Stage {
   ready(): void { const m = this.match, goods = m?.siege ? SHELVES.flatMap((s) => s.wares).filter(isWeapon) : []; if (!m) return; this.first.rig.prepare(...issues(m.rules.mode), ...goods, ...(m.siege ? ['qanjar', 'resonator', 'kit'] : [])); if (m.siege) { this.lying.prepare(...goods, 'kit'); this.sound.shelf.prepare(['shatter', 'flare', 'air:fire', ...goods.filter((id) => weapon(id).grenade && id !== 'molotov').map((id) => `blast:${id}`)]); } }
 
   private on(e: GameEvent): void {
-    this.sound.on(e); this.onEvent(e);
+    /* what the other side says to each other is not for these ears */ if ((e.type !== 'radio' && e.type !== 'beacon') || e.who.team === this.match?.me.team) this.sound.on(e); this.onEvent(e);
     switch (e.type) {
       case 'draw': case 'fire': case 'dry': case 'cycle': case 'reload': case 'shellStart': case 'shell': case 'shellEnd': case 'break': case 'swing': case 'strike': case 'zoom': case 'inspect': case 'pin': case 'throw': if (!this.first.who) this.first.onArms(e); break;
       case 'shot': this.volley(e); break;

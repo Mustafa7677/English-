@@ -45,6 +45,7 @@ export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent | AirEvent
   | { type: 'revive'; who: Fighter } | { type: 'round'; phase: 'play' | 'end' }
   /** Somebody calls something out to their own side. */ | ({ type: 'radio' } & Word)
   /** Somebody points at something for their own side. */ | { type: 'beacon'; who: Fighter; kind: BeaconKind; p: V3 }
+  /** Somebody in the room has written something, to everybody or to their own side. */ | { type: 'chat'; who: Fighter; text: string; all: boolean }
   /** Somebody who is played here has bought something at the stall, or has given it back. */ | { type: 'bought'; who: Fighter; id: string; back: boolean }
   /** A friend comes into the match or leaves it. */ | { type: 'visit'; who: Fighter; here: boolean };
 

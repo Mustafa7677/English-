@@ -99,12 +99,18 @@ export class Match implements Session {
     if (!this.speaks(f) || !this.signals.speak(f)) return false; if (what === 'to' && this.orders.again(f.team, site)) what = 'go'; const b = what === 'foe' || what === 'here' ? this.point(f, what === 'foe' ? 'foe' : 'bomb') : null; this.spoken({ who: f, what, site, n: 0, p: { ...(b?.p ?? f.player.pos) } }); return true;
   }
   /** Somebody points at what they look at, or says what there is. An enemy to whom they point is known to the bots as well. */
-  point(f: Fighter, want: BeaconKind | null = null): Beacon | null { const b = this.speaks(f) ? this.signals.point(f, want) : null; if (!b) return null; this.emit({ type: 'beacon', who: f, kind: b.kind, p: { ...b.p } }); if (!want && b.kind === 'foe') this.orders.hear({ who: f, what: 'foe', site: null, n: 0, p: b.p }); return b; }
+  point(f: Fighter, want: BeaconKind | null = null): Beacon | null { const b = this.speaks(f) ? this.signals.point(f, want) : null; if (b) this.marked(f, b.kind, b.p, !want); return b; }
+  /** A mark of a person stands there now; `alone`: no word tells what it is. */
+  protected marked(f: Fighter, kind: BeaconKind, p: V3, alone: boolean): void { this.emit({ type: 'beacon', who: f, kind, p: { ...p } }); if (alone && kind === 'foe') this.orders.hear({ who: f, what: 'foe', site: null, n: 0, p }); }
   get beacons(): readonly Beacon[] { return this.signals.list; }
   /** What a person has said, here or on another page. */
   protected spoken(w: Word): void { this.utter(w); this.orders.hear(w); }
   /** Everybody on this page reads it who is meant. */
   utter(w: Word): void { this.emit({ type: 'radio', ...w }); }
+  /** There are people on other pages who can read what one writes. */
+  get chats(): boolean { return false; }
+  /** Writes a line to everybody, or to the own side. False when it does not go out. */
+  write(_text: string, _all: boolean): boolean { return false; }
   /** Everybody warms up before the match: weapons cost nothing, whoever falls comes back, and nothing counts. */
   get warm(): boolean { return this.siege?.stage === 'warm'; }
   /** How long that lasts, seconds, and whether it waits for somebody. */
@@ -190,7 +196,7 @@ export class Match implements Session {
   tick(c: Command): void {
     this.time += DT; if (this.phase === 'end' && (this.left -= DT) <= 0) this.over();
     this.signals.tick(); this.orders.tick(); this.air.tick(this.onAir); this.scorch(); for (const f of this.all) { if (f.kind === 'far') continue; const want = f === this.me ? c : this.asleep ? { ...REST, yaw: f.yaw, pitch: f.pitch } : this.command ? this.command(f) : this.brains.get(f)?.think() ?? { ...REST, yaw: f.yaw, pitch: f.pitch }; this.step(f, want); }
-    this.loot.tick(); this.siege?.tick();
+    if (c.pressed & B.MARK) this.point(this.me); this.loot.tick(); this.siege?.tick();
   }
   protected step(f: Fighter, c: Command): void {
     if (f.dead > 0) { f.blind = Math.max(0, f.blind - DT); f.dead -= DT; if (f.dead <= 0) { f.dead = 0; this.place(f); } return; }

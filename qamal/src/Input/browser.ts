@@ -17,12 +17,12 @@ const NOTCH = 50;
 export class BrowserInput {
   playing = false; /** In full screen the browser also gives away keys such as Ctrl+W. */ keysLocked = false;
   /** The player has left the game: Escape, another window, a hidden page. */ onStop: () => void = () => {};
-  /** A key goes down while playing; true when the interface has used it. It is asked about Escape only while a page lies over the game. */ onKey: (code: string) => boolean = () => false; /** Tab is held or let go. */ onTable: (on: boolean) => void = () => {}; private table = false;
+  /** A key goes down while playing; true when the interface has used it. It is asked about Escape only while a page lies over the game. */ onKey: (code: string) => boolean = () => false; /** A key is let go while playing. */ onUp: (code: string) => void = () => {}; /** Keys that the interface has used and that are held still: it is asked once about each. */ private used = new Set<string>(); /** Tab is held or let go. */ onTable: (on: boolean) => void = () => {}; private table = false;
   private win: WindowLike; private doc: PageLike; private stage: StageLike; private c: Controls; private wait: number; private roll = 0; private rolled = 0; private at: { x: number; y: number } | null = null; private asking = false; /** The pointer was just taken: its next movement is not one of the hand. */ private jump = false; /** A page lies over the game, which goes on: the mouse belongs to that page. */ private loose = false; /** The pointer is let go for it, not by the player. */ private letting = false; /** A finger has pointed last. After a tap browsers also report a mouse at its place, which nobody has moved. */ private finger = false;
 
   constructor(win: WindowLike, doc: PageLike, stage: StageLike, controls: Controls, wait = 1350) {
     this.win = win; this.doc = doc; this.stage = stage; this.c = controls; this.wait = wait; const on = <E extends Event>(t: EventTarget, type: string, f: (e: E) => void): void => t.addEventListener(type, f as (e: Event) => void, { passive: false });
-    on<KeyboardEvent>(win, 'keydown', (e) => this.key(e)); on<KeyboardEvent>(win, 'keyup', (e) => { controls.up(e.code); if (e.code === 'Tab') this.show(false); }); on<Event>(win, 'blur', () => this.leave()); on<Event>(doc, 'visibilitychange', () => { if (doc.hidden) this.leave(); });
+    on<KeyboardEvent>(win, 'keydown', (e) => this.key(e)); on<KeyboardEvent>(win, 'keyup', (e) => { controls.up(e.code); this.used.delete(e.code); if (this.playing) this.onUp(e.code); if (e.code === 'Tab') this.show(false); }); on<Event>(win, 'blur', () => this.leave()); on<Event>(doc, 'visibilitychange', () => { if (doc.hidden) this.leave(); });
     for (const t of ['pointerdown', 'pointermove', 'pointerup']) win.addEventListener(t, (e) => { this.finger = (e as PointerEvent).pointerType !== 'mouse'; if (this.finger) this.at = null; }, { capture: true, passive: true });
     on<MouseEvent>(win, 'mousedown', (e) => { if (!this.playing || this.finger || this.loose) return; e.preventDefault(); controls.down(`Mouse${e.button}`); if (!this.locked && !this.asking) void this.grab(false); }); on<MouseEvent>(win, 'mouseup', (e) => { if (this.playing && !this.loose) e.preventDefault(); controls.up(`Mouse${e.button}`); });
     on<MouseEvent>(win, 'mousemove', (e) => { if (!this.playing || this.finger || this.loose) return; this.at = { x: e.clientX, y: e.clientY }; if (this.jump) this.jump = false; else controls.look(e.movementX, e.movementY); }); on<WheelEvent>(win, 'wheel', (e) => this.wheel(e)); on<Event>(win, 'contextmenu', (e) => { if (this.playing) e.preventDefault(); });
@@ -51,14 +51,15 @@ export class BrowserInput {
     this.asking = true; const got = await this.grab(false); this.asking = false; return got;
   }
   /** The game itself pauses. */
-  stop(): void { this.playing = this.loose = this.letting = false; this.show(false); this.c.clear(); if (this.locked) this.doc.exitPointerLock(); }
+  stop(): void { this.playing = this.loose = this.letting = false; this.used.clear(); this.show(false); this.c.clear(); if (this.locked) this.doc.exitPointerLock(); }
   private leave(): void { if (!this.playing) return; this.stop(); this.onStop(); }
 
   private show(on: boolean): void { if (on !== this.table) this.onTable((this.table = on)); }
   private key(e: KeyboardEvent): void {
     if (!this.playing) return; if (e.code === 'Tab') this.show(true); if (e.code === 'Escape') { e.preventDefault(); if (!this.loose || !this.onKey(e.code)) this.leave(); return; }
     const all = this.keysLocked && !!this.doc.fullscreenElement; if (!all && (e.ctrlKey || e.metaKey || e.code === 'ControlLeft')) return; // these belong to the browser
-    if (this.onKey(e.code) || this.c.down(e.code) || e.key?.length === 1 || e.code === 'Tab') e.preventDefault();
+    if (e.repeat && this.used.has(e.code)) { e.preventDefault(); return; } const used = this.onKey(e.code); if (used) this.used.add(e.code);
+    if (used || this.c.down(e.code) || e.key?.length === 1 || e.code === 'Tab') e.preventDefault();
   }
   private wheel(e: WheelEvent): void {
     if (!this.playing || this.loose) return; e.preventDefault(); const t = performance.now(); if (t - this.rolled > 300) this.roll = 0; this.rolled = t; this.roll += e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1); if (Math.abs(this.roll) >= NOTCH) { this.c.wheel(this.roll); this.roll = 0; }

@@ -33,7 +33,7 @@ describe('a stored arrangement', () => {
     expect(mend({ size: 90, wide: { fire: [1, 2], aim: [1, 2, '3'], jump: [NaN, 1, 1], duck: null, tank: [1, 2, 3], reload: [-5, -6, 50] } })).toEqual({ size: ALL[1], wide: { reload: [-5, -6, ONE[1]] }, tall: {} });
     expect(mend({ size: 0, tall: { swap: [1e9, -1e9, -4] } })).toEqual({ size: ALL[0], wide: {}, tall: { swap: [400, -400, ONE[0]] } }); expect(Object.keys(mend(JSON.parse('{"wide":{"__proto__":[1,2,1],"toString":[1,2,1]}}')).wide)).toEqual([]);
   });
-  it('can hold every button that there is', () => { const wide = Object.fromEntries(PARTS.map((p, i) => [p, [i + 1, -i - 1, 1]])); expect(mend({ size: 1, wide }).wide).toEqual(wide); expect(PARTS).toContain('fire'); expect(PARTS).toContain('stick'); });
+  it('can hold every button that there is', () => { const wide = Object.fromEntries(PARTS.map((p, i) => [p, [i + 1, -i - 1, 1]])); expect(mend({ size: 1, wide }).wide).toEqual(wide); expect(PARTS).toContain('fire'); expect(PARTS).toContain('stick'); expect(PARTS).toContain('talk'); expect(PARTS.indexOf('rack'), 'the old ones keep their place').toBe(11); });
 });
 
 describe('the side on which one walks', () => {

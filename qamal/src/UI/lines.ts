@@ -12,7 +12,9 @@ export class Lines {
   readonly root: HTMLOListElement; private most: number; private long: number; private l: { e: HTMLElement; until: number }[] = [];
   /** At most so many lines, each for so many seconds. */
   constructor(name: string, most: number, long: number) { this.root = el('ol', name); this.most = most; this.long = long; }
-  add(t: number, kind: string, ...inside: (Node | string | null)[]): void { const e = el('li', kind, ...inside); this.root.append(e); this.l.push({ e, until: t + this.long }); while (this.l.length > this.most) this.l.shift()!.e.remove(); }
-  frame(t: number): void { while (this.l.length && this.l[0]!.until < t) this.l.shift()!.e.remove(); }
+  add(t: number, kind: string, ...inside: (Node | string | null)[]): void { this.keep(t, 1, kind, ...inside); }
+  /** One that stays longer than the others. */
+  keep(t: number, times: number, kind: string, ...inside: (Node | string | null)[]): void { const e = el('li', kind, ...inside); this.root.append(e); this.l.push({ e, until: t + this.long * times }); while (this.l.length > this.most) this.l.shift()!.e.remove(); }
+  frame(t: number): void { if (this.l.some((x) => x.until < t)) this.l = this.l.filter((x) => { if (x.until >= t) return true; x.e.remove(); return false; }); }
   clear(): void { this.l = []; this.root.replaceChildren(); }
 }

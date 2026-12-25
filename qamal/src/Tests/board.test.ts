@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { BOMB, MONEY } from '../Config/index.ts';
 import type { Fighter } from '../Game/fighter.ts';
-import { HOW, type Call, type GameEvent } from '../Game/session.ts';
+import { CALLS, HOW, type Call, type GameEvent } from '../Game/session.ts';
 import { ATTACK, DEFEND, turn } from '../Game/siege.ts';
 import { v3 } from '../Physics/vec.ts';
-import { boardOf, columnsOf, fallOf, radioOf, reportOf, sumOf, whomOf, type Board, type FallLine } from '../UI/boardMath.ts';
+import { boardOf, columnsOf, fallOf, lineOf, radioOf, reportOf, sumOf, whomOf, type Board, type FallLine } from '../UI/boardMath.ts';
 import { language, say, setLanguage } from '../UI/text.ts';
 import { weapon } from '../Weapons/defs.ts';
 import { Pilot } from './pilot.ts';
@@ -42,6 +42,11 @@ describe('what else the display tells', () => {
   it('whom one watches: the name, the money and what is in the hands', () => { const p = new Pilot({ bots: 9 }).go(), f = p.side(ATTACK)[1]!; f.money = 2350; expect(whomOf(f)).toEqual({ id: f.id, name: f.name, team: ATTACK, money: 2350, w: 'tulki' }); });
   it('all of the damage of a round in one line', () => { const one = { id: 3, name: 'Барыс', team: DEFEND }; expect(sumOf([])).toBeNull(); expect(sumOf([{ ...one, given: 61, hits: 3, taken: 0, blows: 0 }, { ...one, given: 0, hits: 0, taken: 40, blows: 2 }, { ...one, given: 9, hits: 1, taken: 12, blows: 1 }])).toEqual({ given: 70, taken: 52 }); });
   it('the time to their page only when somebody plays on another one', () => { const p = new Pilot({ bots: 9 }).go(), b = boardOf(p.m)!; expect(columnsOf(b)).toEqual({ ping: false }); b.tables[0].list[1]!.ping = 48; expect(columnsOf(b)).toEqual({ ping: true }); });
-  it('all calls of the own side in three languages, with the site where one belongs', () => { const was = language(), all: Call[] = ['spread', 'rush', 'storm', 'split', 'feint', 'go', 'turn', 'seen', 'bomb', 'save']; for (const l of ['kk', 'ru', 'en'] as const) { setLanguage(l); const lines = all.map((c) => say(radioOf(c), 'B')); expect(new Set(lines).size).toBe(all.length); for (const [i, x] of lines.entries()) { expect(x).not.toMatch(/[{}]/); expect(x.includes('B'), `${all[i]} ${l}`).toBe(!['spread', 'save'].includes(all[i]!)); } } setLanguage(was); });
+  it('all calls of the own side in three languages, with the site where one belongs', () => { const was = language(), all: readonly Call[] = CALLS, sited: Call[] = ['rush', 'storm', 'split', 'feint', 'go', 'turn', 'seen', 'bomb', 'to']; for (const l of ['kk', 'ru', 'en'] as const) { setLanguage(l); const lines = all.map((c) => say(radioOf(c), 'B')); expect(new Set(lines).size).toBe(all.length); for (const [i, x] of lines.entries()) { expect(x).not.toMatch(/[{}]/); expect(x.includes('B'), `${all[i]} ${l}`).toBe(sited.includes(all[i]!)); } } setLanguage(was); });
+  it('how many of the others somebody counts, and where that is when one wants to know it', () => {
+    const was = language(); setLanguage('en'); const p = new Pilot({ bots: 9 }).go(), who = p.side(ATTACK)[0]!, { map } = p.m, at = v3(-350, -1500, 0), w = { who, site: null, n: 0, p: at } as const;
+    expect(lineOf({ ...w, what: 'seen', site: 'B', n: 3 }, map)).toBe('Three at B'); expect(lineOf({ ...w, what: 'seen', site: 'B' }, map)).toBe('Enemies at B'); expect(lineOf({ ...w, what: 'seen', site: 'B', n: 12 }, map), 'nobody counts so far').toBe('Enemies at B');
+    const place = lineOf({ ...w, what: 'foe' }, map); expect(place).toMatch(/^Enemy here: ./); expect(lineOf({ ...w, what: 'help' }, map).split(': ')[1]).toBe(place.split(': ')[1]); expect(lineOf({ ...w, what: 'thanks' }, map)).toBe('Thanks'); expect(lineOf({ ...w, what: 'foe', p: v3(9e5, 9e5, 0) }, map), 'nowhere').toBe('Enemy here'); setLanguage(was);
+  });
   it('the time to look at a result is long enough to read it', () => { expect(BOMB.shown).toBeGreaterThanOrEqual(6); });
 });

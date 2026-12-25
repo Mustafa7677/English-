@@ -5,21 +5,21 @@ import type { Fighter } from '../Game/fighter.ts';
 import type { Match } from '../Game/match.ts';
 import type { GameEvent } from '../Game/session.ts';
 import { ATTACK, DEFEND, type Siege } from '../Game/siege.ts';
-import { clamp, v3 } from '../Physics/vec.ts';
-import { radioOf, sumOf, tollOf, whomOf } from './boardMath.ts';
+import { v3 } from '../Physics/vec.ts';
+import { sumOf, tollOf, whomOf } from './boardMath.ts';
 import { el, put } from './dom.ts';
-import { Lines, nameOf, sideOf } from './lines.ts';
+import { nameOf, sideOf } from './lines.ts';
 import { onScreen } from './matchMath.ts';
 import type { Mark } from './radar.ts';
 import { apart, askOf, blipsOf, callOf, metres, plateOf, pointersOf, SHOW, type Half, type News, type Plate, type Pointer } from './siegeMath.ts';
 import { shape, sign } from './signs.ts';
 import { cash } from './stall.ts';
+import type { Talk } from './talk.ts';
+import { faint } from './talkMath.ts';
 import { say, times } from './text.ts';
 
 /** Seconds: how long it is called out that the bomb ticks, and at the beginning of a round what is to be done; for how long a bomb that somebody has seen is known to lie there. */
 const CALL = 3.2, TASK = 5, RECALL = 3;
-/** Signs near the middle of the picture are fainter: from this share of its height on they are whole, and no fainter than so much. */
-const CLEAR = 0.2, FAINT = 0.22;
 /** On a phone the buttons of the right thumb stand here, vmin from the right and from below; signs behind them would only confuse. */
 const THUMB = [81, 59] as const;
 /** Room a sign takes, in heights of its letters: width and height. */
@@ -36,39 +36,38 @@ export class SiegeHud {
   private nth = el('span'); private clock = el('b'); private time = el('div', 'time', sign('bomb'), this.clock, this.nth); private halves = [halfOf(DEFEND), halfOf(ATTACK)] as const;
   private head = el('h2'); private line = el('p'); private note = el('p', 'note'); private best = el('p', 'best'); private sum = el('p', 'sum'); private call = el('section', 'call', this.head, this.line, this.note, this.best, this.sum); private said = '';
   private does = el('span'); private rest = el('b'); private done = el('i'); private work = el('div', 'work', sign('bomb'), sign('pliers'), this.does, this.rest, el('span', 'bar', this.done)); private signs = el('div', 'signs'); private shown = new Map<string, { e: HTMLElement; far: HTMLElement }>();
-  /** Whom one watches. */ readonly watch = el('div', 'watch'); private seen = ''; private radio: Lines; /** What one has taken from whom in the round, and the other way round. */ private toll = el('div', 'toll'); private tolls = ''; private fingers: boolean;
+  /** Whom one watches. */ readonly watch = el('div', 'watch'); private seen = ''; private talk: Talk; /** What one has taken from whom in the round, and the other way round. */ private toll = el('div', 'toll'); private tolls = ''; private fingers: boolean;
   /** What the player is asked, and who of the own side has wanted a timeout already. */ private asked = el('p', 'asked'); private question = ''; private tired = new Set<Fighter>();
-  constructor(c: Client, root: HTMLElement, fingers: boolean) {
-    this.c = c; this.root = root; this.fingers = fingers; this.asked.setAttribute('role', 'status'); this.radio = new Lines('radio', fingers ? 3 : 5, 6); this.plate.append(this.halves[0].root, this.time, this.halves[1].root); this.signs.setAttribute('aria-hidden', 'true'); this.call.setAttribute('role', 'status'); root.append(this.signs, this.asked, this.call, this.work, this.toll, this.radio.root); this.quiet();
+  constructor(c: Client, root: HTMLElement, fingers: boolean, talk: Talk) {
+    this.c = c; this.root = root; this.fingers = fingers; this.talk = talk; this.asked.setAttribute('role', 'status'); this.plate.append(this.halves[0].root, this.time, this.halves[1].root); this.signs.setAttribute('aria-hidden', 'true'); this.call.setAttribute('role', 'status'); root.append(this.signs, this.asked, this.call, this.work, this.toll); this.quiet();
   }
   /** Something is called out or in work, in the place under the score. */
   get speaks(): boolean { return !this.call.hidden || !this.work.hidden; }
-  private quiet(): void { for (const e of [this.plate, this.asked, this.call, this.work, this.watch, this.toll]) e.hidden = true; this.radio.clear(); this.signs.replaceChildren(); this.shown.clear(); this.root.classList.remove('siege', 'asks'); this.tired.clear(); this.m = null; this.stage = this.round = this.question = ''; this.side = 0; this.news = null; }
+  private quiet(): void { for (const e of [this.plate, this.asked, this.call, this.work, this.watch, this.toll]) e.hidden = true; this.signs.replaceChildren(); this.shown.clear(); this.root.classList.remove('siege', 'asks'); this.tired.clear(); this.m = null; this.stage = this.round = this.question = ''; this.side = 0; this.news = null; }
   /** Another language was chosen. */
-  relabel(): void { this.signs.replaceChildren(); this.shown.clear(); this.radio.clear(); this.said = this.seen = ''; this.question = this.tolls = '?'; }
+  relabel(): void { this.signs.replaceChildren(); this.shown.clear(); this.said = this.seen = ''; this.question = this.tolls = '?'; }
 
-  on(e: Extract<GameEvent, { type: 'bomb' | 'siege' | 'radio' }>): void {
+  on(e: Extract<GameEvent, { type: 'bomb' | 'siege' }>): void {
     const m = this.c.match, me = m?.me; if (!m?.siege || !me) return;
     switch (e.type) {
-      case 'radio': if (e.who.team === me.team) this.hear(e.who, say(radioOf(e.what), e.site ?? '')); break;
       case 'bomb':
         if (e.what === 'beep') { this.shown.get('bomb')?.e.firstElementChild?.animate([{ background: '#ff7a6c' }, { background: '#c22a34' }], 240); if (m.siege.stage === 'ticking') this.time.firstElementChild!.animate([{ opacity: 1, scale: 1.25 }, { opacity: 0.55, scale: 1 }], 260); }
         else if ((e.what === 'planting' || e.what === 'defusing') && e.who && e.who !== me && e.who.team === me.team) this.hear(e.who, say(e.what === 'planting' ? 'callPlant' : 'callDefuse')); break;
       default:
     }
   }
-  private hear(f: Fighter, words: string): void { this.radio.add(this.t, '', el('b', sideOf(f.team), nameOf(f)), words); }
+  private hear(f: Fighter, words: string): void { this.talk.hear(f, words); }
   /** The one through whose eyes the round is seen. */
   private get eye(): Fighter { return this.c.shown ?? this.c.match!.me; }
 
   /** Rests when no such round is played. */
   frame(dt: number, m: Match | null): void {
-    const s = m?.siege; if (!m || !s) { if (this.m) this.quiet(); return; } this.t += dt; if (this.m !== m) { this.quiet(); this.m = m; this.plate.hidden = false; this.root.classList.add('siege'); this.relabel(); } this.enter(m, s); this.lay(plateOf(m, s)); this.inquire(m, s); this.speak(m, s); this.labour(s, m.me); this.look(m, s); this.radio.frame(this.t); this.settle(m, s); this.follow(m);
+    const s = m?.siege; if (!m || !s) { if (this.m) this.quiet(); return; } this.t += dt; if (this.m !== m) { this.quiet(); this.m = m; this.plate.hidden = false; this.root.classList.add('siege'); this.relabel(); } this.enter(m, s); this.lay(plateOf(m, s)); this.inquire(m, s); this.speak(m, s); this.labour(s, m.me); this.look(m, s); this.settle(m, s); this.follow(m);
   }
   /** Notices that a round has gone on. */
   private enter(m: Match, s: Siege): void {
     const soon = s.stage === 'warm' && !s.waits && s.left <= BOMB.prompt, now = `${s.match} ${s.round} ${s.stage} ${soon} ${!!s.rest}`; if (now === this.stage) return; this.stage = now; if (this.match !== s.match) this.side = 0; this.match = s.match; this.news = null; this.from = this.t;
-    if (s.stage === 'ready') { const round = `${s.match} ${s.round}`; if (round !== this.round) { this.round = round; this.changed = this.side > 0 && this.side !== m.me.team; this.side = m.me.team; this.seenAt = -9; this.radio.clear(); } this.news = s.rest ? 'rest' : 'ready'; this.until = this.t + TASK; } else if (soon) { this.news = 'start'; this.until = Infinity; } else if (s.stage === 'ticking') { this.news = 'planted'; this.until = this.t + CALL; } else if (s.stage === 'over') { this.news = 'over'; this.until = Infinity; if (s.cause === 'blown') this.from += SHOW; }
+    if (s.stage === 'ready') { const round = `${s.match} ${s.round}`; if (round !== this.round) { this.round = round; this.changed = this.side > 0 && this.side !== m.me.team; this.side = m.me.team; this.seenAt = -9; this.talk.radio.clear(); } this.news = s.rest ? 'rest' : 'ready'; this.until = this.t + TASK; } else if (soon) { this.news = 'start'; this.until = Infinity; } else if (s.stage === 'ticking') { this.news = 'planted'; this.until = this.t + CALL; } else if (s.stage === 'over') { this.news = 'over'; this.until = Infinity; if (s.cause === 'blown') this.from += SHOW; }
   }
   private lay(p: Plate): void {
     put(this.nth, say(p.word, p.of)); put(this.clock, p.time); this.plate.classList.toggle('ticks', !!p.site); this.plate.classList.toggle('short', p.short); this.plate.classList.toggle('waits', p.calm);
@@ -110,8 +109,8 @@ export class SiegeHud {
   private look(m: Match, s: Siege): void {
     this.seek(m, s); const { cam } = this.c.first, a = this.c.g.aspect, eye = this.eye, l = m.phase === 'end' ? [] : pointersOf(m, s, eye, this.known), keys = l.map((p) => (p.kind === 'bomb' ? 'bomb' : p.id)), v = Math.min(innerWidth, innerHeight) / 100, thumb = this.root.classList.contains('fingers') && m.me.dead <= 0 ? [1 - (THUMB[0] * v) / innerWidth, 1 - (THUMB[1] * v) / innerHeight] as const : [2, 2] as const; for (const [k, o] of this.shown) if (!keys.includes(k)) { o.e.remove(); this.shown.delete(k); }
     const t = parseFloat(getComputedStyle(this.signs).fontSize) || 14, seen: { o: { e: HTMLElement }; x: number; y: number }[] = []; l.forEach((p, i) => {
-      const at = onScreen(cam, a, p.p), k = keys[i]!; let o = this.shown.get(k); if (!at || at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1 || (at.x > thumb[0] && at.y > thumb[1])) { if (o) o.e.hidden = true; return; } if (!o) this.shown.set(k, (o = this.sign(p))); o.e.hidden = false; const mid = Math.hypot((at.x - 0.5) * a, at.y - 0.5);
-      put(o.far, say('metres', metres(at.d))); o.e.style.opacity = clamp(FAINT + (1 - FAINT) * (mid / CLEAR), FAINT, 1).toFixed(2); seen.push({ o, x: at.x * innerWidth, y: at.y * innerHeight });
+      const at = onScreen(cam, a, p.p), k = keys[i]!; let o = this.shown.get(k); if (!at || at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1 || (at.x > thumb[0] && at.y > thumb[1])) { if (o) o.e.hidden = true; return; } if (!o) this.shown.set(k, (o = this.sign(p))); o.e.hidden = false;
+      put(o.far, say('metres', metres(at.d))); o.e.style.opacity = faint(at.x, at.y, a).toFixed(2); seen.push({ o, x: at.x * innerWidth, y: at.y * innerHeight });
     });
     const aside = apart(seen, SIGN[0] * t, SIGN[1] * t); seen.forEach((q, i) => { q.o.e.style.transform = `translate(${(q.x + aside[i]!).toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`; });
   }

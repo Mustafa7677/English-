@@ -45,6 +45,8 @@ export function cuesOf(e: GameEvent, ear: V3): Cue[] {
     case 'loot': return e.what === 'laid' ? falls(e.thing, ear) : e.who?.kind === 'me' ? [...GRIP] : e.who ? near(GRIP, e.who.player.pos, ear) : [];
     case 'bomb': return device(e, ear);
     case 'siege': return e.stage === 'hunt' ? [{ key: 'go', gain: 0.4, signal: true }] : e.stage === 'over' ? [{ key: `round:${e.ours ? 'ours' : 'theirs'}`, gain: 0.6, delay: 0.35, signal: true }] : [];
+    case 'beacon': return [{ key: `mark:${e.kind === 'foe' ? 'foe' : 'place'}`, gain: 0.42, signal: true }];
+    case 'chat': case 'radio': return [{ key: 'word', gain: 0.2, signal: true }];
     case 'rest': return [{ key: 'go', gain: 0.45, rate: 0.7, signal: true }];
     case 'person': return others(e.who, e.e, ear);
     case 'kill': { if (e.who.kind === 'me') return []; const at = { ...e.who.player.pos }, d = far(at, ear); return dist(at, ear) > HEAR.body ? [] : [{ key: 'thud', gain: 0.7, at, near: 110, send: 0.3, delay: d + 0.42 }, { key: 'hand:rattle', gain: 0.7, at, near: 90, send: 0.25, delay: d + 0.6 }]; }

@@ -6,6 +6,7 @@ import { eyePos } from '../Player/moveState.ts';
 import { chestOf, headOf, towards } from './aim.ts';
 import { foes, type Fighter } from './fighter.ts';
 import type { Match } from './match.ts';
+import { Pace } from './words.ts';
 
 /** A place, an enemy who stands there, the bomb, or a gun on the ground. */
 export const BEACONS = ['place', 'foe', 'bomb', 'gun'] as const;
@@ -35,13 +36,13 @@ export function aimedAt(m: Match, f: Fighter, off: number): Fighter | null {
 
 export class Signals {
   /** One for everybody who has pointed at something. */ list: Beacon[] = [];
-  private m: Match; private spoken = new Map<Fighter, number[]>(); private pointed = new Map<Fighter, number>();
+  private m: Match; private spoken = new Map<Fighter, Pace>(); private pointed = new Map<Fighter, number>();
   constructor(m: Match) { this.m = m; }
   clear(): void { this.list = []; this.spoken.clear(); this.pointed.clear(); }
   tick(): void { if (!this.list.length) return; for (const b of this.list) b.left -= DT; this.list = this.list.filter((b) => b.left > 0); }
 
   /** May somebody say something now? If they may, it counts. */
-  speak(f: Fighter): boolean { const t = this.m.time, l = (this.spoken.get(f) ?? []).filter((x) => t - x < WHILE && x <= t); if (l.length >= MANY || t - (l.at(-1) ?? -99) < PAUSE) return false; l.push(t); this.spoken.set(f, l); return true; }
+  speak(f: Fighter): boolean { let p = this.spoken.get(f); if (!p) this.spoken.set(f, (p = new Pace(PAUSE, MANY, WHILE))); return p.may(this.m.time); }
   /** Somebody points at what they look at; `want`: they say what it is. */
   point(f: Fighter, want: BeaconKind | null = null): Beacon | null {
     const t = this.m.time, was = this.pointed.get(f); if (!want && was !== undefined && t >= was && t - was < POINT) return null; const q = this.look(f, want); if (!q) return null; this.pointed.set(f, t); return this.put(f, q.kind, q.p);

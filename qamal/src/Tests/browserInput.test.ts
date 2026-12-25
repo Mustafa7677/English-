@@ -12,6 +12,10 @@ let win: Win, doc: Doc, stage: Stage, c: Controls, i: BrowserInput, stops: numbe
 beforeEach(() => { win = new Win(); doc = new Doc(); stage = new Stage(doc); c = new Controls(); i = new BrowserInput(win, doc, stage, c, 0); stops = 0; keys = []; i.onStop = () => { stops++; }; i.onKey = (k) => { keys.push(k); return k === 'KeyB'; }; });
 
 describe('keyboard and mouse of the browser', () => {
+  it('asks the interface once about a key that is held, and tells it when the key is let go', async () => {
+    await i.start(); const up: string[] = []; i.onUp = (k) => { up.push(k); }; expect(send(win, 'keydown', { code: 'KeyB' }).defaultPrevented).toBe(true); for (let n = 0; n < 5; n++) expect(send(win, 'keydown', { code: 'KeyB', repeat: true }).defaultPrevented).toBe(true); expect(keys).toEqual(['KeyB']); send(win, 'keyup', { code: 'KeyB' }); expect(up).toEqual(['KeyB']); send(win, 'keydown', { code: 'KeyB' }); expect(keys).toEqual(['KeyB', 'KeyB']);
+    send(win, 'keydown', { code: 'KeyW' }); send(win, 'keydown', { code: 'KeyW', repeat: true }); expect(c.take().buttons).toBe(B.FWD); i.stop(); send(win, 'keyup', { code: 'KeyW' }); expect(up, 'only while the game is played').toEqual(['KeyB']);
+  });
   it('leaves the keys to the page until the game is played', () => { expect(send(win, 'keydown', { code: 'KeyW' }).defaultPrevented).toBe(false); expect(c.take().buttons).toBe(0); });
   it('takes the pointer when the game starts and hands keys over', async () => { expect(await i.start()).toBe(true); expect(send(win, 'keydown', { code: 'Space' }).defaultPrevented).toBe(true); send(win, 'mousedown', { button: 0 }); expect(c.take().buttons).toBe(B.JUMP | B.FIRE); send(win, 'keyup', { code: 'Space' }); send(win, 'mouseup', { button: 0 }); expect(c.take().buttons).toBe(0); expect(send(win, 'keydown', { code: 'F5' }).defaultPrevented).toBe(false); });
   it('ignores the first movement after the pointer is taken: browsers report the jump to the locked place', async () => { await i.start(); const y = c.yaw; send(win, 'mousemove', { movementX: -150, movementY: -110 }); expect(c.yaw).toBe(y); expect(c.pitch).toBe(0); });

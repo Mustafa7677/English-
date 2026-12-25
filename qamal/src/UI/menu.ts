@@ -123,7 +123,7 @@ export class Menu {
     const half = (team: number, task: TextKey): HTMLButtonElement => { const b = button(`side ${sideOf(team)}`, () => this.d.pick(team), el('span', 'wall', el('b', '', say(team === ATTACK ? 'att' : 'def')), el('span', '', say(task)))); b.dataset.side = String(team); return b; }, any = button('any', () => this.d.pick(0), sign('dice'), say('anySide')), all = [half(ATTACK, 'plantTask'), half(DEFEND, 'guardTask')]; all[0]!.dataset.start = ''; any.dataset.side = '0'; return [...all, any];
   }
   private keys(): HTMLElement {
-    const list: [TextKey, string | HTMLElement][] = [['keyMove', 'W A S D'], ['look', say('mouse')], ['keyFire', mouse('leftButton')], ['keyAim', mouse('rightButton')], ['keyJump', say('space')], ['keyDuck', 'C'], ['keySlow', 'Shift'], ['keyReload', 'R'], ['keyWeapon', '1 2 3'], ['keyGrenade', '4'], ['keyLast', 'Q'], ['keyInspect', 'F'], ['stall', 'B'], ['keyUse', 'E'], ['putDown', 'G'], ['keyTable', 'Tab'], ['keyPause', 'Esc']];
+    const list: [TextKey, string | HTMLElement][] = [['keyMove', 'W A S D'], ['look', say('mouse')], ['keyFire', mouse('leftButton')], ['keyAim', mouse('rightButton')], ['keyJump', say('space')], ['keyDuck', 'C'], ['keySlow', 'Shift'], ['keyReload', 'R'], ['keyWeapon', '1 2 3'], ['keyGrenade', '4'], ['keyLast', 'Q'], ['keyInspect', 'F'], ['stall', 'B'], ['keyUse', 'E'], ['putDown', 'G'], ['keyMark', 'Z'], ['keyWords', 'X'], ...(this.d.hall() ? [['keyChat', 'Y U'] as [TextKey, string]] : []), ['keyTable', 'Tab'], ['keyPause', 'Esc']];
     return el('dl', 'keys', ...list.map(([k, v]) => el('div', '', el('dt', '', say(k)), el('dd', '', v))));
   }
 
