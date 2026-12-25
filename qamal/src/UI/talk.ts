@@ -11,15 +11,13 @@ import type { Mark } from './radar.ts';
 import { shape, sign, type SignName } from './signs.ts';
 import { glass } from './glass.ts';
 import { metres } from './siegeMath.ts';
-import { faint, flagsOf, Lean, phrasesOf, pinned, pinsOf, seatOf, type Flag, type Phrase } from './talkMath.ts';
+import { faint, flagsOf, Lean, phrasesOf, pinned, pinsOf, rimOf, seatOf, turned, type Flag, type Phrase } from './talkMath.ts';
 import { say } from './text.ts';
 import { LETTERS } from '../Game/words.ts';
 
 /** Seconds for which a line stays, what somebody has written so many times as long; seconds for which the wheel waits for a tap. */
 const LINE = 6, WRITTEN = 2, WAIT = 5;
 export interface TalkDeeds { call(what: Call, site: SiteId | null): void; /** The player begins to write, or has done so. */ writes(on: boolean): void }
-/** On a phone what is out of the picture is told on a ring around the middle, where no thumb lies: shares of the height. */
-const RING = [0.3, 0.27] as const;
 const ICON: Readonly<Record<Flag['kind'], SignName>> = { place: 'mark', foe: 'alarm', bomb: 'bomb', gun: 'lay' };
 /** The crown: two rings with crossed bars in them, a pole to every phrase and short ones between. */
 function crown(n: number): string {
@@ -81,7 +79,7 @@ export class Talk {
     this.t += dt; this.radio.frame(this.t); if (this.open && (!m || !m.speaks(m.me) || (this.state === 'laid' && this.t > this.until))) this.shut(false); if (this.writing && m !== this.where) this.quit(); /* friends may be silent for a moment: what is written stays */ const l = m && m.phase !== 'end' ? flagsOf(m) : []; if (!l.length && !this.shown.size) return;
     for (const [id, o] of this.shown) if (!l.some((f) => f.id === id)) { o.e.remove(); this.shown.delete(id); } const { cam } = this.c.first, a = this.c.g.aspect;
     for (const f of l) {
-      const key = `${f.kind} ${f.w} ${f.p.x} ${f.p.y} ${f.p.z}`; let o = this.shown.get(f.id); if (o?.key !== key) { o?.e.remove(); this.shown.set(f.id, (o = this.pin(f, key))); } const s = pinned(cam, a, f.p, this.fingers ? [RING[0] / a, RING[1]] : undefined), { style } = o.e; o.e.classList.toggle('out', s.out !== null); /* whoever has pointed at something knows where it is */ o.e.hidden = f.me && s.out !== null; if (s.out !== null) { style.setProperty('--way', `${s.out.toFixed(0)}deg`); o.e.classList.toggle('low', Math.abs(s.out) > 110); }
+      const key = `${f.kind} ${f.w} ${f.p.x} ${f.p.y} ${f.p.z}`; let o = this.shown.get(f.id); if (o?.key !== key) { o?.e.remove(); this.shown.set(f.id, (o = this.pin(f, key))); } const s = pinned(cam, a, f.p, this.fingers ? rimOf(a) : undefined), { style } = o.e; o.e.classList.toggle('out', s.out !== null); o.e.classList.toggle('turned', s.out === null && turned(s.x, glass.w)); /* whoever has pointed at something knows where it is */ o.e.hidden = f.me && s.out !== null; if (s.out !== null) { style.setProperty('--way', `${s.out.toFixed(0)}deg`); o.e.classList.toggle('low', Math.abs(s.out) > 110); }
       put(o.far, say('metres', metres(s.d))); style.opacity = (Math.min(1, f.left * 2) * (s.out === null ? faint(s.x, s.y, a) : 1)).toFixed(2); style.transform = `translate(${(s.x * glass.w).toFixed(1)}px, ${(s.y * glass.h).toFixed(1)}px)`;
     }
   }

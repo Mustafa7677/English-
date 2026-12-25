@@ -42,6 +42,13 @@ export function pinned(c: CameraState, aspect: number, p: V3, oval: readonly [nu
   const a = angleDelta(Math.atan2(p.y - c.y, p.x - c.x) / DEG, c.yaw) * DEG, x = s ? (s.x - 0.5) * aspect : Math.sin(a), y = s ? s.y - 0.5 : -Math.min(0, Math.cos(a)), l = Math.max(1e-6, Math.hypot(x, y)); return { x: 0.5 + (x / l) * oval[0], y: 0.5 + (y / l) * oval[1], d, out: Math.atan2(x, -y) / DEG };
 }
 
+/** On a phone that oval is a ring around the middle, where no thumb lies: shares of the height. Upright it ends where the picture does: share of the width. */
+const RING = [0.3, 0.27] as const, WIDEST = 0.4;
+export const rimOf = (aspect: number): [number, number] => [Math.min(RING[0] / aspect, WIDEST), RING[1]];
+/** Whether the words beside a mark stand on its other side, for the picture ends too soon after it: so much room they need, px and as a share of the width. */
+const WORDS = [130, 0.12] as const;
+export const turned = (x: number, w: number): boolean => (1 - x) * w < Math.max(WORDS[0], w * WORDS[1]);
+
 /** Something to which somebody of the own side points; `w`: the gun that lies there. */
 export interface Flag { id: number; kind: BeaconKind; p: V3; name: string; me: boolean; w: string | null; /** Seconds for which it is still there. */ left: number }
 export const flagsOf = (m: Match): Flag[] => (m.me.team ? m.beacons.filter((b) => b.who.team === m.me.team).map((b) => ({ id: b.who.id, kind: b.kind, p: b.p, name: b.who.name, me: b.who === m.me, left: b.left, w: b.kind === 'gun' ? m.loot.things.find((t) => dist(t.p, b.p) < 8)?.w?.id ?? null : null })) : []);

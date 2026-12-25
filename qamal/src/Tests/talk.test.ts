@@ -9,7 +9,7 @@ import { B } from '../Input/buttons.ts';
 import { Controls } from '../Input/controls.ts';
 import { angleDelta, forwardVec, ma, v3, type V3 } from '../Physics/vec.ts';
 import { eyePos } from '../Player/moveState.ts';
-import { flagsOf, Lean, meant, phrasesOf, pinned, seatOf, Spotter } from '../UI/talkMath.ts';
+import { flagsOf, Lean, meant, phrasesOf, pinned, rimOf, seatOf, Spotter, turned } from '../UI/talkMath.ts';
 import { radioOf } from '../UI/boardMath.ts';
 import { say } from '../UI/text.ts';
 import { Field } from './field.ts';
@@ -40,6 +40,8 @@ describe('what somebody points at, in the picture', () => {
     const left = look(at(90)), right = look(at(-90)), back = look(at(180)), over = look(v3(300, 0, 900)); expect(left.x).toBeLessThan(0.2); expect(left.out!).toBeCloseTo(-90, 0); expect(right.x).toBeGreaterThan(0.8); expect(right.out!).toBeCloseTo(90, 0); expect(back.y).toBeGreaterThan(0.75); expect(Math.abs(back.out!)).toBeCloseTo(180, 0); expect(over.y).toBeLessThan(0.25); expect(over.out!).toBeCloseTo(0, 0);
     for (const s of [left, right, back, over]) { expect(s.x).toBeGreaterThan(0.04); expect(s.x).toBeLessThan(0.96); expect(s.y).toBeGreaterThan(0.04); expect(s.y).toBeLessThan(0.96); }
   });
+  it('stays inside the picture of a phone, however that is held, and off the thumbs', () => { for (const a of [2.6, 1.78, 1, 0.6, 0.45]) for (let yaw = 0; yaw < 360; yaw += 15) { const s = pinned(cam, a, at(yaw), rimOf(a)); if (s.out === null) continue; expect(s.x, `${a} at ${yaw}`).toBeGreaterThan(0.06); expect(s.x, `${a} at ${yaw}`).toBeLessThan(0.94); expect(Math.abs(s.x - 0.5) * a, `${a} at ${yaw}`).toBeLessThan(0.301); expect(Math.abs(s.y - 0.5)).toBeLessThan(0.271); } });
+  it('has its words on the other side where the picture ends', () => { expect([turned(0.5, 825), turned(0.8, 825), turned(0.9, 825), turned(0.6, 384), turned(0.7, 384), turned(0.02, 384)]).toEqual([false, false, true, false, true, false]); });
   it('does not jump while one turns', () => { let was = look(at(0)); for (let a = 1; a <= 360; a++) { const s = look(at(a)); expect(Math.hypot(s.x - was.x, s.y - was.y), `at ${a}`).toBeLessThan(0.05); was = s; } });
   it('is seen by the own side only', () => {
     const f = new Field('sarai', 4, 5, 5, 2), { m } = f; f.here = true; m.me.team = 1; m.restart(); f.tick(); const mate = f.side(ATTACK)[0]!, foe = f.side(DEFEND)[0]!, p = f.at('A'); m.signals.put(mate, 'place', p); m.signals.put(foe, 'place', p); m.signals.put(m.me, 'foe', p);
