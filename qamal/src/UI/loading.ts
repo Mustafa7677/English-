@@ -1,5 +1,5 @@
 /** What is seen while a town is fetched and made ready: its picture over the whole screen, how it is played, something worth knowing, and a wall that is built from the left to the right. */
-import type { Play } from '../Client/settings.ts';
+import { kindFor, type Play } from '../Client/settings.ts';
 import { MAPS } from '../Maps/registry.ts';
 import { brand } from './bricks.ts';
 import { calm, el, put } from './dom.ts';
@@ -16,7 +16,7 @@ export class Loading {
   constructor() { this.root.hidden = true; this.what.setAttribute('role', 'status'); this.root.append(this.view, brand(), el('div', 'where', this.town, this.mode), this.tip, el('div', 'built', this.what, this.share, el('div', 'wall', this.wall))); }
   /** Covers everything. `what`: null when one only comes to the first page. */
   show(town: string, what: Play | null): void {
-    clearTimeout(this.gone); this.root.classList.remove('fades'); this.root.hidden = false; put(this.town, say(MAPS[town]!.meta.name)); put(this.mode, what ? say(what) : ''); const all = what && what !== 'bomb' ? TIPS : [...TIPS, ...SIEGE]; put(this.tip, say(all[this.n++ % all.length]!));
+    clearTimeout(this.gone); this.root.classList.remove('fades'); this.root.hidden = false; put(this.town, say(MAPS[town]!.meta.name)); put(this.mode, what ? say(what) : ''); const all = what && !kindFor(what) ? TIPS : [...TIPS, ...SIEGE]; put(this.tip, say(all[this.n++ % all.length]!));
     if (this.view.dataset.town !== town) { this.view.dataset.town = town; this.view.replaceChildren(picture(town)); }
   }
   tell(key: TextKey, share: number): void { put(this.what, say(key)); put(this.share, percent(share * 100)); this.wall.style.width = `${share * 100}%`; }

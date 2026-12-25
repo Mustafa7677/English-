@@ -1,5 +1,5 @@
 /** The page of the weapons: which five of each kind stand in the stall of a side, and what one takes along where nothing is bought. */
-import type { Settings } from '../Client/settings.ts';
+import { kindFor, type Settings } from '../Client/settings.ts';
 import { HU_MM } from '../Config/index.ts';
 import { exchange, type Ware } from '../Game/shop.ts';
 import { ATTACK, DEFEND } from '../Game/siege.ts';
@@ -27,7 +27,7 @@ export class Outfit {
   /** The page has got its size. */
   measure(): void { const a = this.box.getBoundingClientRect(), b = this.about.getBoundingClientRect(); this.gap = b.left - a.right > ROOM ? (a.right + b.left) / innerWidth - 1 : null; }
   /** `tail`: what stands below the words, if anything does. `side`: the stall that is wanted first. */
-  open(side: View | null, tail: () => Node | null): Node[] { this.tail = tail; if (side !== null || this.view === null) this.view = side ?? (this.s.mode === 'bomb' ? ATTACK : 0); this.look(this.view); return [this.box, this.about]; }
+  open(side: View | null, tail: () => Node | null): Node[] { this.tail = tail; if (side !== null || this.view === null) this.view = side ?? (kindFor(this.s.mode) ? ATTACK : 0); this.look(this.view); return [this.box, this.about]; }
   private look(v: View): void { this.view = v; this.asks = false; this.tells = true; this.fresh = []; const at = v ? boardOf(this.s.loadout, v).shelves[2]!.wares : [this.s.primary, this.s.sidearm]; if (!at.includes(this.shown)) this.shown = v ? at.find((id) => id === (v === ATTACK ? 'qasqyr' : 'sunqar')) ?? at[0]! : this.s.primary; this.draw(); }
 
   // ---------------------------------------------------------------- the shelves

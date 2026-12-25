@@ -1,5 +1,6 @@
 /** What the display adds while a match is played: the score, who brought down whom, the table, where wounds come from, names. */
 import type { Client } from '../Client/client.ts';
+import { playOf } from '../Client/settings.ts';
 import { MONEY } from '../Config/index.ts';
 import type { Fighter } from '../Game/fighter.ts';
 import type { Match } from '../Game/match.ts';
@@ -81,7 +82,7 @@ export class MatchHud {
   }
   private rounds(m: Match, over: boolean): void {
     const s = m.siege!, won = over ? wonBy(m) : null, b = over ? null : breakOf(s, m); if (b) { this.board.siege(boardOf(m)!, { head: say(b.head), won: false, note: say('startsWith', cash(b.sum)), foot: [say('breakLeft', b.left), ...(b.waits ? [say('waitReady')] : this.fingers || m.me.ready ? [] : [told('readyHint')])].join('. ') }); return; }
-    this.board.siege(boardOf(m)!, { head: won ? say(won.mine ? 'victory' : 'defeat') : say('bomb'), won: !!won?.mine, note: `${say(m.map.meta.name)}, ${s.stage === 'warm' ? say('warmUp') : say('round', s.round)}`, foot: over ? say('nextMatch', Math.max(1, Math.ceil(m.left))) : m.dead > 0 ? say('nextTurn') : '' });
+    this.board.siege(boardOf(m)!, { head: won ? say(won.mine ? 'victory' : 'defeat') : say(playOf(m.rules)), won: !!won?.mine, note: `${say(m.map.meta.name)}, ${s.stage === 'warm' ? say('warmUp') : say('round', s.round)}`, foot: over ? say('nextMatch', Math.max(1, Math.ceil(m.left))) : m.dead > 0 ? say('nextTurn') : '' });
   }
   private list(m: Match, over: boolean): void {
     const all = rowsOf(m), won = over ? wonBy(m) : null, left = Math.max(1, Math.ceil(over ? m.left : m.dead)), by = this.fall, head = won ? (won.mine ? say(m.me.team ? 'ourWin' : 'youWin') : won.name === null ? say('theirWin') : say('nameWins', won.name)) : m.dead > 0 && by ? say(endOf(by, m.me), by.f ? nameOf(by.f) : '') : '', foot = over ? say('nextRound', left) : m.dead > 0 ? `${this.lost ? `${say('oneBack')}. ` : ''}${say('backIn', left)}` : '';

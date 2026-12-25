@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, guessQuality, Memory, RANGE, repair, rulesOf, Way } from '../Client/settings.ts';
+import { DEFAULTS, goalOf, guessQuality, kindFor, Memory, playOf, RANGE, repair, rulesOf, Way, type Play } from '../Client/settings.ts';
 import { finest, Pace } from '../Client/pace.ts';
 import { exchange, USUAL } from '../Game/shop.ts';
 import { MAP_IDS } from '../Maps/registry.ts';
@@ -47,6 +47,17 @@ describe('the rules of a match', () => {
   });
   it('let everybody warm up before a match with the bomb, and only there', () => { for (const mode of ['teams', 'together', 'free', 'race', 'snipers'] as const) expect(rulesOf({ ...DEFAULTS, mode }, false)).not.toHaveProperty('warm'); });
   it('spare the own side when that was switched off', () => { expect(rulesOf({ ...DEFAULTS, friendly: false }, false)).not.toHaveProperty('friendly'); expect(rulesOf({ ...DEFAULTS, mode: 'teams' }, false)).not.toHaveProperty('friendly'); });
+  it('know the light match and two against two, alone and in a room', () => {
+    for (const room of [false, true]) {
+      const rules = (play: 'light' | 'pairs', more = {}): ReturnType<typeof rulesOf> => rulesOf({ ...DEFAULTS, bots: 7, roomBots: 2, level: 2, mode: play, roomMode: play, ...more }, room);
+      expect(rules('light'), 'five against five, and nobody hurts the own side').toEqual({ mode: 'bomb', kind: 'light', bots: 9, level: 2, goal: 8, warm: true }); expect(rules('pairs')).toEqual({ mode: 'bomb', kind: 'pairs', bots: 3, level: 2, goal: 9, warm: true, friendly: true });
+      expect(rules('pairs', { friendly: false })).not.toHaveProperty('friendly'); for (const play of ['light', 'pairs'] as const) expect(rules(play, { length: 'short' })!.goal, 'only the competitive match can be short').toBe(goalOf(play, { length: 'full' }));
+    }
+  });
+  it('tell what was chosen, also when they came from another page', () => {
+    for (const play of ['bomb', 'light', 'pairs', 'teams', 'together', 'free', 'race', 'snipers'] as const) { expect(playOf(rulesOf({ ...DEFAULTS, roomMode: play }, true)!)).toBe(play); expect(repair({ era: DEFAULTS.era, roomMode: play }).roomMode).toBe(play); }
+    expect((['bomb', 'light', 'pairs', 'teams', 'practice'] as Play[]).map(kindFor)).toEqual(['match', 'light', 'pairs', null, null]);
+  });
   it('are kept between visits', () => { expect(repair({ length: 'short', friendly: false })).toEqual({ ...DEFAULTS, length: 'short', friendly: false }); expect(repair({ length: 'endless', friendly: 'no' })).toEqual(DEFAULTS); });
 });
 

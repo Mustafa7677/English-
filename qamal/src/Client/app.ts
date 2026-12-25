@@ -27,7 +27,7 @@ import { Client } from './client.ts';
 import { finest, Pace } from './pace.ts';
 import { midFor, Parade, shotOf } from './parade.ts';
 import { enter, holds } from './pass.ts';
-import { guessQuality, Memory, rulesOf, Way, type Play, type Settings } from './settings.ts';
+import { guessQuality, kindFor, Memory, playOf, rulesOf, Way, type Play, type Settings } from './settings.ts';
 
 type State = 'laying' | 'menu' | 'play' | 'pause' | 'trouble';
 /** The game runs as an app from the home screen and has all of the screen anyway. */
@@ -103,7 +103,7 @@ export class App {
   }
   /** Goes with a room to another town: `rules` for the one who keeps it, the others follow. */
   private async lead(h: Place, m: Online, id: string, rules: Rules | null): Promise<void> {
-    const link = m.release(), say = rules ? setInterval(() => m.move(id), 300) : 0; h.match = null; const there = await this.travel(id, rules?.mode ?? m.rules.mode); clearInterval(say); if (this.hall !== h) { link.leave(); return; }
+    const link = m.release(), say = rules ? setInterval(() => m.move(id), 300) : 0; h.match = null; const there = await this.travel(id, playOf(rules ?? m.rules)); clearInterval(say); if (this.hall !== h) { link.leave(); return; }
     if (there) { h.since = performance.now() + (rules ? 0 : TREK * 1000); this.join(h, link, rules, m); } else { link.leave(); if (this.mode !== 'menu') return; this.back(this.client!); h.why = this.missing; } this.menu.show('room');
   }
   /** Throws away the town that was there. */
@@ -118,7 +118,7 @@ export class App {
 
   // ---------------------------------------------------------------- between game and pages
   async play(): Promise<void> {
-    const c = this.client, h = this.hall; if (!c || this.mode === 'play' || this.mode === 'laying' || (h && !h.match?.open)) return; if (h?.match) { h.match.enter(); h.match.away = false; } this.mode = 'play'; c.ready(); c.sound.start(); c.paused = false; this.controls.clear(); if (this.still) { this.still = false; this.controls.yaw = c.game.spawnYaw; this.controls.pitch = 0; c.first.reset(); this.hud?.tip(this.known); }
+    const c = this.client, h = this.hall; if (!c || this.mode === 'play' || this.mode === 'laying' || (h && (!h.match?.open || h.match.full))) return; if (h?.match) { h.match.enter(); h.match.away = false; } this.mode = 'play'; c.ready(); c.sound.start(); c.paused = false; this.controls.clear(); if (this.still) { this.still = false; this.controls.yaw = c.game.spawnYaw; this.controls.pitch = 0; c.first.reset(); this.hud?.tip(this.known); }
     document.documentElement.classList.add('playing'); (document.activeElement as HTMLElement | null)?.blur(); this.menu.hide(); this.parade?.clear(); this.hud!.root.hidden = false; this.hud!.relabel(); if (this.pad) { this.pad.reset(); this.pad.root.hidden = false; }
     c.g.post.cut(); if (this.touch) { this.input.playing = true; if (!document.fullscreenElement && !own()) await this.full().catch(() => {}); } else await this.input.start();
   }
@@ -127,7 +127,7 @@ export class App {
   private async fight(): Promise<void> {
     const s = this.settings; if (!this.client || this.mode !== 'menu') return;
     // a browser grants the whole screen only shortly after a tap, and a town may take longer to come
-    if (this.touch && s.map !== this.town && !document.fullscreenElement && !own()) void this.full().catch(() => {}); if (!(await this.settle(s.mode))) return; if (s.mode === 'bomb') this.menu.show('side'); else this.pick(1);
+    if (this.touch && s.map !== this.town && !document.fullscreenElement && !own()) void this.full().catch(() => {}); if (!(await this.settle(s.mode))) return; if (kindFor(s.mode)) this.menu.show('side'); else this.pick(1);
   }
   /** Begins on this side; 0 leaves it to chance. */
   private pick(side: number): void {
@@ -156,7 +156,7 @@ export class App {
   private hushed(h: Place): boolean { return !!h.match && !h.match.open && performance.now() - h.since > HUSH * 1000; }
   /** What the pages tell about the room. */
   private look(): Hall | null {
-    const h = this.hall, m = h?.match; if (!h) return null; const open = !!m?.open; return { code: h.code, mine: h.mine, why: h.why, state: h.why ? 'failed' : open ? 'open' : this.hushed(h) ? 'empty' : 'going', rules: m && open ? { ...m.rules } : null, keeper: !!m?.keeper, warm: m?.siege?.stage === 'warm', people: m ? [{ name: this.settings.name, here: !m.absent, me: true, side: m.absent ? m.side : m.me.team, ready: m.me.ready }, ...m.guests.map((g) => ({ ...g, me: false }))] : [] };
+    const h = this.hall, m = h?.match; if (!h) return null; const open = !!m?.open; return { code: h.code, mine: h.mine, why: h.why, state: h.why ? 'failed' : open ? 'open' : this.hushed(h) ? 'empty' : 'going', rules: m && open ? { ...m.rules } : null, keeper: !!m?.keeper, full: !!m?.full, warm: m?.siege?.stage === 'warm', people: m ? [{ name: this.settings.name, here: !m.absent, me: true, side: m.absent ? m.side : m.me.team, ready: m.me.ready }, ...m.guests.map((g) => ({ ...g, me: false }))] : [] };
   }
   /** Gives a friend the address of the room. */
   private async share(): Promise<boolean> { const url = `${location.origin}${location.pathname}#${this.hall?.code ?? ''}`; if (this.touch && navigator.share) { await navigator.share({ title: 'ҚАМАЛ', url }); return false; } await navigator.clipboard.writeText(url); return true; }
