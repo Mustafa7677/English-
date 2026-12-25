@@ -5,11 +5,17 @@
  */
 import * as THREE from 'three';
 import { material } from '../Materials/library.ts';
+import { inTurn } from '../Rendering/programs.ts';
 import { LEAF_GLSL, MATERIALS_GLSL } from './materials.glsl.ts';
 import { NOISE_GLSL } from './noise.glsl.ts';
 
 export interface MaterialArrays { size: number; layers: string[]; layer: (name: string) => number; a: THREE.WebGLArrayRenderTarget; b: THREE.WebGLArrayRenderTarget; tile: Float32Array; relief: Float32Array; dispose: () => void }
 
+/**
+ * Materials whose programs the card makes while an earlier one is painted, and how long, in ms, it may take for the two of one. Browsers on Windows hand them to Microsoft's compiler,
+ * which needs 18 seconds for all of them one after another on a desktop processor, and 8 when it can work on several at once.
+ */
+const AHEAD = 4, PATIENCE = 6_000;
 const VS = `out vec2 vUv; void main(){ vUv=vec2((gl_VertexID<<1)&2,gl_VertexID&2); gl_Position=vec4(vUv*2.-1.,0.,1.); }`;
 
 function target(size: number, layers: number, renderer: THREE.WebGLRenderer): THREE.WebGLArrayRenderTarget {
@@ -30,19 +36,17 @@ export async function synthesize(renderer: THREE.WebGLRenderer, names: string[],
   renderer.autoClear = false;
   const tile = new Float32Array(n), relief = new Float32Array(n);
   let last = performance.now();
-  for (let i = 0; i < n; i++) {
+  const programs = (i: number): THREE.RawShaderMaterial[] => {
     const name = layers[i]!, m = material(name), leaf = name === 'leaf';
     tile[i] = m.tile; relief[i] = m.relief;
     const body = leaf ? LEAF_GLSL : MATERIALS_GLSL[name];
     if (!body) throw new Error(`No texture program for "${name}"`);
-    const common = `${NOISE_GLSL}\nin vec2 vUv; uniform float uT,uRelief; ${body}`;
-    const mk = (fs: string, u: Record<string, THREE.IUniform>): THREE.ShaderMaterial => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: common + fs, uniforms: { uT: { value: m.tile }, uRelief: { value: Math.max(0.01, m.relief) }, ...u }, depthTest: false, depthWrite: false });
+    const common = `precision highp float; precision highp int; precision highp sampler2DArray;\n${NOISE_GLSL}\nin vec2 vUv; uniform float uT,uRelief; ${body}`;
+    const mk = (fs: string, u: Record<string, THREE.IUniform>): THREE.RawShaderMaterial => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VS, fragmentShader: common + fs, uniforms: { uT: { value: m.tile }, uRelief: { value: Math.max(0.01, m.relief) }, ...u }, depthTest: false, depthWrite: false });
     // leaves are supersampled because their edges are hard
     const first = mk(leaf
       ? `layout(location=0) out vec4 o; void main(){ vec4 s=vec4(0); vec2 px=vec2(dFdx(vUv.x),dFdy(vUv.y)); vec3 bg=vec3(0); for(int y=0;y<3;y++)for(int x=0;x<3;x++){ vec2 uv=vUv+(vec2(x,y)-1.)/3.*px; ivec2 c=ivec2(floor(uv*4.)); int row=3-c.y; vec2 p=fract(uv*4.); int cell; if(row==0){ if(c.x<2){ cell=0; p=vec2(uv.x*2.,fract(uv.y*4.)); } else cell=c.x-1; } else if(row==1) cell=c.x==0?3:c.x==1?4:c.x==2?5:6; else if(row==2) cell=c.x==0?7:c.x==1?8:c.x==2?9:10; else cell=c.x==0?11:c.x==1?12:13; L l=leafCell(cell,p); s+=vec4(l.c*l.a,l.a); bg+=l.c; } vec3 c=s.a>0.?s.rgb/s.a:vec3(.10,.14,.045); o=vec4(sqrt(c),s.a/9.); }`
       : `layout(location=0) out vec4 o; void main(){ S s=mat(vUv); o=vec4(sqrt(clamp(s.c,0.,1.)),clamp(1.+s.h/uRelief*.62-.12,0.,1.)); }`, {});
-    mesh.material = first;
-    renderer.setRenderTarget(A, i); renderer.render(scene, cam);
     const second = mk(leaf
       ? `layout(location=0) out vec4 o; void main(){ o=vec4(.5,.5,.6,.45); }`
       : `uniform highp sampler2DArray uA; uniform int uL; layout(location=0) out vec4 o;
@@ -52,12 +56,12 @@ export async function synthesize(renderer: THREE.WebGLRenderer, names: string[],
           vec3 nn=normalize(vec3(-dx*k,-dy*k,1.));
           float oc=0.; int st=max(1,N/256); for(int a=0;a<8;a++){ float an=float(a)*.785398; vec2 d=vec2(cos(an),sin(an)); float mx=0.; for(int r=1;r<=4;r++){ float hh=H(p+ivec2(d*float(r*st*2)))-h; mx=max(mx,hh*uRelief/.62/(float(r*st*2)*uT/float(N))); } oc+=mx/sqrt(1.+mx*mx); } float ao=clamp(1.-oc/8.*1.15,0.,1.);
           S s=mat(vUv); o=vec4(nn.xy*.5+.5,clamp(s.r,.04,1.),s.m>.3?.5+.5*ao:.5*ao*.98); }`, leaf ? {} : { uA: { value: A.texture }, uL: { value: i } });
-    mesh.material = second;
-    renderer.setRenderTarget(B, i); renderer.render(scene, cam);
-    first.dispose(); second.dispose();
-    progress(i + 1, n);
+    return [first, second];
+  };
+  await inTurn(renderer, n, programs, async (two, i) => {
+    two.forEach((m, k) => { mesh.material = m; renderer.setRenderTarget(k ? B : A, i); renderer.render(scene, cam); m.dispose(); }); progress(i + 1, n);
     if (performance.now() - last > 30) { await new Promise((r) => setTimeout(r)); last = performance.now(); }
-  }
+  }, AHEAD, PATIENCE);
   // mip chains
   const gl = renderer.getContext() as WebGL2RenderingContext, props = renderer.properties;
   for (const t of [A, B]) {

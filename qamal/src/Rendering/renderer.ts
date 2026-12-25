@@ -29,7 +29,7 @@ export const QUALITY: Record<QualityName, VideoQuality> = {
   ultra: { msaa: 4, shadow: 4096, shadowTaps: 16, dynShadow: 2048, ao: true, shafts: true, bloom: true, fxaa: true, parallax: true, texture: 1024, lod: 1.4, env: 128, particles: 1 },
 };
 
-/** The programs of a sky may take so long, in ms. They take a slow laptop three seconds. */
+/** The programs of a sky may take so long, in ms. Microsoft's compiler, which browsers on Windows use, needs 0.6 seconds for Sarai and 1.7 for Almaty on a desktop processor. */
 const PATIENCE = 12_000;
 
 export interface CameraState { x: number; y: number; z: number; /** Degrees; pitch grows downward. */ yaw: number; pitch: number; roll: number; /** Vertical, degrees. */ fov: number; viewFov: number }

@@ -381,18 +381,23 @@ async function duel(v: Visitor, _: string, w: Visitor): Promise<void> {
 }
 
 const WHY = "document.querySelector('.why')?.textContent ?? ''";
-/** A graphics card that never gets the rows of a skyline ready, which is what Microsoft's compiler once did to every browser on Windows. Counts how often somebody insists on one, and would so wait for ever. The card can be asked whether a program is ready, as on Windows; the one that draws in software cannot. */
+/**
+ * A graphics card that calls some programs unready for ever. It can be asked, as on Windows; the one that draws in software cannot. Counts how often it is asked, and how often somebody draws with such a program all the same.
+ * ?stuck=hills: the rows of a skyline, which is what Microsoft's compiler once did to every browser on Windows. ?stuck=all: a card that does not tell the truth.
+ */
 const STUCK = `(() => {
-  const P = WebGL2RenderingContext.prototype, src = new WeakMap(), stuck = new WeakSet(), { shaderSource, attachShader, getProgramParameter, useProgram, getExtension } = P; window.insisted = 0; window.asked = 0;
-  P.shaderSource = function (s, t) { src.set(s, t); return shaderSource.call(this, s, t); }; P.attachShader = function (p, s) { if (/^#define ROW /m.test(src.get(s) ?? '')) stuck.add(p); return attachShader.call(this, p, s); };
+  const which = new URLSearchParams(location.search).get('stuck'); if (!which) return; const hilly = (s) => /^#define ROW /m.test(src.get(s) ?? ''), hills = new WeakSet();
+  const P = WebGL2RenderingContext.prototype, src = new WeakMap(), stuck = new WeakSet(), { shaderSource, attachShader, getProgramParameter, useProgram, getExtension } = P; window.insisted = 0; window.asked = 0; window.hills = 0;
+  P.shaderSource = function (s, t) { src.set(s, t); return shaderSource.call(this, s, t); }; P.attachShader = function (p, s) { if (hilly(s)) hills.add(p); if (which === 'all' || hilly(s)) stuck.add(p); return attachShader.call(this, p, s); };
   P.getExtension = function (n) { return n === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : getExtension.call(this, n); };
-  P.getProgramParameter = function (p, what) { if (what === 0x91B1) { if (stuck.has(p)) window.asked++; return !stuck.has(p); } if (stuck.has(p)) window.insisted++; return getProgramParameter.call(this, p, what); }; P.useProgram = function (p) { if (p && stuck.has(p)) window.insisted++; return useProgram.call(this, p); };
+  P.getProgramParameter = function (p, what) { if (what === 0x91B1) { if (stuck.has(p)) window.asked++; return !stuck.has(p); } if (stuck.has(p)) window.insisted++; return getProgramParameter.call(this, p, what); }; P.useProgram = function (p) { if (p && hills.has(p)) window.hills++; if (p && stuck.has(p)) window.insisted++; return useProgram.call(this, p); };
 })()`;
 async function trouble(v: Visitor, base: string): Promise<void> {
   const { page } = v; await page.route('**/*.qmap', (r) => r.fulfill({ status: 404, body: '' })); await page.goto(`${base}/?test&quality=low`); await v.until('a missing file is told in Kazakh', `/файл/i.test(${ALERT}) && document.documentElement.lang === 'kk'`);
   await page.waitForTimeout(2500); v.say((await v.ask<string>(ALERT)).length > 9, 'and that stays, although other files still arrive', await v.ask<string>("document.querySelector('.menu').textContent")); v.say(/sarai\.qmap: 404/.test(await v.ask<string>(WHY)), 'the exact reason stands below, for a picture of the screen', await v.ask<string>(WHY)); await v.shot('1-no-files');
   await page.click('.tongues [lang=ru]'); await v.until('in another language if one likes', `/файл/i.test(${ALERT}) && document.documentElement.lang === 'ru'`); await page.unroute('**/*.qmap'); await page.click('.go'); await v.until('the button tries again', "app.mode === 'laying'");
-  await page.addInitScript(STUCK); await page.goto(`${base}/?test&quality=low`); await v.until('a graphics card that never gets the hills ready does not keep anybody from the game', "window.app?.mode === 'menu'", 120); v.say(await v.ask<boolean>('window.asked > 0 && window.insisted === 0'), 'for nobody insists on them', await v.ask<string>('`asked ${window.asked}, insisted ${window.insisted}`')); await v.shot('2-no-hills');
+  await page.addInitScript(STUCK); await page.goto(`${base}/?test&quality=low&stuck=hills`); await v.until('a graphics card that never gets the hills ready does not keep anybody from the game', "window.app?.mode === 'menu'", 120); v.say(await v.ask<boolean>('window.asked > 0 && window.insisted === 0'), 'for nobody insists on them', await v.ask<string>('`asked ${window.asked}, insisted ${window.insisted}`')); await v.shot('2-no-hills');
+  await page.goto(`${base}/?test&quality=low&stuck=all`); await v.until('nor does one that never says that anything is ready', "window.app?.mode === 'menu'", 120); v.say(await v.ask<boolean>('window.asked > 0 && window.hills > 0'), 'and there the hills are not left out', await v.ask<string>('`asked ${window.asked}, hills drawn ${window.hills}`')); await v.shot('2-all-hills');
   await page.addInitScript("(() => { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, o) { return k === 'webgl2' ? null : get.call(this, k, o); }; })()"); await page.goto(`${base}/?test&quality=low`); await v.until('a browser without WebGL 2 is told what it needs', `/WebGL 2/.test(${ALERT})`); await v.shot('3-no-webgl');
 }
 
