@@ -28,7 +28,7 @@ import { reachOf } from './hearing.ts';
 import { kitFor, kitOf } from './kit.ts';
 import { legacy, Loot, restOf, type Thing } from './loot.ts';
 import { voiceOf } from './lure.ts';
-import { BOT_NAMES } from './names.ts';
+import { BOT_NAMES, type Cast } from './names.ts';
 import { HOW, type Call, type Command, type GameEvent, type Mark, type Session, type Word } from './session.ts';
 import { basket, buy, pocketsOf, refuse, sell, startKit } from './shop.ts';
 import { lookOf, Siege, turn, type SiteId } from './siege.ts';
@@ -66,9 +66,11 @@ export class Match implements Session {
   /** Who still has what they had: they have survived the last round. */ private keeps = new Set<Fighter>();
   readonly brains = new Map<Fighter, Brain>(); /** How often bots have set out to each quarter of the town. */ readonly outings: number[] = []; readonly rng: Rng; /** What people of a side point at. */ readonly signals = new Signals(this); /** What they ask of its bots. */ readonly orders = new Orders(this);
 
+  /** Bots whose names were told before. */ private cast: Cast | null;
+
   /** `side`: where the player wants to stand, if there are two sides to choose from. */
-  constructor(place: MapData | Arena, loadout: readonly string[], rules: Rules, seed = 1, nav: NavMesh | null = null, name = '', side = 1) {
-    this.arena = place instanceof Arena ? place : new Arena(place); this.map = this.arena.map; this.world = this.arena.world; this.nav = nav; this.rules = { ...rules }; this.rng = new Rng(seed); this.arena.mend(); this.arena.onGlass = (pane, p, dir) => this.emit({ type: 'glass', pane, p, dir });
+  constructor(place: MapData | Arena, loadout: readonly string[], rules: Rules, seed = 1, nav: NavMesh | null = null, name = '', side = 1, cast: Cast | null = null) {
+    this.cast = cast; this.arena = place instanceof Arena ? place : new Arena(place); this.map = this.arena.map; this.world = this.arena.world; this.nav = nav; this.rules = { ...rules }; this.rng = new Rng(seed); this.arena.mend(); this.arena.onGlass = (pane, p, dir) => this.emit({ type: 'glass', pane, p, dir });
     const team = alone(rules.mode) ? 0 : rules.mode === 'together' ? 1 : side; this.me = newFighter({ id: this.newId(), name, team, look: team === 2 ? 'def' : 'att', kind: 'me' }, loadout); this.me.money = this.terms.start; this.arrange(); this.fill(); for (const f of this.all) this.place(f, true); if (!this.warm) this.siege?.begin();
   }
   /** The numbers of this kind of a match with the bomb. */
@@ -125,7 +127,7 @@ export class Match implements Session {
   fill(): void {
     const { wanted } = this, siege = this.rules.mode === 'bomb', mine = this.people.filter((f) => f.kind === 'bot'); for (; mine.length > wanted;) { const many = 3 - this.smaller(), side = siege ? mine.filter((f) => f.team === many) : mine, f = side.find((o) => siege && o.dead > 0) ?? side.at(-1) ?? mine.at(-1)!; mine.splice(mine.indexOf(f), 1); this.drop(f); }
     for (let n = mine.length; n < wanted; n++) {
-      const used = new Set(this.all.map((f) => f.name)), name = this.rng.pick(BOT_NAMES.filter((x) => !used.has(x))) ?? `Бот ${n + 1}`, team = alone(this.rules.mode) ? 0 : this.rules.mode === 'together' ? 2 : this.smaller(), look = team ? lookOf(team) : n % 3 === 1 ? 'att' : 'def';
+      const used = new Set(this.all.map((f) => f.name)), team = alone(this.rules.mode) ? 0 : this.rules.mode === 'together' ? 2 : this.smaller(), told = this.cast?.[team === this.me.team ? 'mates' : 'rivals'].find((x) => !used.has(x)), name = told ?? this.rng.pick(BOT_NAMES.filter((x) => !used.has(x))) ?? `Бот ${n + 1}`, look = team ? lookOf(team) : n % 3 === 1 ? 'att' : 'def';
       const f = newFighter({ id: this.newId(), name, team, look, kind: 'bot' }, siege ? startKit(team) : kitOf(this.rng.pick(TASTE), this.rng.pick(HANDS))); f.dead = this.siege && !this.warm ? Infinity : 0.01; if (siege) f.money = this.purse(team); this.people.push(f); if (this.nav) this.brains.set(f, new Brain(f, this, this.rng.int(1, 1e9)));
     }
   }

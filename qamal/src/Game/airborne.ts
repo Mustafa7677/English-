@@ -4,7 +4,7 @@ import { C } from '../Physics/surfaces.ts';
 import { clamp, copy, dist, dot, forwardVec, norm, smooth, v3, type V3 } from '../Physics/vec.ts';
 import type { CollisionWorld } from '../Physics/world.ts';
 import { weapon, type WeaponDef } from '../Weapons/defs.ts';
-import { stepBody, thrown, type Body, type Launch } from '../Weapons/lob.ts';
+import { LOUD, stepBody, thrown, type Body, type Launch } from '../Weapons/lob.ts';
 import type { Fighter } from './fighter.ts';
 import { Blaze } from './flames.ts';
 import { Lure } from './lure.ts';
@@ -21,9 +21,6 @@ export type AirEvent =
 /** Of the town only this much is needed. */
 export interface Place { readonly world: CollisionWorld; readonly map: { bounds: { z0: number } }; smash(brush: number, p: V3, dir: V3): boolean }
 type Hear = (e: AirEvent) => void;
-
-/** Slower than this nothing is heard of a bounce, HU/s. */
-const LOUD = 60;
 
 export class Airborne {
   shells: Shell[] = []; clouds: Cloud[] = []; fires: Blaze[] = []; private place: Place; private count = 0;

@@ -13,7 +13,7 @@ import { coneOf, type Stance } from '../Weapons/accuracy.ts';
 import { inHand, newArms, speedOf, stepArms, type ArmsEvent, type ArmsState } from '../Weapons/arms.ts';
 import type { Flight, HitGroup } from '../Weapons/ballistics.ts';
 import { weapon, type WeaponDef } from '../Weapons/defs.ts';
-import { launchOf } from '../Weapons/lob.ts';
+import { launchOf, type Launch } from '../Weapons/lob.ts';
 import { blastOn, dazzleOf, type Airborne, type AirEvent } from './airborne.ts';
 import { Arena, equip } from './arena.ts';
 import { bodyOf, hurtDummy, newDummy, resetDummy, stepDummy, type Dummy } from './dummies.ts';
@@ -68,8 +68,11 @@ export class Practice implements Session {
   private onArms(e: ArmsEvent): void {
     this.emit(e);
     if (e.type === 'fire') { const flights = this.arena.volley(eyePos(this.player), e.dirs, e.w, this.dummies); this.stats.shots++; this.emit({ type: 'shot', w: e.w, flights, tracer: e.tracer }); this.land(flights); } else if (e.type === 'strike') this.strike(e.w, e.stab);
-    else if (e.type === 'toss') this.air.toss(e.w, this.cmd.lob?.(e.w, e.power) ?? launchOf(this.world, eyePos(this.player), this.cmd.yaw, this.cmd.pitch, e.power, this.player.vel), null, this.onAir, 0, voiceOf(this.arms.items));
+    else if (e.type === 'toss') this.air.toss(e.w, this.leaves(e.w, e.power), null, this.onAir, 0, voiceOf(this.arms.items));
   }
+  private leaves(w: WeaponDef, power: number): Launch { return this.cmd.lob?.(w, power) ?? launchOf(this.world, eyePos(this.player), this.cmd.yaw, this.cmd.pitch, power, this.player.vel); }
+  /** How a grenade whose pin is out would leave the hand now; null when there is none. */
+  get plan(): { w: WeaponDef; from: Launch } | null { const { phase, loaded, power } = this.arms, { w } = inHand(this.arms); return this.dead <= 0 && w.grenade && (phase === 'pin' || phase === 'held' || (phase === 'throw' && !loaded)) ? { w, from: this.leaves(w, power) } : null; }
   private readonly onAir = (e: AirEvent): void => { this.emit(e); if (e.type === 'burst') this.burst(e.w, e.p); };
   /** A grenade goes off: a blast wounds dummies and the player, a flash blinds. */
   private burst(w: WeaponDef, p: V3): void {

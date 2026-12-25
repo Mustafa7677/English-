@@ -48,7 +48,7 @@ export class Client implements Stage {
     this.sound.shelf.prepare(WEAPONS.filter((w) => w.slot < 3).map((w) => `shot:${w.id}`)); this.first.hands.vm.onEvent = (n) => this.motion(n); this.crowd.onHands = (f, n) => this.motionOf(f, n); this.begin(this.practice);
   }
   /** What belongs to one town: its targets, panes, pools and signs. */
-  private furnish(): void { const l = this.arrays.layer; this.dummies = new DummyView(this.g, l, this.practice.dummies); this.fx = new Effects(this.g, l, this, this.first, this.dummies, this.sound.case); this.airy = new AirView(this.g, l, this); this.bomb = new BombView(this.g, l, this, (f, o) => this.crowd.back(f, o)); this.fire = new FireView(this.g, this); this.lying = new LootView(this.g, l, this); }
+  private furnish(): void { const l = this.arrays.layer; this.dummies = new DummyView(this.g, l, this.practice.dummies); this.fx = new Effects(this.g, l, this, this.first, this.dummies, this.sound.case); this.airy = new AirView(this.g, l, this); this.bomb = new BombView(this.g, l, this, (f, o) => this.crowd.back(f, o)); this.fire = new FireView(this.g, this); this.lying = new LootView(this.g, l, this); this.larder = [...new Set(['qanjar', 'resonator', 'kit', ...SHELVES.flatMap((s) => s.wares).filter(isWeapon)])]; }
   private get small(): { dispose(): void }[] { return [this.fx, this.dummies, this.airy, this.bomb, this.fire, this.lying]; }
   /** Goes to another town, which the renderer shows already. Hands, people and sounds of weapons stay. */
   move(t: Town, loadout: readonly string[]): void {
@@ -67,8 +67,11 @@ export class Client implements Stage {
   /** The player, or whoever they watch: health, rounds and the weapon in the picture are theirs. */
   get shown(): Fighter | null { return (this.watch.on ? this.watch.who : null) ?? this.match?.me ?? null; }
 
+  /** All that a match with the bomb may put into a hand or on the ground and that is not made yet for this town. */ private larder: string[] = [];
+  /** Makes the next of these things; false when all are there. One after another they are not noticed while somebody looks at the menu, all at once they are a long halt. */
+  stock(): boolean { const id = this.larder.shift(); if (!id) return false; this.first.rig.prepare(id); this.lying.prepare(id); return true; }
   /** Builds what will come into the hands all of a sudden, so that nothing has to wait for it later. */
-  ready(): void { const m = this.match, goods = m?.siege ? SHELVES.flatMap((s) => s.wares).filter(isWeapon) : []; if (!m) return; this.first.rig.prepare(...issues(m.rules.mode), ...goods, ...(m.siege ? ['qanjar', 'resonator', 'kit'] : [])); if (m.siege) { this.lying.prepare(...goods, 'kit'); this.sound.shelf.prepare(['shatter', 'flare', 'air:fire', ...goods.filter((id) => weapon(id).grenade && id !== 'molotov').map((id) => `blast:${id}`)]); } }
+  ready(): void { const m = this.match, goods = m?.siege ? SHELVES.flatMap((s) => s.wares).filter(isWeapon) : []; if (!m) return; this.first.rig.prepare(...issues(m.rules.mode)); if (m.siege) { while (this.stock()) /* whatever is still missing */; this.sound.shelf.prepare(['shatter', 'flare', 'air:fire', ...goods.filter((id) => weapon(id).grenade && id !== 'molotov').map((id) => `blast:${id}`)]); } }
 
   private on(e: GameEvent): void {
     /* what the other side says to each other is not for these ears */ if ((e.type !== 'radio' && e.type !== 'beacon') || e.who.team === this.match?.me.team) this.sound.on(e); this.onEvent(e);

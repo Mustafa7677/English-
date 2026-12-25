@@ -3,6 +3,7 @@ import type { CaseKind } from '../Effects/cases.ts';
 import { hashString, Rng } from '../Engine/random.ts';
 import { SURFACES, type SurfaceName } from '../Physics/surfaces.ts';
 import { weapon } from '../Weapons/defs.ts';
+import { STRINGS, TUNE_KEYS } from './tune.ts';
 import { beep, blast, brass, clink, dryClick, flare, handling, HANDLING, hurt, pluck, RATE, ringing, shatter, shot, step, strike, thud, tick, type HandlingSound, type Wave } from './synth.ts';
 
 /** Several recordings of one sound keep repetition from being noticed. */
@@ -39,6 +40,7 @@ export function compose(key: string, n: number): Wave {
     case 'died': return strum(r, 0.6, [G / 2, 0, 1.4, 1], [D / 2, 0.22, 1.6, 1]);
     case 'mark': return a === 'foe' ? strum(r, 0.5, [G * 3, 0, 0.22, 1], [G * 3, 0.1, 0.4, 0.9]) : strum(r, 0.45, [D * 4, 0, 0.45, 1], [D * 6, 0.012, 0.3, 0.35]);
     case 'word': return strum(r, 0.35, [G * 2, 0, 0.09, 1], [D * 4, 0.045, 0.14, 0.8]);
+    case 'string': return pluck(STRINGS[+a]!, 1.9, 0.4, r);
     case 'press': return strum(r, 0.5, [D * 2, 0, 0.3, 1]);
     case 'hover': return strum(r, 0.3, [G * 4, 0, 0.08, 1]);
     default: throw new Error(`Unknown sound "${key}"`);
@@ -46,6 +48,6 @@ export function compose(key: string, n: number): Wave {
 }
 /** What a session will need soon: made before it begins, so nothing has to be computed at the first shot. */
 export const STARTERS = (loadout: readonly string[]): string[] => [
-  ...loadout.filter((id) => weapon(id).slot < 3).map((id) => `shot:${id}`), 'dry', 'hurt', 'hit:body', 'hit:head', 'kill:body', 'kill:head', 'spawn', 'died', 'press', 'hover', 'shatter', 'thud', 'beep', 'go', 'mark:place', 'mark:foe', 'word', 'planted', 'round:ours', 'round:theirs', 'blast:resonator', 'flare', 'blast:incendiary', ...loadout.filter((id) => weapon(id).grenade && id !== 'molotov').map((id) => `blast:${id}`), 'clink:hard', 'clink:soft', 'ringing',
+  ...loadout.filter((id) => weapon(id).slot < 3).map((id) => `shot:${id}`), 'dry', 'hurt', 'hit:body', 'hit:head', 'kill:body', 'kill:head', 'spawn', 'died', 'press', 'hover', ...TUNE_KEYS, 'shatter', 'thud', 'beep', 'go', 'mark:place', 'mark:foe', 'word', 'planted', 'round:ours', 'round:theirs', 'blast:resonator', 'flare', 'blast:incendiary', ...loadout.filter((id) => weapon(id).grenade && id !== 'molotov').map((id) => `blast:${id}`), 'clink:hard', 'clink:soft', 'ringing',
   ...SURFACES.flatMap((s) => [`step:${s}`, `strike:${s}`]), ...HANDLING.map((h) => `hand:${h}`), ...['pistol', 'magnum', 'rifle', 'long', 'shell'].flatMap((k) => [`brass:${k}:hard`, `brass:${k}:soft`]),
 ];

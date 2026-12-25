@@ -4,6 +4,7 @@ import type { Brush } from '../Physics/brush.ts';
 import { C, MASK } from '../Physics/surfaces.ts';
 import { copy, forwardVec, set, v3, type V3 } from '../Physics/vec.ts';
 import { emptyTrace, type CollisionWorld, type Trace } from '../Physics/world.ts';
+import type { GrenadeDef } from './defs.ts';
 
 /** How it leaves the hand. Whole steps of 0.1 HU and 1 HU/s, as they go to the other pages. */
 export interface Launch { pos: V3; vel: V3 }
@@ -35,9 +36,20 @@ export function stepBody(b: Body, w: CollisionWorld, dt: number, met?: Met): voi
   }
 }
 
-/** Where a throw will be after some seconds, or before that where it lies still, or where it meets the floor. Panes on the way are taken for broken, but none is. */
-export function foresee(l: Launch, w: CollisionWorld, sec: number, until: boolean | 'rest' | 'time' | 'impact' | 'lure' = 'time'): Body {
+/** Where a throw will be after some seconds, or before that where it lies still, or where it meets the floor. Panes on the way are taken for broken, but none is. `on` hears where it is after every step, and what it strikes how hard. */
+export function foresee(l: Launch, w: CollisionWorld, sec: number, until: boolean | 'rest' | 'time' | 'impact' | 'lure' = 'time', on?: { at(p: V3): void; strikes(p: V3, speed: number): void }): Body {
   const b = thrown(l), n = Math.round(sec / DT), open: Brush[] = [], rest = until === true || until === 'rest' || until === 'lure', floor = until === 'impact'; let down = false;
-  for (let i = 0; i < n && !(rest && b.still) && !down; i++) stepBody(b, w, DT, (t) => { if (!t.brush || !(t.contents & C.GLASS)) { if (floor && t.normal.z > floorish) down = true; return false; } t.brush.enabled = false; open.push(t.brush); return true; });
+  for (let i = 0; i < n && !(rest && b.still) && !down; i++) { stepBody(b, w, DT, (t, speed) => { if (!t.brush || !(t.contents & C.GLASS)) { if (floor && t.normal.z > floorish) down = true; else on?.strikes(t.end, speed); return false; } t.brush.enabled = false; open.push(t.brush); return true; }); on?.at(b.pos); }
   for (const o of open) o.enabled = true; return b;
+}
+
+/** The way of a throw until it goes off, to be drawn: points along it, and those where it strikes something. */
+export interface Way { points: V3[]; hops: V3[]; end: V3; /** Seconds until then. */ sec: number }
+/** Slower than this nothing is heard of a strike, HU/s. */
+export const LOUD = 60;
+/** There is a point for every so many steps. */
+const APART = 3;
+export function wayOf(l: Launch, w: CollisionWorld, d: GrenadeDef): Way {
+  const points = [{ ...l.pos }], hops: V3[] = [], timed = d.trigger === 'time' || d.trigger === 'impact'; let n = 0;
+  const b = foresee(l, w, timed ? d.fuse : LOB.patience, d.trigger, { at: (p) => { if (++n % APART === 0) points.push({ ...p }); }, strikes: (p, speed) => { if (speed > LOUD) { hops.push({ ...p }); points.push({ ...p }); } } }); points.push({ ...b.pos }); return { points, hops, end: { ...b.pos }, sec: b.age };
 }
