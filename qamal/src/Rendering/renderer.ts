@@ -14,7 +14,7 @@ import { Pass, PostChain } from './post.ts';
 import { ENV_STEPS, Reflections } from './reflections.ts';
 import { COMMON_GLSL } from './shaderLib.ts';
 import { SunShadow } from './shadows.ts';
-import { Sky } from './sky.ts';
+import { Sky, SkyPaint } from './sky.ts';
 import { WorldView } from './worldView.ts';
 
 export interface VideoQuality {
@@ -28,6 +28,9 @@ export const QUALITY: Record<QualityName, VideoQuality> = {
   high: { msaa: 4, shadow: 4096, shadowTaps: 12, dynShadow: 2048, ao: true, shafts: true, bloom: true, fxaa: true, parallax: true, texture: 512, lod: 1, env: 128, particles: 1 },
   ultra: { msaa: 4, shadow: 4096, shadowTaps: 16, dynShadow: 2048, ao: true, shafts: true, bloom: true, fxaa: true, parallax: true, texture: 1024, lod: 1.4, env: 128, particles: 1 },
 };
+
+/** The programs of a sky may take so long, in ms. They take a slow laptop three seconds. */
+const PATIENCE = 12_000;
 
 export interface CameraState { x: number; y: number; z: number; /** Degrees; pitch grows downward. */ yaw: number; pitch: number; roll: number; /** Vertical, degrees. */ fov: number; viewFov: number }
 export interface PointLight { x: number; y: number; z: number; radius: number; r: number; g: number; b: number }
@@ -64,7 +67,7 @@ export class GameRenderer {
   private noise: THREE.WebGLRenderTarget;
   private sun: SunShadow; private dyn: SunShadow | null;
   private frustum = new THREE.Frustum(); private vp = new THREE.Matrix4();
-  private baked: BakedMap | null = null;
+  private baked: BakedMap | null = null; /** For the sky of the town that comes next. */ private paint: SkyPaint | null = null;
   private sh = new Float32Array(12);
   private brightness = 1;
 
@@ -114,6 +117,8 @@ export class GameRenderer {
   }
   setBrightness(b: number): void { this.brightness = b; this.post.grade.brightness = b; }
 
+  /** Has the graphics card make the programs for the sky of a town while the page goes on. Without this `setLevel` waits for them, however long they take. */
+  async prepare(map: MapData): Promise<void> { this.paint?.dispose(); const p = (this.paint = new SkyPaint(map.meta.env)); await p.ready(this.r, PATIENCE); }
   /** Switches to a level: geometry, sky, static shadow map and reflection captures. */
   setLevel(map: MapData, baked: BakedMap | null, arrays: MaterialArrays): void {
     this.clearLevel();
@@ -126,7 +131,8 @@ export class GameRenderer {
     this.world = new WorldView(map, baked, this.mats, arrays.layer);
     this.baked = this.world.baked;
     this.scene.add(this.world.group);
-    this.sky = new Sky(this.r, map.meta.env, 1024, this.shared, COMMON_GLSL.replace('#define PI', '#define SHADOW_TAPS 1\n#define PI'));
+    const paint = this.paint?.env === map.meta.env ? this.paint : new SkyPaint(map.meta.env); this.paint = null;
+    this.sky = new Sky(this.r, paint, 1024, this.shared, COMMON_GLSL.replace('#define PI', '#define SHADOW_TAPS 1\n#define PI'));
     this.scene.add(this.sky.mesh);
     this.applyEnv(map);
     // ---- static shadows
