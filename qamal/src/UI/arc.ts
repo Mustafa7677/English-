@@ -5,6 +5,7 @@ import type { V3 } from '../Physics/vec.ts';
 import type { WeaponDef } from '../Weapons/defs.ts';
 import { wayOf, type Launch } from '../Weapons/lob.ts';
 import { cutBy, ringAt, strokes } from './arcMath.ts';
+import { glass } from './glass.ts';
 
 /** Seconds for which the way of the last throw is seen. */
 const STAY = 7;
@@ -35,7 +36,7 @@ export class ArcView {
   private show(on: boolean): void { const s = on ? '' : 'none'; if (this.root.style.display !== s) this.root.style.display = s; }
   private work(c: Client, { w, from }: { w: WeaponDef; from: Launch }): Drawn { const { world } = c.practice, { cam } = c.first, d = w.grenade!, way = wayOf(from, world, d), eye = { x: cam.x, y: cam.y, z: cam.z }; return { ...cutBy(way.points, way.points.map((p) => world.visible(eye, p))), hops: way.hops, ring: ringAt(way.end, d.trigger === 'rest' || d.trigger === 'impact' ? d.radius : MARK) }; }
   private draw(l: Record<(typeof PATHS)[number], SVGPathElement>, o: Drawn, cam: Client['first']['cam'], aspect: number): void {
-    const w = innerWidth, h = innerHeight, way = (all: readonly V3[][]): string => all.flatMap((p) => strokes(cam, aspect, p)).map((s) => `M${s.map(([x, y]) => `${(x * w).toFixed(1)} ${(y * h).toFixed(1)}`).join('L')}`).join(''), line = way(o.open), dot = (p: V3): string => { const s = strokes(cam, aspect, [p, { ...p, z: p.z + 0.01 }])[0]?.[0]; return s ? `M${(s[0] * w).toFixed(1)} ${(s[1] * h).toFixed(1)}h0` : ''; };
+    const { w, h } = glass, way = (all: readonly V3[][]): string => all.flatMap((p) => strokes(cam, aspect, p)).map((s) => `M${s.map(([x, y]) => `${(x * w).toFixed(1)} ${(y * h).toFixed(1)}`).join('L')}`).join(''), line = way(o.open), dot = (p: V3): string => { const s = strokes(cam, aspect, [p, { ...p, z: p.z + 0.01 }])[0]?.[0]; return s ? `M${(s[0] * w).toFixed(1)} ${(s[1] * h).toFixed(1)}h0` : ''; };
     l.under.setAttribute('d', line); l.near.setAttribute('d', line); l.far.setAttribute('d', way(o.hidden)); l.ring.setAttribute('d', way(o.ring.length ? [o.ring] : [])); l.hops.setAttribute('d', o.hops.map(dot).join(''));
   }
 }

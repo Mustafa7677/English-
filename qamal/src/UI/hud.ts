@@ -17,6 +17,7 @@ import { Radar } from './radar.ts';
 import { SiegeHud } from './siegeHud.ts';
 import { shape, sign, type SignName } from './signs.ts';
 import { SprayView } from './spray.ts';
+import { glass } from './glass.ts';
 import { cash, Stall, type StallDeeds } from './stall.ts';
 import { Talk, type TalkDeeds } from './talk.ts';
 import { nameFor, say, type TextKey } from './text.ts';
@@ -88,7 +89,7 @@ export class Hud {
     const left = `${mag} ${reserve} ${!!s}`; if (left !== was.mag) { was.mag = left; put(this.mag, w.grenade && !m ? '∞' : mag); put(this.spare, w.grenade || !w.mag ? '' : s ? reserve : '∞'); this.spare.hidden = !w.mag || !!w.grenade; this.ammo.classList.toggle('low', w.mag > 0 && !w.grenade && mag <= w.mag * 0.2); }
     this.carry(); this.near.classList.toggle('shown', this.t < this.beltUntil); this.belt.classList.toggle('shown', this.t < this.beltUntil); if (this.t > this.newsUntil) this.news.hidden = true;
     // long rifles have no crosshair of their own when it is about the bomb
-    const scoped = first.scope > 0.6, plain = !!s && w.zoom.length > 0 && !!w.time.cycle; this.lens.hidden = !scoped; this.cross.show(w.mag && !w.grenade ? gapOf(cone, first.fov, innerHeight) : null, !(scoped || plain || !up || (other && !first.who) || this.stall.open));
+    const scoped = first.scope > 0.6, plain = !!s && w.zoom.length > 0 && !!w.time.cycle; this.lens.hidden = !scoped; this.cross.show(w.mag && !w.grenade ? gapOf(cone, first.fov, glass.h) : null, !(scoped || plain || !up || (other && !first.who) || this.stall.open));
     const may = s && g.dead <= 0 && !m!.me.works ? s.may(m!.me) : null, thing = s && !may && !this.fingers ? m!.near(m!.me)?.w : null, hint = this.fingers || g.dead > 0 ? '' : may ? told(may === 'plant' ? 'plantHint' : 'defuseHint') : thing ? told('takeHint', nameFor(thing)) : w.grenade ? '' : w.mag && mag === 0 && g.arms.phase === 'ready' ? told('reloadHint') : ''; if (hint !== was.hint) { was.hint = hint; this.hint.hidden = !hint; this.hint.textContent = hint; } const line = m instanceof Online ? m.trouble ?? '' : ''; if (line !== was.line) { was.line = line; this.tipUntil = -1; if (line) this.tips.textContent = say(line); } const known = !line && (this.t > this.tipUntil || !!hint); if (this.tips.hidden !== known) this.tips.hidden = known;
     if ((this.t * 30) % 1 < dt * 30) { const { watch } = this.c, p = watch.on ? watch.who?.player.pos ?? s?.bomb.p ?? g.player.pos : g.player.pos; this.radar.draw(p, watch.on ? first.cam.yaw : this.c.controls.yaw, m ? [...this.match.marks(m, watch.who), ...this.siege.marks(m), ...this.talk.marks(m)] : g.dummies.flatMap((o) => (o.state === 'up' ? [{ x: o.pos.x, y: o.pos.y, kind: 'target' as const }] : []))); const n = placeAt(g.map, p), name = n ? say(n) : ''; if (name && name !== was.place) { was.place = name; this.place.textContent = name; } }
   }

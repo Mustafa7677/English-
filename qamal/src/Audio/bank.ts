@@ -2,9 +2,9 @@
 import type { CaseKind } from '../Effects/cases.ts';
 import { hashString, Rng } from '../Engine/random.ts';
 import { SURFACES, type SurfaceName } from '../Physics/surfaces.ts';
-import { weapon } from '../Weapons/defs.ts';
+import { weapon, type WeaponDef } from '../Weapons/defs.ts';
 import { STRINGS, TUNE_KEYS } from './tune.ts';
-import { beep, blast, brass, clink, dryClick, flare, handling, HANDLING, hurt, pluck, RATE, ringing, shatter, shot, step, strike, thud, tick, type HandlingSound, type Wave } from './synth.ts';
+import { ambience, beep, blast, brass, clink, dryClick, flare, handling, HANDLING, hurt, pluck, RATE, ringing, room, shatter, shot, step, strike, thud, tick, type AmbienceKind, type HandlingSound, type RoomKind, type Wave } from './synth.ts';
 
 /** Several recordings of one sound keep repetition from being noticed. */
 const COUNT: Record<string, number> = { shot: 3, step: 5, strike: 4, hand: 2, brass: 4, shatter: 2, thud: 2, clink: 3, blast: 2, flare: 2 };
@@ -46,8 +46,14 @@ export function compose(key: string, n: number): Wave {
     default: throw new Error(`Unknown sound "${key}"`);
   }
 }
-/** What a session will need soon: made before it begins, so nothing has to be computed at the first shot. */
+/** One side, or both ears. */
+export type Made = Wave | [Wave, Wave];
+/** Whatever can be heard, by its name: also the endless sounds of a town ("air:wind") and the answers of its rooms ("room:hall"). */
+export function make(key: string, n: number): Made { const [kind, a = ''] = key.split(':') as [string, string?]; return kind === 'air' ? ambience(a as AmbienceKind, new Rng(41)) : kind === 'room' ? room(a as RoomKind, new Rng(9)) : compose(key, n); }
+/** The voice of a weapon: a shot, or what comes out when it goes off. A blade has none of its own, and a bottle only breaks. */
+export const soundsOf = (w: WeaponDef): string[] => (w.grenade ? (w.id === 'molotov' ? [] : [`blast:${w.id}`]) : w.slot < 4 && w.class !== 'melee' ? [`shot:${w.id}`] : []);
+/** What a session will need soon: made before it begins, so nothing has to be computed at the first shot. The menu is heard first. */
 export const STARTERS = (loadout: readonly string[]): string[] => [
-  ...loadout.filter((id) => weapon(id).slot < 3).map((id) => `shot:${id}`), 'dry', 'hurt', 'hit:body', 'hit:head', 'kill:body', 'kill:head', 'spawn', 'died', 'press', 'hover', ...TUNE_KEYS, 'shatter', 'thud', 'beep', 'go', 'mark:place', 'mark:foe', 'word', 'planted', 'round:ours', 'round:theirs', 'blast:resonator', 'flare', 'blast:incendiary', ...loadout.filter((id) => weapon(id).grenade && id !== 'molotov').map((id) => `blast:${id}`), 'clink:hard', 'clink:soft', 'ringing',
+  'press', 'hover', ...TUNE_KEYS, 'air:wind', 'room:court', ...loadout.flatMap((id) => soundsOf(weapon(id))), 'dry', 'hurt', 'hit:body', 'hit:head', 'kill:body', 'kill:head', 'spawn', 'died', 'shatter', 'thud', 'beep', 'go', 'mark:place', 'mark:foe', 'word', 'planted', 'round:ours', 'round:theirs', 'blast:resonator', 'flare', 'clink:hard', 'clink:soft', 'ringing',
   ...SURFACES.flatMap((s) => [`step:${s}`, `strike:${s}`]), ...HANDLING.map((h) => `hand:${h}`), ...['pistol', 'magnum', 'rifle', 'long', 'shell'].flatMap((k) => [`brass:${k}:hard`, `brass:${k}:soft`]),
 ];

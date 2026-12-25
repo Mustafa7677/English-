@@ -5,6 +5,7 @@ import { CrossView } from './cross.ts';
 import { COLOURS, CROSS_RANGE, CROSSES, mendCross, trial, type Colour, type Cross } from './crossMath.ts';
 import { button, el } from './dom.ts';
 import { line, slider } from './fields.ts';
+import { glass } from './glass.ts';
 import { gapOf } from './hudMath.ts';
 import { number, say } from './text.ts';
 
@@ -30,7 +31,7 @@ export class CrossPage {
 
   private take(n: Partial<Cross>): void { const c = mendCross({ ...this.now(), ...n }); this.change(c); this.view.wear(c); if (!this.shot) this.rest(); this.look(); }
   /** The crosshair as it is `t` seconds after the first shot of a burst. */
-  private at(t: number): void { this.view.show(gapOf(trial(RIFLE, t), CAM.fovVertical, innerHeight)); }
+  private at(t: number): void { this.view.show(gapOf(trial(RIFLE, t), CAM.fovVertical, glass.h)); }
   private rest(): void { this.at(0); }
   private fire(): void { this.stop(); const from = performance.now(), go = (): void => { const t = (performance.now() - from) / 1000; if (t > LONG) { this.shot = 0; this.rest(); return; } this.at(t); this.shot = requestAnimationFrame(go); }; this.shot = requestAnimationFrame(go); }
 }

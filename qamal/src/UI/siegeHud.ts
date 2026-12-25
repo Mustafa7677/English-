@@ -16,6 +16,7 @@ import type { Mark } from './radar.ts';
 import { apart, askOf, blipsOf, callOf, metres, plateOf, pointersOf, SHOW, type Half, type News, type Plate, type Pointer } from './siegeMath.ts';
 import { shape, sign } from './signs.ts';
 import { cash } from './stall.ts';
+import { Fitted, glass } from './glass.ts';
 import type { Talk } from './talk.ts';
 import { faint } from './talkMath.ts';
 import { say, times } from './text.ts';
@@ -37,7 +38,7 @@ export class SiegeHud {
   /** Takes the place of the score. */ readonly plate = el('div', 'score siege'); private c: Client; private root: HTMLElement; private t = 0; private m: Match | null = null; private stage = ''; private match = 0; private round = ''; /** The side of the player in the round before. */ private side = 0; private news: News | null = null; private changed = false; private from = 0; private until = 0; private seenAt = -9; private looked = 0;
   /** The time of the bomb is shown in digits; otherwise one has to listen to it. */ digits = true; private nth = el('span'); private clock = el('b'); private time = el('div', 'time', sign('bomb'), this.clock, this.nth); private halves = [halfOf(DEFEND), halfOf(ATTACK)] as const;
   private head = el('h2'); private line = el('p'); private note = el('p', 'note'); private best = el('p', 'best'); private sum = el('p', 'sum'); private call = el('section', 'call', this.head, this.line, this.note, this.best, this.sum); private said = '';
-  private does = el('span'); private rest = el('b'); private done = el('i'); private work = el('div', 'work', sign('bomb'), sign('pliers'), this.does, this.rest, el('span', 'bar', this.done)); private signs = el('div', 'signs'); private shown = new Map<string, { e: HTMLElement; far: HTMLElement }>();
+  private does = el('span'); private rest = el('b'); private done = el('i'); private work = el('div', 'work', sign('bomb'), sign('pliers'), this.does, this.rest, el('span', 'bar', this.done)); private signs = el('div', 'signs'); /** Size of their letters. */ private type = new Fitted(() => parseFloat(getComputedStyle(this.signs).fontSize) || 0); private shown = new Map<string, { e: HTMLElement; far: HTMLElement }>();
   /** Whom one watches. */ readonly watch = el('div', 'watch'); private seen = ''; private talk: Talk; /** What one has taken from whom in the round, and the other way round. */ private toll = el('div', 'toll'); private tolls = ''; private fingers: boolean;
   /** What the player is asked, and who of the own side has wanted a timeout already. */ private asked = el('p', 'asked'); private question = ''; private tired = new Set<Fighter>();
   constructor(c: Client, root: HTMLElement, fingers: boolean, talk: Talk) {
@@ -111,10 +112,10 @@ export class SiegeHud {
   /** Does the bomb lie before the eyes of a defender? */
   private seek(m: Match, s: Siege): void { if (this.t < this.looked) return; this.looked = this.t + 0.12; const b = s.bomb, { cam } = this.c.first, p = v3(b.p.x, b.p.y, b.p.z + 6); if (b.by || m.me.team === ATTACK) return; const at = onScreen(cam, this.c.g.aspect, p); if (at && at.x > 0 && at.x < 1 && at.y > 0 && at.y < 1 && m.world.visible(cam, p) && m.air.sees(cam, p)) this.seenAt = this.t; }
   private look(m: Match, s: Siege): void {
-    this.seek(m, s); const { cam } = this.c.first, a = this.c.g.aspect, eye = this.eye, l = m.phase === 'end' ? [] : pointersOf(m, s, eye, this.known), keys = l.map((p) => (p.kind === 'bomb' ? 'bomb' : p.id)), v = Math.min(innerWidth, innerHeight) / 100, thumb = this.root.classList.contains('fingers') && m.me.dead <= 0 ? [1 - (THUMB[0] * v) / innerWidth, 1 - (THUMB[1] * v) / innerHeight] as const : [2, 2] as const; for (const [k, o] of this.shown) if (!keys.includes(k)) { o.e.remove(); this.shown.delete(k); }
-    const t = parseFloat(getComputedStyle(this.signs).fontSize) || 14, seen: { o: { e: HTMLElement }; x: number; y: number }[] = []; l.forEach((p, i) => {
+    this.seek(m, s); const { cam } = this.c.first, a = this.c.g.aspect, eye = this.eye, l = m.phase === 'end' ? [] : pointersOf(m, s, eye, this.known), keys = l.map((p) => (p.kind === 'bomb' ? 'bomb' : p.id)), v = Math.min(glass.w, glass.h) / 100, thumb = this.root.classList.contains('fingers') && m.me.dead <= 0 ? [1 - (THUMB[0] * v) / glass.w, 1 - (THUMB[1] * v) / glass.h] as const : [2, 2] as const; for (const [k, o] of this.shown) if (!keys.includes(k)) { o.e.remove(); this.shown.delete(k); }
+    const t = this.type.now || 14, seen: { o: { e: HTMLElement }; x: number; y: number }[] = []; l.forEach((p, i) => {
       const at = onScreen(cam, a, p.p), k = keys[i]!; let o = this.shown.get(k); if (!at || at.x < 0 || at.x > 1 || at.y < 0 || at.y > 1 || (at.x > thumb[0] && at.y > thumb[1])) { if (o) o.e.hidden = true; return; } if (!o) this.shown.set(k, (o = this.sign(p))); o.e.hidden = false;
-      put(o.far, say('metres', metres(at.d))); o.e.style.opacity = faint(at.x, at.y, a).toFixed(2); seen.push({ o, x: at.x * innerWidth, y: at.y * innerHeight });
+      put(o.far, say('metres', metres(at.d))); o.e.style.opacity = faint(at.x, at.y, a).toFixed(2); seen.push({ o, x: at.x * glass.w, y: at.y * glass.h });
     });
     const aside = apart(seen, SIGN[0] * t, SIGN[1] * t); seen.forEach((q, i) => { q.o.e.style.transform = `translate(${(q.x + aside[i]!).toFixed(1)}px, ${q.y.toFixed(1)}px) translate(-50%, -50%)`; });
   }

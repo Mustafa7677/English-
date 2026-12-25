@@ -6,6 +6,7 @@ import { border, inside, mend, PARTS, shapeOf, toPixels, type Box, type Layout, 
 import { KIND } from '../Weapons/arms.ts';
 import { SLOT } from '../Weapons/defs.ts';
 import { area, button, el, finger, press, put } from './dom.ts';
+import { glass } from './glass.ts';
 import { shape, sign, type SignName } from './signs.ts';
 import type { Choice } from '../Client/watch.ts';
 import type { Ask } from './siegeMath.ts';
@@ -55,7 +56,7 @@ export class TouchPad {
   frame(): void {
     const { slots, slot, going } = this.c, some = slots.some((s) => s >= KIND), t = this.task(), rack = t.siege ? t.sells : !this.issued(), now = `${language()} ${t.may} ${t.thing} ${t.lays} ${t.out} ${some} ${rack} ${t.siege} ${t.talks} ${t.ask && Object.values(t.ask).join()} ${t.choice && Object.values(t.choice).join()}`; this.nade.classList.toggle('on', slot >= KIND);
     if (going && !this.went && t.may !== 'take') this.work.other(); this.went = going; if (!t.may) this.work.clear(); const on = this.work.on; this.c.hold(B.USE, on); this.use.classList.toggle('on', on); if (on && t.may === 'take') this.work.clear(); // one tap takes one thing
-    this.gripped(performance.now() / 1000); if (now !== this.was) { this.was = now; this.laid = ''; this.talk.hidden = !t.talks; this.nade.hidden = !some; this.rack.hidden = !rack; this.ready.hidden = !t.ask; if (t.ask) this.question(t.ask); this.face(this.rack, t.siege ? 'cart' : null, t.siege ? 'stall' : 'rack'); this.root.classList.toggle('out', t.out); this.follow(t.choice); this.use.hidden = !t.may; this.put.hidden = !t.lays || !!t.may; /* both would lie on each other */ this.put.classList.toggle('gun', t.lays === 'gun'); if (t.lays) this.face(this.put, t.lays === 'bomb' ? 'bomb' : 'lay', t.lays === 'bomb' ? 'putDown' : 'layGun'); if (t.may) this.name(t.may, t.thing); } if (this.laid !== `${innerWidth} ${innerHeight}`) this.lay();
+    this.gripped(performance.now() / 1000); if (now !== this.was) { this.was = now; this.laid = ''; this.talk.hidden = !t.talks; this.nade.hidden = !some; this.rack.hidden = !rack; this.ready.hidden = !t.ask; if (t.ask) this.question(t.ask); this.face(this.rack, t.siege ? 'cart' : null, t.siege ? 'stall' : 'rack'); this.root.classList.toggle('out', t.out); this.follow(t.choice); this.use.hidden = !t.may; this.put.hidden = !t.lays || !!t.may; /* both would lie on each other */ this.put.classList.toggle('gun', t.lays === 'gun'); if (t.lays) this.face(this.put, t.lays === 'bomb' ? 'bomb' : 'lay', t.lays === 'bomb' ? 'putDown' : 'layGun'); if (t.may) this.name(t.may, t.thing); } if (this.laid !== `${glass.w} ${glass.h}`) this.lay();
   }
   /** A finger that stays on the button for talking opens the wheel. */
   private gripped(t: number): void { if (this.grip.frame(t)) this.speech.show(false); }

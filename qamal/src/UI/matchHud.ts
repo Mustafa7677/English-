@@ -17,6 +17,7 @@ import { aimedAt, atLast, endOf, foremost, linesOf, onScreen, rowsOf, wonBy, wou
 import { breakOf, SHOW } from './siegeMath.ts';
 import type { Mark } from './radar.ts';
 import { shape, sign } from './signs.ts';
+import { glass } from './glass.ts';
 import { Spotter } from './talkMath.ts';
 import { cash } from './stall.ts';
 import { nameFor, say, times } from './text.ts';
@@ -75,7 +76,7 @@ export class MatchHud {
   private names(m: Match): void {
     const c = this.c, cam = c.first.cam, a = c.g.aspect, me = m.me, out = me.dead > 0, seer = c.watch.on ? c.watch.who : null, blind = m.phase === 'end' || (out && !c.watch.on); if (Math.floor(this.t * 12) !== Math.floor((this.t - 0.02) * 12)) this.aimed = blind || out ? null : aimedAt({ visible: (a, b) => m.world.visible(a, b) && m.air.sees(a, b) }, eyePos(me.player), cam.yaw, cam.pitch, m.people);
     const seen: { f: Fighter; e: HTMLElement; mate: boolean; x: number; y: number; d: number }[] = []; for (const f of m.people) {
-      const mate = me.team > 0 && f.team === me.team, p = !blind && f !== seer && (mate || f === this.aimed) ? c.crowd.top(f) : null, s = p && onScreen(cam, a, p); let e = this.named.get(f); if (!s || s.x < 0 || s.x > 1 || s.y < 0 || s.y > 1) { if (e) e.hidden = true; continue; } if (!e) { e = el('span'); this.named.set(f, e); this.tags.append(e); } e.hidden = false; seen.push({ f, e, mate, x: s.x * innerWidth, y: s.y * innerHeight, d: f === this.aimed ? 0 : s.d });
+      const mate = me.team > 0 && f.team === me.team, p = !blind && f !== seer && (mate || f === this.aimed) ? c.crowd.top(f) : null, s = p && onScreen(cam, a, p); let e = this.named.get(f); if (!s || s.x < 0 || s.x > 1 || s.y < 0 || s.y > 1) { if (e) e.hidden = true; continue; } if (!e) { e = el('span'); this.named.set(f, e); this.tags.append(e); } e.hidden = false; seen.push({ f, e, mate, x: s.x * glass.w, y: s.y * glass.h, d: f === this.aimed ? 0 : s.d });
     }
     const written = foremost(seen, ASIDE, OVER); seen.forEach((o, i) => { const kind = o.mate ? sideOf(o.f.team) : 'foe'; if (o.e.className !== kind) o.e.className = kind; put(o.e, o.d < NEAR && written[i] ? nameOf(o.f) : ''); o.e.style.transform = `translate(${o.x.toFixed(1)}px, ${o.y.toFixed(1)}px) translate(-50%, -100%)`; });
     for (const [f, e] of this.named) if (!m.people.includes(f)) { e.remove(); this.named.delete(f); }

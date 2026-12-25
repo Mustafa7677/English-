@@ -1,5 +1,6 @@
 /** Joins the session with everything the player sees and hears, and keeps it running. The town stays; what is played in it can change. */
 import { BOMB, CAM } from '../Config/index.ts';
+import { soundsOf } from '../Audio/bank.ts';
 import { groundOf } from '../Bots/ground.ts';
 import type { NavMesh } from '../Bots/navmesh.ts';
 import { Arena } from '../Game/arena.ts';
@@ -47,7 +48,7 @@ export class Client implements Stage {
     this.g = g; this.controls = controls; this.arrays = assets.arrays; this.nav = assets.nav; this.arena = new Arena(assets.map); this.game = this.practice = new Practice(this.arena, loadout, (Date.now() & 0xffff) + 1); const layer = assets.arrays.layer;
     this.first = new FirstPerson(g, layer, assets.arms, this); this.people = new PeopleView(g, layer, assets.people); this.crowd = new Crowd(this.people, this, g.q.dynShadow > 0); this.watch = new Watch(this, (f, k) => this.crowd.eyes(f, k)); this.sound = new Sound(this, this.first.cam, g.q.particles >= 0.8); this.sound.dull = () => this.first.blind; this.furnish();
     // what other people may carry is made in quiet moments
-    this.sound.shelf.prepare(WEAPONS.filter((w) => w.slot < 3).map((w) => `shot:${w.id}`)); this.first.hands.vm.onEvent = (n) => this.motion(n); this.crowd.onHands = (f, n) => this.motionOf(f, n); this.begin(this.practice);
+    this.sound.shelf.prepare(WEAPONS.flatMap(soundsOf)); this.first.hands.vm.onEvent = (n) => this.motion(n); this.crowd.onHands = (f, n) => this.motionOf(f, n); this.begin(this.practice);
   }
   /** What belongs to one town: its targets, panes, pools and signs. What bots have to know of it is found out here as well, or the first round would begin with a halt. */
   private furnish(): void { const l = this.arrays.layer; groundOf(this.arena.map, this.nav, this.arena.world); this.dummies = new DummyView(this.g, l, this.practice.dummies); this.fx = new Effects(this.g, l, this, this.first, this.dummies, this.sound.case); this.airy = new AirView(this.g, l, this); this.bomb = new BombView(this.g, l, this, (f, o) => this.crowd.back(f, o)); this.fire = new FireView(this.g, this); this.lying = new LootView(this.g, l, this); this.larder = [...new Set(['qanjar', 'resonator', 'kit', ...SHELVES.flatMap((s) => s.wares).filter(isWeapon)])]; }

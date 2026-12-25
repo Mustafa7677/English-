@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compose, STARTERS, variants } from '../Audio/bank.ts';
+import { make, STARTERS, variants } from '../Audio/bank.ts';
 import { caseCue, cuesOf, handCue, handCueAt, ringCue, roomAt, type Cue } from '../Audio/cues.ts';
 import { newFighter, type Fighter } from '../Game/fighter.ts';
 import { Blaze } from '../Game/flames.ts';
@@ -67,7 +67,7 @@ describe('the bank', () => {
   it('can make everything that is ever asked for', () => {
     const w = weapon('sunqar'), S = surfaceId('stone'), P = v3(100, 0, 0), events: GameEvent[] = [{ type: 'shot', w, flights: [flight(impact(100))], tracer: true }, { type: 'dry', w }, { type: 'footstep', surface: S, loud: true, left: false }, { type: 'ladderstep' }, { type: 'jump', surface: S }, { type: 'land', speed: 500, surface: S }, { type: 'falldamage', amount: 20 }, { type: 'splash', speed: 200 }, { type: 'hit', id: 1, group: 'head', damage: 9, killed: true, p: P }, { type: 'glass', pane: 0, p: P, dir: v3(1, 0, 0) }, { type: 'cut', p: P, n: P, surface: S, body: false }, { type: 'cut', p: P, n: P, surface: S, body: true }, { type: 'hurt', amount: 10 }, { type: 'died', w: null }, { type: 'spawn' }, { type: 'thud', id: 1, p: P, speed: 3 }, { type: 'rise', id: 1, p: P }, { type: 'zoom', w, level: 1 }, { type: 'siege', stage: 'hunt', ours: null }, { type: 'siege', stage: 'over', ours: true }, { type: 'siege', stage: 'over', ours: false }, { type: 'blaze', blaze: new Blaze(new CollisionWorld([floor()]), v3(0, 0, 0.1), weapon('molotov').grenade!), by: null }, ...['qasqyr', 'vest', 'helmet', 'tools', 'smoke'].flatMap((id) => [false, true].map((back): GameEvent => ({ type: 'bought', who: ME, id, back }))), ...(['laid', 'taken'] as const).flatMap((what) => ['ayu', 'he', null].map((id): GameEvent => ({ type: 'loot', what, who: ME, thing: { id: 1, w: id ? weapon(id) : null, mag: 0, reserve: 0, p: P, yaw: 0, from: P, by: 5, age: 0 } }))), ...(['dropped', 'planted', 'beep', 'blown', 'defused'] as const).map((what): GameEvent => ({ type: 'bomb', what, who: null, p: P, site: 'A' }))];
     const all = [...events.flatMap(of), ...['he', 'flash', 'smoke', 'molotov', 'incendiary'].flatMap((id) => of({ type: 'burst', w: weapon(id), p: P, by: null })), ...[S, surfaceId('dirt')].flatMap((surface) => of({ type: 'bounce', w: weapon('he'), p: P, n: v3(0, 0, 1), surface, speed: 300, wet: false })), ringCue(3), caseCue('shell', P, 90, S), handCue('cloth')].map((c) => c.key).concat(STARTERS(['qasqyr', 'tulki', 'qanjar'])); expect(new Set(all).size).toBeGreaterThan(60);
-    for (const k of new Set(all)) { expect(variants(k), k).toBeGreaterThan(0); const a = compose(k, 0); expect(a.length, k).toBeGreaterThan(200); expect(compose(k, 0)).toEqual(a); }
+    for (const k of new Set(all)) { expect(variants(k), k).toBeGreaterThan(0); const a = make(k, 0); for (const w of Array.isArray(a) ? a : [a]) expect(w.length, k).toBeGreaterThan(200); expect(make(k, 0)).toEqual(a); }
   });
 });
 

@@ -1,7 +1,9 @@
 /** Lets the session be heard. Silent until the first click, as browsers demand. */
 import { STARTERS } from '../Audio/bank.ts';
 import { caseCue, cuesOf, handCue, handCueAt, ringCue, roomAt, type Cue } from '../Audio/cues.ts';
-import { Mixer, Shelf, type Levels, type Loop } from '../Audio/mixer.ts';
+import { maker } from '../Audio/hire.ts';
+import { Mixer, type Levels, type Loop } from '../Audio/mixer.ts';
+import { Shelf } from '../Audio/shelf.ts';
 import type { AmbienceKind } from '../Audio/synth.ts';
 import { Player } from '../Audio/tune.ts';
 import { Speaker, wordOf, type Word } from '../Audio/voice.ts';
@@ -18,22 +20,25 @@ const FIRE = { far: 1300, gain: 1.5 };
 const AGAIN = 30_000, ROAR = 1.3;
 
 export class Sound {
-  mixer: Mixer | null = null; readonly shelf = new Shelf(); private stage: Stage; private cam: CameraState; private hrtf: boolean; private volume: Levels = { master: 0.8, effects: 1, ambience: 0.7, music: 0.5, voice: 0.8 }; private loops: { l: Loop; p: V3 }[] = []; private wind: Loop | null = null; private since = 1; private turn = 0; private mute = false; private dazed = 0; private fires = new Map<Blaze, Loop>(); /** The tune of the menu is wanted. */ tune = false; private player = new Player(); private speaker = new Speaker(); /** All that the voice can say is cut out of this. */ private words: AudioBuffer | null = null; private askAt = 0;
+  mixer: Mixer | null = null; readonly shelf = new Shelf(maker); private stage: Stage; private cam: CameraState; private hrtf: boolean; private volume: Levels = { master: 0.8, effects: 1, ambience: 0.7, music: 0.5, voice: 0.8 }; private loops: { l: Loop; p: V3 }[] = []; private wind: Loop | null = null; private since = 1; private turn = 0; private mute = false; private dazed = 0; private fires = new Map<Blaze, Loop>(); /** The tune of the menu is wanted. */ tune = false; private player = new Player(); private speaker = new Speaker(); /** All that the voice can say is cut out of this. */ private words: AudioBuffer | null = null; private askAt = 0;
   /** Seconds until whoever listens sees and hears again after a flash. */ dull = (): number => this.game.blind;
-  constructor(stage: Stage, cam: CameraState, hrtf: boolean) { this.stage = stage; this.cam = cam; this.hrtf = hrtf; this.shelf.prepare([...STARTERS(stage.game.arms.items.map((i) => i.w.id)), 'air:fire']); }
+  constructor(stage: Stage, cam: CameraState, hrtf: boolean) { this.stage = stage; this.cam = cam; this.hrtf = hrtf; this.shelf.refused = (e) => this.fail(e); this.shelf.prepare([...STARTERS(stage.game.arms.items.map((i) => i.w.id)), 'air:fire']); this.learnTown(); }
   private get game(): Session { return this.stage.game; }
   /** Call from a click or key press. */
   start(): void {
     if (this.mute || typeof AudioContext === 'undefined') return; if (this.mixer) { void this.mixer.ctx.resume().catch(() => {}); return; } this.safe(() => this.open());
   }
   /** Nothing that a sound device refuses may stop the game: it goes on in silence. */
-  private safe(f: () => void): void { try { f(); } catch (e) { console.error(e); this.mute = true; this.close(); } }
+  private safe(f: () => void): void { try { f(); } catch (e) { this.fail(e); } }
+  private fail(e: unknown): void { console.error(e); this.mute = true; this.close(); }
   private open(): void {
     const m = (this.mixer = new Mixer(this.shelf, this.hrtf)); void m.ctx.resume().catch(() => {}); m.levels(this.volume); m.enter('court'); this.place(m); this.wind = m.loop('wind', 5, null, 0, 0.12);
   }
   private place(m: Mixer): void { this.game.map.emitters.forEach((e, i) => { this.loops.push({ l: m.loop(e.sound as AmbienceKind, i, e.pos, e.radius, e.gain), p: e.pos }); }); }
+  /** The endless sounds of this town, and how its rooms answer. */
+  private learnTown(): void { const { emitters, reverbs } = this.game.map; this.shelf.prepare([...new Set([...emitters.map((e) => `air:${e.sound}`), ...reverbs.map((r) => `room:${r.kind}`)])]); }
   /** Another town sounds differently. */
-  move(): void { const m = this.mixer; if (!m) return; this.safe(() => { for (const o of this.loops.splice(0)) o.l.stop(); for (const l of this.fires.values()) l.stop(); this.fires.clear(); this.place(m); }); }
+  move(): void { this.learnTown(); const m = this.mixer; if (!m) return; this.safe(() => { for (const o of this.loops.splice(0)) o.l.stop(); for (const l of this.fires.values()) l.stop(); this.fires.clear(); this.place(m); }); }
   set levels(l: Levels) { this.volume = { ...l }; this.safe(() => this.mixer?.levels(l)); }
   close(): void { void this.mixer?.ctx.close().catch(() => {}); this.mixer = null; this.fires.clear(); }
   /** Falls asleep with the page. */
@@ -54,7 +59,7 @@ export class Sound {
   /** A weapon that is new in the hands. */
   weapon(id: string): void { this.shelf.prepare([`shot:${id}`]); }
 
-  frame(dt: number): void { this.shelf.work(4); if (this.mixer) this.safe(() => this.follow(this.mixer!, dt)); }
+  frame(dt: number): void { this.shelf.work(4, dt); if (this.mixer) this.safe(() => this.follow(this.mixer!, dt)); }
   /** Without a menu, or with its slider at nothing, not a note is struck. */
   private hum(m: Mixer): void { const on = this.tune && this.volume.music > 0; m.sing(on); if (!on) this.player.stop(); else if (m.ctx.state === 'running') for (const n of this.player.ask(m.ctx.currentTime)) m.note(n, n.when); }
   /** After a flash the ears ring, and all else is dull until the eyes see again. */

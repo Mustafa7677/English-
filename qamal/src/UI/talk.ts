@@ -9,6 +9,7 @@ import { button, calm, el, press, put } from './dom.ts';
 import { Lines, nameOf, sideOf } from './lines.ts';
 import type { Mark } from './radar.ts';
 import { shape, sign, type SignName } from './signs.ts';
+import { glass } from './glass.ts';
 import { metres } from './siegeMath.ts';
 import { faint, flagsOf, Lean, phrasesOf, pinned, pinsOf, seatOf, type Flag, type Phrase } from './talkMath.ts';
 import { say } from './text.ts';
@@ -81,7 +82,7 @@ export class Talk {
     for (const [id, o] of this.shown) if (!l.some((f) => f.id === id)) { o.e.remove(); this.shown.delete(id); } const { cam } = this.c.first, a = this.c.g.aspect;
     for (const f of l) {
       const key = `${f.kind} ${f.w} ${f.p.x} ${f.p.y} ${f.p.z}`; let o = this.shown.get(f.id); if (o?.key !== key) { o?.e.remove(); this.shown.set(f.id, (o = this.pin(f, key))); } const s = pinned(cam, a, f.p, this.fingers ? [RING[0] / a, RING[1]] : undefined), { style } = o.e; o.e.classList.toggle('out', s.out !== null); /* whoever has pointed at something knows where it is */ o.e.hidden = f.me && s.out !== null; if (s.out !== null) { style.setProperty('--way', `${s.out.toFixed(0)}deg`); o.e.classList.toggle('low', Math.abs(s.out) > 110); }
-      put(o.far, say('metres', metres(s.d))); style.opacity = (Math.min(1, f.left * 2) * (s.out === null ? faint(s.x, s.y, a) : 1)).toFixed(2); style.transform = `translate(${(s.x * innerWidth).toFixed(1)}px, ${(s.y * innerHeight).toFixed(1)}px)`;
+      put(o.far, say('metres', metres(s.d))); style.opacity = (Math.min(1, f.left * 2) * (s.out === null ? faint(s.x, s.y, a) : 1)).toFixed(2); style.transform = `translate(${(s.x * glass.w).toFixed(1)}px, ${(s.y * glass.h).toFixed(1)}px)`;
     }
   }
   private pin(f: Flag, key: string): { e: HTMLElement; far: HTMLElement; key: string } { const far = el('span'), b = el('b', '', sign(ICON[f.kind])), e = el('div', `pin ${f.kind}`, el('i'), b, el('small', '', f.w ? shape(f.w) : f.me ? null : el('em', '', f.name || say('friend')), far)); this.pins.append(e); if (!calm()) b.animate([{ scale: 1.9, opacity: 0 }, { scale: 0.92, opacity: 1, offset: 0.7 }, { scale: 1 }], { duration: 240, easing: 'ease-out' }); return { e, far, key }; }
