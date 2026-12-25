@@ -60,7 +60,7 @@ export class Hud {
   private advise(key: TextKey, time: number): void { this.advice = key; this.tips.textContent = told(key); this.tipUntil = this.t + time; }
 
   on(e: GameEvent): void {
-    const m = this.c.match, siege = !!m?.siege; if (m) this.match.on(e, m); if (e.type === 'bomb' || e.type === 'siege') this.siege.on(e); else if (e.type === 'radio' || e.type === 'chat') this.talk.on(e);
+    const m = this.c.match, siege = !!m?.siege; if (m) this.match.on(e, m); if (e.type === 'bomb' || e.type === 'siege' || e.type === 'last') this.siege.on(e); else if (e.type === 'radio' || e.type === 'chat') this.talk.on(e);
     switch (e.type) {
       case 'restart': this.till.reset(); this.count(); break;
       case 'fire': if (!m && this.spray.fire(e.w, this.c.game.arms.spray - 1, this.c.controls, e.dirs[0]!) && !this.sprayed) { this.sprayed = true; this.advise('sprayHint', 9); } break;

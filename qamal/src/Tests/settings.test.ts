@@ -97,6 +97,7 @@ describe('how fine the picture is', () => {
 
 describe('texts', () => {
   it('exist in all three languages', () => { for (const [k, t] of Object.entries(TEXT)) for (const l of ['kk', 'ru', 'en'] as const) expect(t[l]?.trim().length, `${k}.${l}`).toBeGreaterThan(0); });
+  it('have the same places for numbers and names in each of them, and none that nothing fills', () => { for (const [k, t] of Object.entries(TEXT)) { const places = (s: string): string => [...s.matchAll(/\{([^}]*)\}/g)].map((x) => x[1]!).sort().join(); for (const l of ['kk', 'ru', 'en'] as const) { expect(places(t[l]), `${k}.${l}`).toMatch(/^(\d(,\d)*)?$/); expect(places(t[l]), `${k}.${l}`).toBe(places(t.kk)); } } });
   it('are written in the letters of their language', () => { for (const [k, t] of Object.entries(TEXT)) { expect(t.en, k).not.toMatch(/[Ѐ-ӿ]/); expect(t.ru, k).not.toMatch(/[әғқңөұүһі]/i); expect(t.kk, `${k} has the Latin "i" or another letter that only looks right`).not.toMatch(/[Ѐ-ӿ][a-z]|[a-z][Ѐ-ӿ]/i); } });
   it('speak the chosen language', () => { setLanguage('kk'); expect(say('begin')).toBe('Бастау'); setLanguage('en'); expect(say('begin')).toBe('Start'); expect(say({ kk: 'а', ru: 'б', en: 'c' })).toBe('c'); setLanguage('kk'); });
   it('fill in numbers', () => { setLanguage('en'); expect(say('freeRule', 24)).toContain('24'); expect(say('freeRule', 24)).not.toContain('{'); setLanguage('kk'); });

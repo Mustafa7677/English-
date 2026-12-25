@@ -4,17 +4,21 @@ import { caseCue, cuesOf, handCue, handCueAt, ringCue, roomAt, type Cue } from '
 import { Mixer, Shelf, type Levels, type Loop } from '../Audio/mixer.ts';
 import type { AmbienceKind } from '../Audio/synth.ts';
 import { Player } from '../Audio/tune.ts';
+import { Speaker, wordOf, type Word } from '../Audio/voice.ts';
 import type { CaseKind } from '../Effects/cases.ts';
 import type { Blaze } from '../Game/flames.ts';
+import type { Match } from '../Game/match.ts';
 import type { GameEvent, Session, Stage } from '../Game/session.ts';
 import { forwardVec, smooth, type V3 } from '../Physics/vec.ts';
 import type { CameraState } from '../Rendering/renderer.ts';
 
 /** How far a fire of a grenade is heard, HU, and how loud it is at its place. */
 const FIRE = { far: 1300, gain: 1.5 };
+/** Milliseconds until the recording of the voice is asked for again when it could not be had; seconds for which the bomb drowns every word. */
+const AGAIN = 30_000, ROAR = 1.3;
 
 export class Sound {
-  mixer: Mixer | null = null; readonly shelf = new Shelf(); private stage: Stage; private cam: CameraState; private hrtf: boolean; private volume: Levels = { master: 0.8, effects: 1, ambience: 0.7, music: 0.5 }; private loops: { l: Loop; p: V3 }[] = []; private wind: Loop | null = null; private since = 1; private turn = 0; private mute = false; private dazed = 0; private fires = new Map<Blaze, Loop>(); /** The tune of the menu is wanted. */ tune = false; private player = new Player();
+  mixer: Mixer | null = null; readonly shelf = new Shelf(); private stage: Stage; private cam: CameraState; private hrtf: boolean; private volume: Levels = { master: 0.8, effects: 1, ambience: 0.7, music: 0.5, voice: 0.8 }; private loops: { l: Loop; p: V3 }[] = []; private wind: Loop | null = null; private since = 1; private turn = 0; private mute = false; private dazed = 0; private fires = new Map<Blaze, Loop>(); /** The tune of the menu is wanted. */ tune = false; private player = new Player(); private speaker = new Speaker(); /** All that the voice can say is cut out of this. */ private words: AudioBuffer | null = null; private askAt = 0;
   /** Seconds until whoever listens sees and hears again after a flash. */ dull = (): number => this.game.blind;
   constructor(stage: Stage, cam: CameraState, hrtf: boolean) { this.stage = stage; this.cam = cam; this.hrtf = hrtf; this.shelf.prepare([...STARTERS(stage.game.arms.items.map((i) => i.w.id)), 'air:fire']); }
   private get game(): Session { return this.stage.game; }
@@ -35,7 +39,12 @@ export class Sound {
   /** Falls asleep with the page. */
   sleep(on: boolean): void { const c = this.mixer?.ctx; if (c) void (on ? c.suspend() : c.resume()).catch(() => {}); }
 
-  on(e: GameEvent): void { if (this.mixer) for (const c of cuesOf(e, this.cam)) this.play(c); }
+  on(e: GameEvent): void { if (!this.mixer) return; for (const c of cuesOf(e, this.cam)) this.play(c); const w = wordOf(e, this.game); if (w) this.tell(w, e.type === 'siege' && this.blown ? ROAR : 0); }
+  private get blown(): boolean { return (this.game as Partial<Match>).siege?.cause === 'blown'; }
+  /** The voice says it, when somebody wants to hear it and its recording is there. */
+  tell(w: Word, wait = 0): void { const m = this.mixer, { words } = this; if (m && words && this.volume.voice > 0) this.safe(() => { const s = this.speaker.ask(w, m.ctx.currentTime + wait); if (s) m.speak(words, s); }); }
+  /** The game neither waits for the recording nor needs it. */
+  private learn(m: Mixer): void { const now = performance.now(); if (this.words || !this.volume.voice || now < this.askAt) return; this.askAt = now + AGAIN; void fetch(`${import.meta.env.BASE_URL}voice/kk.mp3`).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then((f) => m.decode(f)).then((b) => { this.words = b; }).catch(() => {}); }
   private play(c: Cue): void { const m = this.mixer; if (m) this.safe(() => m.play(c, c.at ? !this.game.world.visible(this.cam, { x: c.at.x + (this.cam.x - c.at.x) * 0.02, y: c.at.y + (this.cam.y - c.at.y) * 0.02, z: c.at.z + 1 + (this.cam.z - c.at.z) * 0.02 }) : false)); }
   hands(name: string): void { if (name !== 'case') this.play(handCue(name)); }
   /** The hands of somebody else at work. */
@@ -56,7 +65,7 @@ export class Sound {
     for (const f of air.fires) { let l = this.fires.get(f); if (!l) this.fires.set(f, (l = m.loop('fire', this.fires.size + 3, f.pos, FIRE.far, 0, true))); l.gain.setTargetAtTime(FIRE.gain * f.heat, t, 0.1); m.muffle(l, !world.visible(this.cam, { x: f.pos.x, y: f.pos.y, z: f.pos.z + 30 })); }
   }
   private follow(m: Mixer, dt: number): void {
-    const c = this.cam, f = forwardVec(c.pitch, c.yaw), u = forwardVec(c.pitch - 90, c.yaw); this.daze(m); this.hum(m); m.listen({ x: c.x, y: c.y, z: c.z, fx: f.x, fy: f.y, fz: f.z, ux: u.x, uy: u.y, uz: u.z });
+    const c = this.cam, f = forwardVec(c.pitch, c.yaw), u = forwardVec(c.pitch - 90, c.yaw); this.daze(m); this.hum(m); this.learn(m); m.listen({ x: c.x, y: c.y, z: c.z, fx: f.x, fy: f.y, fz: f.z, ux: u.x, uy: u.y, uz: u.z });
     this.since += dt; if (this.since < 0.12) return; this.since = 0; const r = roomAt(this.game.map, c); m.enter(r); this.burn(m); this.wind?.gain.setTargetAtTime(r === 'court' ? 0.12 : 0.03, m.ctx.currentTime, 0.3);
     const o = this.loops[(this.turn = (this.turn + 1) % Math.max(1, this.loops.length))]; if (o) m.muffle(o.l, Math.hypot(o.p.x - c.x, o.p.y - c.y, o.p.z - c.z) > 40 && !this.game.world.visible(c, { x: o.p.x, y: o.p.y, z: o.p.z + 12 }));
   }

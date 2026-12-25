@@ -3,6 +3,7 @@ import type { Client } from '../Client/client.ts';
 import { BOMB } from '../Config/index.ts';
 import type { Fighter } from '../Game/fighter.ts';
 import type { Match } from '../Game/match.ts';
+import type { Left } from '../Game/roll.ts';
 import type { GameEvent } from '../Game/session.ts';
 import { ATTACK, DEFEND, type Siege } from '../Game/siege.ts';
 import { v3 } from '../Physics/vec.ts';
@@ -19,8 +20,8 @@ import type { Talk } from './talk.ts';
 import { faint } from './talkMath.ts';
 import { say, times } from './text.ts';
 
-/** Seconds: how long it is called out that the bomb ticks, and at the beginning of a round what is to be done; for how long a bomb that somebody has seen is known to lie there. */
-const CALL = 3.2, TASK = 5, RECALL = 3;
+/** Seconds: how long it is called out that the bomb ticks, and at the beginning of a round what is to be done; for how long a bomb that somebody has seen is known to lie there; how long it is called out that one side has only one left. */
+const CALL = 3.2, TASK = 5, RECALL = 3, LONE = 2.6;
 /** On a phone the buttons of the right thumb stand here, vmin from the right and from below; signs behind them would only confuse. */
 const THUMB = [81, 59] as const;
 /** Room a sign takes, in heights of its letters: width and height. */
@@ -48,9 +49,11 @@ export class SiegeHud {
   /** Another language was chosen. */
   relabel(): void { this.signs.replaceChildren(); this.shown.clear(); this.said = this.seen = ''; this.question = this.tolls = '?'; }
 
-  on(e: Extract<GameEvent, { type: 'bomb' | 'siege' }>): void {
+  /** Who is the last one of their side. */ private left: Left = 'me';
+  on(e: Extract<GameEvent, { type: 'bomb' | 'siege' | 'last' }>): void {
     const m = this.c.match, me = m?.me; if (!m?.siege || !me) return;
     switch (e.type) {
+      case 'last': this.news = 'lone'; this.left = e.who; this.from = this.t; this.until = this.t + LONE; break;
       case 'bomb':
         if (e.what === 'beep') { this.shown.get('bomb')?.e.firstElementChild?.animate([{ background: '#ff7a6c' }, { background: '#c22a34' }], 240); if (m.siege.stage === 'ticking') this.time.firstElementChild!.animate([{ opacity: 1, scale: 1.25 }, { opacity: 0.55, scale: 1 }], 260); }
         else if ((e.what === 'planting' || e.what === 'defusing') && e.who && e.who !== me && e.who.team === me.team) this.hear(e.who, say(e.what === 'planting' ? 'callPlant' : 'callDefuse')); break;
@@ -85,7 +88,7 @@ export class SiegeHud {
     const rest = a.what === 'rest'; this.asked.replaceChildren(...(a.note ? [el('span', '', say(a.note, a.who || say('friend')))] : []), a.done ? sign('check') : el('kbd', '', keyOf(rest ? 'rest' : 'ready')), el('b', '', say(rest ? 'agreeRest' : 'stallReady')));
   }
   private speak(m: Match, s: Siege): void {
-    if (this.t > this.until) this.news = null; this.call.hidden = !this.news || this.t < this.from || m.phase === 'end' || (this.news === 'planted' && !!s.may(m.me)); if (this.call.hidden) { this.said = ''; return; } const c = callOf(this.news!, s, m, this.changed), site = c.site ?? '', b = c.best, d = this.news === 'over' && !this.lists(m) ? sumOf(tollOf(m)) : null;
+    if (this.t > this.until) this.news = null; this.call.hidden = !this.news || this.t < this.from || m.phase === 'end' || ((this.news === 'planted' || this.news === 'lone') && (m.me.works || !!s.may(m.me))); if (this.call.hidden) { this.said = ''; return; } const c = callOf(this.news!, s, m, this.changed, this.left), site = c.site ?? '', b = c.best, d = this.news === 'over' && !this.lists(m) ? sumOf(tollOf(m)) : null;
     const now = `${c.head} ${c.line} ${c.n} ${site} ${c.note} ${c.whose} ${b?.name} ${b?.feat} ${b?.n} ${d?.given} ${d?.taken}`; if (now === this.said) return; const fresh = !this.said; this.said = now; put(this.head, say(c.head, site)); put(this.line, say(c.line, c.n ?? '')); this.note.hidden = !c.note; if (c.note) put(this.note, say(c.note, c.whose || say('friend'))); this.best.hidden = !b; if (b) this.best.replaceChildren(sign('star'), say(b.feat, b.name || say(b.me ? 'you' : 'friend'), b.n)); this.sum.hidden = !d; if (d) put(this.sum, say('tollLine', d.given, d.taken)); this.call.className = `call ${sideOf(c.team)} ${this.news}`; if (fresh) this.call.animate([{ opacity: 0, clipPath: 'inset(0 50%)' }, { opacity: 1, clipPath: 'inset(0 0)' }], { duration: 260, easing: 'ease-out' });
   }
   /** The bomb is planted or defused by whoever one sees through. */

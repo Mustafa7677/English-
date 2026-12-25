@@ -7,6 +7,7 @@ import type { Helper } from '../Game/helper.ts';
 import { issues } from '../Game/kit.ts';
 import { Match } from '../Game/match.ts';
 import { Practice } from '../Game/practice.ts';
+import { Roll } from '../Game/roll.ts';
 import type { GameEvent, Session, Stage } from '../Game/session.ts';
 import { SHELVES } from '../Game/shop.ts';
 import { B } from '../Input/buttons.ts';
@@ -58,10 +59,11 @@ export class Client implements Stage {
   get match(): Match | null { return this.game instanceof Match ? this.game : null; }
   /** Another session takes over the town. */
   begin(s: Session): void {
-    this.game.emit = () => {}; this.crowd.clear(); this.game = s; s.emit = (e) => this.on(e); this.arena.onGlass = (pane, p, dir) => this.on({ type: 'glass', pane, p, dir }); this.arena.mend(); this.dummies.show(s === this.practice); this.fx.clear();
+    this.game.emit = () => {}; this.crowd.clear(); this.game = s; this.roll = new Roll(); s.emit = (e) => this.on(e); this.arena.onGlass = (pane, p, dir) => this.on({ type: 'glass', pane, p, dir }); this.arena.mend(); this.dummies.show(s === this.practice); this.fx.clear();
     s.arms.phase = 'none'; this.controls.yaw = s.spawnYaw; this.controls.pitch = 0; this.home(); this.tick();
   }
 
+  private roll = new Roll();
   /** Back into the player's own body, at another place. */
   private home(): void { this.first.sit(null); this.crowd.hidden = null; this.first.reset(); }
   /** The player, or whoever they watch: health, rounds and the weapon in the picture are theirs. */
@@ -130,7 +132,9 @@ export class Client implements Stage {
   tick(): void {
     const c = this.controls, i = c.take(), a = this.game.arms; if (this.game.dead > 0) { if (i.pressed & (B.FIRE | B.ALT)) this.watch.next(i.pressed & B.ALT ? -1 : 1); else if (i.pressed & B.JUMP) this.watch.turn(); } c.slots = a.items.filter(usable).map((x) => codeOf(x.w)); this.game.shade = this.helper ? SHADE : 1; this.helper?.help(this.game, c, i); this.game.tick({ ...i, yaw: c.yaw, pitch: c.pitch }); this.after();
   }
-  private after(): void { const c = this.controls, a = this.game.arms; c.slot = codeOf(a.items[a.active]!.w); c.lastSlot = codeOf((a.items[a.previous] ?? a.items[a.active]!).w); this.first.tick(); this.dummies.tick(); this.crowd.tick(); }
+  /** Somebody may be the last one of their side now. */
+  private muster(): void { const m = this.match, who = m && this.roll.look(m); if (who) this.on({ type: 'last', who }); }
+  private after(): void { this.muster(); const c = this.controls, a = this.game.arms; c.slot = codeOf(a.items[a.active]!.w); c.lastSlot = codeOf((a.items[a.previous] ?? a.items[a.active]!).w); this.first.tick(); this.dummies.tick(); this.crowd.tick(); }
   /** Moves everything on by a part of a second; nothing is drawn. */
   advance(dt: number): void {
     if (!this.paused) for (let n = this.ticker.advance(dt); n > 0; n--) this.tick();
@@ -142,7 +146,7 @@ export class Client implements Stage {
   draw(before: () => void = () => {}): void { const cam = this.first.cam; this.first.draw(); this.dummies.update(cam, this.ticker.alpha); this.hang(cam); before(); this.g.post.fx.flash = smooth(this.first.blind / WHITE); this.g.render(cam, this.since, this.first.armsVisible); this.since = 0; }
   frame(dt: number): void { this.advance(dt); this.draw(); }
   /** Time goes on with nobody at the keys, and nothing is drawn. */
-  pass(dt: number): void { for (let n = this.ticker.advance(dt); n > 0; n--) { this.controls.take(); this.game.tick({ buttons: 0, pressed: 0, select: null, yaw: this.controls.yaw, pitch: this.controls.pitch }); this.dummies.tick(); this.crowd.tick(); } this.sound.frame(dt); }
+  pass(dt: number): void { for (let n = this.ticker.advance(dt); n > 0; n--) { this.controls.take(); this.game.tick({ buttons: 0, pressed: 0, select: null, yaw: this.controls.yaw, pitch: this.controls.pitch }); this.dummies.tick(); this.crowd.tick(); this.muster(); } this.sound.frame(dt); }
   /** The town from any place, without the player, and whoever plays in it. */
   scenery(cam: Partial<CameraState>, dt: number, mid = 0, guests: Pick<Parade, 'draw'> | null = null): void {
     this.pass(dt); this.crowd.hidden = null; Object.assign(this.first.cam, { roll: 0, fov: CAM.fovVertical }, cam); this.crowd.draw(this.first.cam, this.ticker.alpha, dt, this.g.aspect); guests?.draw(this.arena.map.meta.id, this.first.cam, dt); this.fx.frame(dt); this.dummies.update(this.first.cam, this.ticker.alpha); this.step = dt; this.hang(this.first.cam); this.g.post.fx.flash = 0; this.g.render(this.first.cam, dt, false, mid);

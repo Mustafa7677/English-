@@ -1,0 +1,18 @@
+The voice that tells what happens in a round (voice/kk.mp3)
+
+It is not the recording of a person: the sentences were written for this game and
+spoken by a program, Piper, with its Kazakh voice "ISSAI (high)".
+
+That voice was trained on the Kazakh speech corpus KazakhTTS of the Institute of
+Smart Systems and Artificial Intelligence (ISSAI), Nazarbayev University:
+    https://github.com/IS2AI/Kazakh_TTS
+The corpus is available under the Creative Commons Attribution 4.0 International
+licence (CC BY 4.0):
+    https://creativecommons.org/licenses/by/4.0/
+
+What was changed: each sentence was spoken several times, the steadiest recording
+was chosen, cut, filtered so that it sounds like a radio set, and joined with the
+others into one file.
+
+The people behind the corpus and the voice have nothing to do with this game and
+do not endorse it.

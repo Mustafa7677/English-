@@ -21,14 +21,14 @@ export interface Settings {
   /** Counts the times when the game got something that everybody should see first; older settings then begin with it, once. */ era: number;
   language: Language; quality: QualityName | 'auto'; brightness: number; /** Shows pictures per second. */ rate: boolean;
   sensitivity: number; /** Share of it that is left behind a scope. */ scoped: number; invertY: boolean; cross: Cross; /** The hand that holds the weapon. */ hand: 'right' | 'left'; /** The weapon swings less. */ calm: boolean; /** The small map turns with the view. */ turns: boolean; /** The time of the bomb is shown in digits. */ digits: boolean; /** Which key does what. */ keys: Keys; /** Where the buttons for fingers are. */ pad: Layout;
-  /** Loudness 0..1. */ master: number; effects: number; ambience: number; /** The tune of the menu. */ music: number;
+  /** Loudness 0..1. */ master: number; effects: number; ambience: number; /** The tune of the menu. */ music: number; /** The voice that tells what happens in a round. */ voice: number;
   /** Weapons taken from the rack. */ primary: string; sidearm: string; /** What stands in the stall in rounds with the bomb. */ loadout: Loadout;
   /** The town. */ map: string;
   /** The match that was chosen last: how it is played, how many bots, how strong they are. */ mode: Play; bots: number; level: number; /** The same for the room that was opened last. */ roomMode: Exclude<Play, 'practice'>; roomBots: number; /** How many rounds win the competitive match: 13, or 6 when it is short. */ length: Length; /** With the bomb weapons hurt the own side too. */ friendly: boolean; /** How others call the player. */ name: string; /** Kept from the last time somebody signed in, or empty. */ ticket: string;
 }
-export const DEFAULTS: Readonly<Settings> = { era: 2, language: 'kk', quality: 'auto', brightness: 1, rate: false, sensitivity: 2, scoped: 1, invertY: false, cross: USUAL_CROSS, hand: 'right', calm: false, turns: true, digits: true, keys: USUAL_KEYS, pad: PLAIN, master: 0.8, effects: 1, ambience: 0.7, music: 0.5, primary: 'qasqyr', sidearm: 'tulki', loadout: USUAL, map: 'sarai', mode: 'bomb', bots: 6, level: 0, roomMode: 'bomb', roomBots: 4, length: 'full', friendly: true, name: '', ticket: '' };
+export const DEFAULTS: Readonly<Settings> = { era: 2, language: 'kk', quality: 'auto', brightness: 1, rate: false, sensitivity: 2, scoped: 1, invertY: false, cross: USUAL_CROSS, hand: 'right', calm: false, turns: true, digits: true, keys: USUAL_KEYS, pad: PLAIN, master: 0.8, effects: 1, ambience: 0.7, music: 0.5, voice: 0.8, primary: 'qasqyr', sidearm: 'tulki', loadout: USUAL, map: 'sarai', mode: 'bomb', bots: 6, level: 0, roomMode: 'bomb', roomBots: 4, length: 'full', friendly: true, name: '', ticket: '' };
 /** Lowest and highest value of each number, and which of them are counted. */
-export const RANGE = { brightness: [0.6, 1.6], sensitivity: [0.2, 8], scoped: [0.3, 2], master: [0, 1], effects: [0, 1], ambience: [0, 1], music: [0, 1], bots: [1, 9], level: [0, 3], roomBots: [0, 9] } as const;
+export const RANGE = { brightness: [0.6, 1.6], sensitivity: [0.2, 8], scoped: [0.3, 2], master: [0, 1], effects: [0, 1], ambience: [0, 1], music: [0, 1], voice: [0, 1], bots: [1, 9], level: [0, 3], roomBots: [0, 9] } as const;
 export const LANGUAGES: Record<Language, string> = { kk: 'Қазақша', ru: 'Русский', en: 'English' };
 const WHOLE: readonly string[] = ['bots', 'level', 'roomBots'];
 const ROOMY: readonly unknown[] = [...MODES, 'light', 'pairs'] satisfies Settings['roomMode'][];

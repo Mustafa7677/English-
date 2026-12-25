@@ -12,6 +12,7 @@ import type { Airborne, AirEvent } from './airborne.ts';
 import type { Dummy, DummyEvent } from './dummies.ts';
 import type { Fighter } from './fighter.ts';
 import type { LootEvent } from './loot.ts';
+import type { Left } from './roll.ts';
 import type { SiegeEvent, SiteId } from './siege.ts';
 import type { BeaconKind } from './signals.ts';
 
@@ -42,7 +43,7 @@ export type GameEvent = MoveEvent | ArmsEvent | DummyEvent | CutEvent | AirEvent
   /** `from`: where the one who did it stands. */ | { type: 'hurt'; amount: number; from?: V3 } | { type: 'died'; /** The grenade that did it; null for a fall from high up. */ w: WeaponDef | null } | { type: 'spawn' } /** All is as in the beginning. */ | { type: 'restart' }
   /** Somebody else does something. */ | { type: 'person'; who: Fighter; e: GameEvent }
   /** Somebody falls; `dir` is where the last hit pushes. */ | { type: 'kill'; who: Fighter; by: Fighter | null; w: WeaponDef | null; head: boolean; dir: V3; /** Who else has helped. */ aid: Fighter | null; /** Bits of HOW. */ how: number }
-  | { type: 'revive'; who: Fighter } | { type: 'round'; phase: 'play' | 'end' }
+  | { type: 'revive'; who: Fighter } | { type: 'round'; phase: 'play' | 'end' } /** One side of a round with the bomb has only one left. */ | { type: 'last'; who: Left }
   /** Somebody calls something out to their own side. */ | ({ type: 'radio' } & Word)
   /** Somebody points at something for their own side. */ | { type: 'beacon'; who: Fighter; kind: BeaconKind; p: V3 }
   /** Somebody in the room has written something, to everybody or to their own side. */ | { type: 'chat'; who: Fighter; text: string; all: boolean }
