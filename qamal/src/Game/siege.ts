@@ -11,6 +11,7 @@ import { weapon } from '../Weapons/defs.ts';
 import { rowAfter, wage, type Plan } from './economy.ts';
 import type { Fighter } from './fighter.ts';
 import { partOf, targetOf, type Part } from './format.ts';
+import { kindOf, sitesOf, termsOf, type Kind, type Terms } from './terms.ts';
 import { before, below } from './loot.ts';
 import type { Match } from './match.ts';
 
@@ -44,22 +45,27 @@ export const ATTACK = 1, DEFEND = 2;
 export const beepGap = (left: number): number => 0.14 + 0.96 * Math.max(0, Math.min(1, left)) ** 0.75;
 
 export class Siege {
-  stage: Stage = 'ready'; /** Seconds until this stage is over. */ left: number = BOMB.ready; /** Number of the round in this match, from 1 on. */ round = 0; /** How many matches there have been. */ match = 1; /** Rounds that each side has won. */ wins: [number, number] = [0, 0]; /** How often everybody has changed sides since the beginning. */ turns = 0; /** Somebody is still missing, so the match begins anew when they come. */ lonely = false;
+  stage: Stage = 'ready'; /** Seconds until this stage is over. */ left: number; /** Number of the round in this match, from 1 on. */ round = 0; /** How many matches there have been. */ match = 1; /** Rounds that each side has won. */ wins: [number, number] = [0, 0]; /** How often everybody has changed sides since the beginning. */ turns = 0; /** Somebody is still missing, so the match begins anew when they come. */ lonely = false;
   /** Steps of the row of lost rounds of each side. */ losses: [number, number] = [MONEY.lossFirst, MONEY.lossFirst]; /** What the last round was worth to each side. */ pays: [number, number] = [0, 0]; /** All rounds of this match, seen from the sides on which people are now. */ past: Past[] = []; /** The best of the last round. */ best: Best | null = null; /** Falls that everybody has brought about in this round. */ readonly tally = new Map<number, number>();
   /** What each side has agreed on for this round, as far as it is known here. */ plans: [Plan | null, Plan | null] = [null, null]; /** Timeouts that each side has left. */ rests: [number, number] = [BOMB.rests, BOMB.rests]; /** The one that runs now. */ rest: Rest | null = null;
   /** The side that has won the last round. */ winner = 0; cause: Cause | null = null; readonly bomb: Bomb = { by: null, p: v3(), yaw: 0, set: false, site: null }; job: Job | null = null;
   private m: Match; /** Whose turn it is to carry the bomb. */ private turn = 0; private beep = 0; /** Most people that each side has had in this round. */ private had: [number, number] = [0, 0]; /** A person has taken part, not only bots. */ private real = false; /** Who has put it down, and for how long they do not get it back. */ private last: Fighter | null = null; private keep = 0; /** Where its carrier has stood firmly last. */ private firm = v3(); /** The round for which everybody here has been paid. */ private paid = 0; /** Who has planted or defused the bomb. */ private hands = 0;
-  constructor(m: Match) { this.m = m; if (m.rules.warm) { this.stage = 'warm'; this.left = m.warmth; } }
+  constructor(m: Match) { this.m = m; this.left = this.terms.ready; if (m.rules.warm) { this.stage = 'warm'; this.left = m.warmth; } }
+  get kind(): Kind { return kindOf(this.m.rules); }
+  /** The numbers of this kind of a match. */
+  get terms(): Terms { return termsOf(this.m.rules); }
+  /** Where the bomb may be planted. */
+  get sites(): readonly Site[] { return sitesOf(this.m.map, this.m.rules); }
 
   /** A new match: everybody stays on their side. */
   reset(): void { this.round = 0; this.match++; this.wins = [0, 0]; this.past = []; this.losses = [MONEY.lossFirst, MONEY.lossFirst]; this.rests = [BOMB.rests, BOMB.rests]; }
   /** Somebody who comes now still takes part in this round. */
-  get open(): boolean { return this.stage === 'ready' || this.stage === 'warm' || (this.lonely && !this.done) || (this.stage === 'hunt' && (this.round <= 1 || BOMB.round - this.left < BOMB.fresh)); }
+  get open(): boolean { return this.stage === 'ready' || this.stage === 'warm' || (this.lonely && !this.done) || (this.stage === 'hunt' && (this.round <= 1 || this.terms.round - this.left < BOMB.fresh)); }
   /** Bots change sides until both have about as many people. */
   balance(): void { for (;;) { const n = [ATTACK, DEFEND].map((t) => this.m.all.filter((f) => f.team === t).length), many = n[0]! > n[1]! ? ATTACK : DEFEND; if (Math.abs(n[0]! - n[1]!) < 2) return; const f = this.m.all.find((o) => o.kind === 'bot' && o.team === many); if (!f) return; this.m.swap(f); } }
   /** Everybody stands at home, and a round begins. */
   begin(): void {
-    const home = this.m.map.spawns.find((s) => s.team === ATTACK); this.round++; this.winner = this.hands = 0; this.cause = this.job = this.last = this.best = this.rest = null; this.plans = [null, null]; this.tally.clear(); this.had = [0, 0]; this.keep = 0; Object.assign(this.bomb, { by: null, p: { ...(home?.pos ?? v3()) }, yaw: home?.yaw ?? 0, set: false, site: null }); this.firm = { ...this.bomb.p }; this.enter('ready', BOMB.ready); if (this.m.decides && this.m.all.every((f) => f.kind !== 'far')) this.hand();
+    const home = this.m.map.spawns.find((s) => s.team === ATTACK); this.round++; this.winner = this.hands = 0; this.cause = this.job = this.last = this.best = this.rest = null; this.plans = [null, null]; this.tally.clear(); this.had = [0, 0]; this.keep = 0; Object.assign(this.bomb, { by: null, p: { ...(home?.pos ?? v3()) }, yaw: home?.yaw ?? 0, set: false, site: null }); this.firm = { ...this.bomb.p }; this.enter('ready', this.terms.ready); if (this.m.decides && this.m.all.every((f) => f.kind !== 'far')) this.hand();
   }
   private enter(stage: Stage, left: number): void { this.stage = stage; this.left = left; if (stage === 'half') for (const f of this.m.all) f.ready = false; this.m.emit({ type: 'siege', stage, ours: stage === 'over' ? this.winner === this.m.me.team : null }); }
   private say(what: Extract<SiegeEvent, { type: 'bomb' }>['what'], who: Fighter | null = null): void { this.m.emit({ type: 'bomb', what, who, p: { ...this.bomb.p }, site: this.bomb.site }); }
@@ -68,11 +74,11 @@ export class Siege {
   /** The stall is open for somebody: before a round and a little after it has begun, at home; before the match everywhere. */
   sells(f: Fighter): boolean { const p = f.player.pos; return f.dead <= 0 && this.trade > 0 && this.m.phase === 'play' && (this.stage === 'warm' || this.m.map.buyZones.some((z) => z.team === f.team && p.x >= z.x0 && p.x <= z.x1 && p.y >= z.y0 && p.y <= z.y1 && p.z >= z.z0 - 8 && p.z <= z.z1)); }
   /** Seconds for which it stays open. */
-  get trade(): number { return this.stage === 'warm' ? this.left : this.stage === 'ready' ? this.left + MONEY.open + (this.rest?.left ?? 0) : this.stage === 'hunt' ? Math.max(0, MONEY.open - (BOMB.round - this.left)) : 0; }
+  get trade(): number { const { open, round } = this.terms; return this.stage === 'warm' ? this.left : this.stage === 'ready' ? this.left + open + (this.rest?.left ?? 0) : this.stage === 'hunt' ? Math.max(0, open - (round - this.left)) : 0; }
   /** The half to which this round belongs, or the half of an overtime. */
-  get part(): Part { return partOf(this.round, this.m.rules.goal); }
+  get part(): Part { return partOf(this.round, this.m.rules.goal, this.kind); }
   /** Rounds with which a side has won the match. */
-  get target(): number { return targetOf(this.round, this.m.rules.goal); }
+  get target(): number { return targetOf(this.round, this.m.rules.goal, this.kind); }
   /** Nobody can move, buy nothing but before a round, or be hurt. */
   get still(): boolean { return this.stage === 'ready' || this.stage === 'half'; }
   /** The clock of the warm-up stands: it waits for a second person, and whoever is there does not want to begin without them. */
@@ -85,7 +91,7 @@ export class Siege {
   get fresh(): boolean { const { part } = this; return !part.extra && this.round <= part.first; }
   /** Somebody has brought somebody else down. */
   note(by: Fighter): void { if (!this.done) this.tally.set(by.id, (this.tally.get(by.id) ?? 0) + 1); }
-  private reward(f: Fighter | null, sum: number): void { if (f && f.kind !== 'far') f.money = Math.min(MONEY.most, f.money + sum); }
+  private reward(f: Fighter | null, sum: number): void { if (f && f.kind !== 'far') f.money = Math.min(this.terms.most, f.money + sum); }
   /** Everybody who is played here gets what the last round was worth, once. */
   private pay(): void { const key = this.match * 1000 + this.round; if (this.paid === key) return; this.paid = key; for (const f of this.m.all) if (f.team && !(f.team === ATTACK && this.winner === DEFEND && this.cause === 'time' && f.dead <= 0)) this.reward(f, this.pays[f.team - 1]!); if (this.best) for (const f of this.m.all) if (f.id === this.best.who && f.kind !== 'far') f.stars++; }
   /** Who has done most for the side that has won. */
@@ -110,7 +116,7 @@ export class Siege {
   }
 
   // ---------------------------------------------------------------- planting and defusing
-  siteAt(p: V3): SiteId | null { return this.m.map.sites.find((s) => p.x >= s.x0 && p.x <= s.x1 && p.y >= s.y0 && p.y <= s.y1 && p.z >= s.z0 - 8 && p.z <= s.z1)?.id ?? null; }
+  siteAt(p: V3): SiteId | null { return this.sites.find((s) => p.x >= s.x0 && p.x <= s.x1 && p.y >= s.y0 && p.y <= s.y1 && p.z >= s.z0 - 8 && p.z <= s.z1)?.id ?? null; }
   /** What somebody could do with the bomb where they stand. */
   may(f: Fighter): Job['what'] | null {
     const b = this.bomb, p = f.player.pos; if (f.dead > 0 || !f.player.onGround) return null; if (this.stage === 'hunt') return b.by === f && this.siteAt(p) ? 'plant' : null;
@@ -131,13 +137,13 @@ export class Siege {
   tick(): void {
     const { m } = this, { decides } = m; if (m.phase === 'end') return; for (const f of m.all) if (f.asks && f.kind !== 'far' && (this.stage === 'warm' || !this.rests[f.team - 1])) f.asks = false; if (this.stage === 'warm') { this.warm(); return; } if (this.stage === 'ready' && this.paused()) return; this.left = Math.max(0, this.left - DT);
     if (decides && this.awaited()) return;
-    if (this.stage === 'ready') { if (decides && this.left > BOMB.prompt && this.eager()) this.left = BOMB.prompt; if (decides && this.left < BOMB.ready - 0.8 && (!this.bomb.by || (this.bomb.by.kind === 'bot' && this.m.all.some((f) => f.kind !== 'bot' && f.team === ATTACK && f.dead <= 0)))) this.hand(); this.carried(); if (this.left <= 0) { if (decides) this.lonely = !this.real || !this.standing(ATTACK) || !this.standing(DEFEND); this.enter('hunt', BOMB.round); } return; }
+    if (this.stage === 'ready') { if (decides && this.left > BOMB.prompt && this.eager()) this.left = BOMB.prompt; if (decides && this.left < this.terms.ready - 0.8 && (!this.bomb.by || (this.bomb.by.kind === 'bot' && this.m.all.some((f) => f.kind !== 'bot' && f.team === ATTACK && f.dead <= 0)))) this.hand(); this.carried(); if (this.left <= 0) { if (decides) this.lonely = !this.real || !this.standing(ATTACK) || !this.standing(DEFEND); this.enter('hunt', this.terms.round); } return; }
     if (this.stage === 'over') { if (this.left <= 0 && decides) { if (this.round >= this.part.last) this.enter('half', BOMB.half); else this.next(); } return; } if (this.stage === 'half') { if (decides && this.left > BOMB.prompt && this.left < BOMB.half - 1 && this.eager()) this.left = BOMB.prompt; if (this.left <= 0 && decides) this.next(); return; }
     for (const t of [ATTACK, DEFEND]) this.had[t - 1] = Math.max(this.had[t - 1]!, this.standing(t)); this.carried(); this.labour(); if (this.stage === 'ticking' && (this.beep -= DT) <= 0 && this.left > 0.1) { this.beep += beepGap(this.left / BOMB.fuse); this.say('beep'); } if (decides) this.judge();
   }
   /** Before the match everybody runs and shoots as they like, with money for everything, and nothing counts. In a room the clock waits for a second person, unless whoever is there wants to begin. */
   private warm(): void {
-    const { m } = this, eager = this.eager(); this.real ||= m.takers.length > 0; for (const f of m.all) if (f.kind !== 'far') f.money = MONEY.most; if (!this.waits) this.left = Math.max(0, this.left - DT); if (!m.decides) return; if (eager && this.left > BOMB.prompt) this.left = BOMB.prompt; if (this.left <= 0) m.restart();
+    const { m } = this, eager = this.eager(); this.real ||= m.takers.length > 0; for (const f of m.all) if (f.kind !== 'far') f.money = this.terms.most; if (!this.waits) this.left = Math.max(0, this.left - DT); if (!m.decides) return; if (eager && this.left > BOMB.prompt) this.left = BOMB.prompt; if (this.left <= 0) m.restart();
   }
   /** Before a round more than half of the people of a side can stop the clock for a while. True as long as it stands. */
   private paused(): boolean {
@@ -181,12 +187,12 @@ export class Siege {
   }
 
   /** On to the next round, perhaps to another half. */
-  private next(): void { const { goal } = this.m.rules, part = partOf(this.round + 1, goal); if (part.first > this.round) this.cross(part); this.m.renew(); }
+  private next(): void { const part = partOf(this.round + 1, this.m.rules.goal, this.kind); if (part.first > this.round) this.cross(part); this.m.renew(); }
   /** Everybody begins anew, in every second half on the other side. */
-  private cross(part: Part): void { if (part.turn) { this.turns++; this.wins.reverse(); this.rests.reverse(); for (const x of this.past) x.side = 3 - x.side; for (const f of this.m.all) turn(f); } this.losses = [MONEY.lossFirst, MONEY.lossFirst]; this.m.anew(startOf(part)); }
+  private cross(part: Part): void { if (part.turn) { this.turns++; this.wins.reverse(); this.rests.reverse(); for (const x of this.past) x.side = 3 - x.side; for (const f of this.m.all) turn(f); } this.losses = [MONEY.lossFirst, MONEY.lossFirst]; this.m.anew(startOf(part, this.terms)); }
 }
 /** What everybody has at the beginning of a half. */
-export const startOf = (part: Part): number => (part.extra ? MONEY.last : MONEY.start);
+export const startOf = (part: Part, t: Terms): number => (part.extra ? t.last : t.start);
 /** Somebody goes to the other side. */
 export function turn(f: Fighter): void { if (!f.team) return; f.team = 3 - f.team; f.look = lookOf(f.team); }
 export const lookOf = (team: number): Fighter['look'] => (team === ATTACK ? 'att' : 'def');

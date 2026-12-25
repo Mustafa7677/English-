@@ -1,11 +1,11 @@
 /** The table of a match with the bomb, lines about falls, whom one watches: worked out apart from the page so that it can be tested. */
 import { foes, type Fighter } from '../Game/fighter.ts';
-import { partOf } from '../Game/format.ts';
+import { lastOf, partOf } from '../Game/format.ts';
 import type { Match } from '../Game/match.ts';
-import { BOMB } from '../Config/index.ts';
 import { placeAt } from '../Game/places.ts';
 import { HOW, type Call, type GameEvent, type Word } from '../Game/session.ts';
 import { ATTACK, DEFEND, type Past } from '../Game/siege.ts';
+import type { Kind } from '../Game/terms.ts';
 import { inHand } from '../Weapons/arms.ts';
 import type { MapData } from '../Maps/types.ts';
 import type { SignName } from './signs.ts';
@@ -22,13 +22,13 @@ export const columnsOf = (b: Board): { ping: boolean } => ({ ping: b.tables.some
 /** More rounds than this do not fit into a row. */
 const ROW = 30;
 /** The two halves and the overtimes so far; of very long matches the oldest halves are left out. */
-function cellsOf(past: readonly Past[], round: number, goal: number): Cell[] {
-  const first = (n: number): boolean => partOf(n, goal).first === n, end = partOf(goal, goal).last + partOf(round, goal).extra * BOMB.extra * 2; let from = 0; while (end - from > ROW) from = partOf(from + 1, goal).last; return Array.from({ length: end - from }, (_, i) => ({ past: past[from + i] ?? null, turn: i > 0 && first(from + i + 1) }));
+function cellsOf(past: readonly Past[], round: number, goal: number, kind: Kind): Cell[] {
+  const first = (n: number): boolean => partOf(n, goal, kind).first === n, end = lastOf(round, goal, kind); let from = 0; while (end - from > ROW) from = partOf(from + 1, goal, kind).last; return Array.from({ length: end - from }, (_, i) => ({ past: past[from + i] ?? null, turn: i > 0 && first(from + i + 1) }));
 }
 export function boardOf(m: Match): Board | null {
   const s = m.siege; if (!s) return null; const rounds = Math.max(1, s.stage === 'ready' ? s.round - 1 : s.round), all = m.table;
   const table = (team: number): Table => { const own = team === m.me.team; return { team, wins: s.wins[team - 1]!, list: all.filter((f) => f.team === team).map((f) => ({ id: f.id, name: f.name, me: f === m.me, bot: f.kind === 'bot', up: f.dead <= 0, money: own ? f.money : null, kills: f.kills, assists: f.assists, deaths: f.deaths, heads: f.kills > 0 ? Math.min(100, Math.round((f.heads / f.kills) * 100)) : null, dealt: Math.round(f.dealt / rounds), stars: f.stars, ping: m.ping(f), bomb: own && s.bomb.by === f, tools: own && f.tools })) }; };
-  return { tables: [table(DEFEND), table(ATTACK)], cells: cellsOf(s.past, s.stage === 'half' ? s.round + 1 : s.round, m.rules.goal) };
+  return { tables: [table(DEFEND), table(ATTACK)], cells: cellsOf(s.past, s.stage === 'half' ? s.round + 1 : s.round, m.rules.goal, s.kind) };
 }
 
 /** Somebody in a line about a fall. */

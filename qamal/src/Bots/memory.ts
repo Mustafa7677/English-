@@ -51,9 +51,11 @@ function mark(l: Mark[], p: V3): void {
 export type Zone = SiteId | 'M';
 /** How often clever ones do it in the usual way all the same, so that nobody can count on it. */
 const PLAIN = 0.2;
-/** Where so many defenders stand: at both sites, and between them. `lean`: to where the others usually come; `need`: the site that is harder to hold comes first; `rnd`: numbers from 0 to 1. */
-export function zonesFor(n: number, lean: number, wits: number, need: readonly Zone[] | null, rnd: () => number): Zone[] {
-  if (n <= 0) return []; const k = rnd() < PLAIN ? 0 : lean * wits, weak = need?.[0] === 'A' ? 0.12 : need?.[0] === 'B' ? -0.12 : 0, share = clamp(0.5 + k * 0.45 + weak, 0.05, 0.95), odd = rnd(); if (n === 1) return [Math.abs(k) > 0.3 ? (k > 0 ? 'A' : 'B') : 'M'];
+/** How often one of those who have only one site to hold goes to meet the others before it. */
+const AHEAD = 0.3;
+/** Where so many defenders stand: at both sites, and between them; `lone`: at the only one. `lean`: to where the others usually come; `need`: the site that is harder to hold comes first; `rnd`: numbers from 0 to 1. */
+export function zonesFor(n: number, lean: number, wits: number, need: readonly Zone[] | null, rnd: () => number, lone: SiteId | null = null): Zone[] {
+  if (n <= 0) return []; if (lone) { const goes = n > 1 && rnd() < AHEAD; return Array.from({ length: n }, (_, i) => (goes && i === n - 1 ? 'M' : lone)); } const k = rnd() < PLAIN ? 0 : lean * wits, weak = need?.[0] === 'A' ? 0.12 : need?.[0] === 'B' ? -0.12 : 0, share = clamp(0.5 + k * 0.45 + weak, 0.05, 0.95), odd = rnd(); if (n === 1) return [Math.abs(k) > 0.3 ? (k > 0 ? 'A' : 'B') : 'M'];
   const mid = n >= 5 ? (odd < 0.75 ? 1 : 0) : n === 4 ? (odd < 0.25 ? 1 : 0) : n === 3 ? (odd < 0.7 ? 1 : 0) : 0, rest = n - mid, a = clamp(Math.round(rest * share + (rnd() - 0.5) * 0.7), 1, rest - 1), out: Zone[] = []; let A = a, B = rest - a; const first: SiteId = share > 0.5 || (share === 0.5 && rnd() < 0.5) ? 'A' : 'B';
   // both sites first, whoever is too many comes last
   for (let id = first; A + B > 0; id = otherSite(id)) { if (id === 'A' ? A > 0 : B > 0) { out.push(id); if (id === 'A') A--; else B--; } } if (mid) out.splice(2, 0, 'M'); return out;

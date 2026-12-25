@@ -5,6 +5,7 @@ import type { Fighter } from '../Game/fighter.ts';
 import type { Rules } from '../Game/match.ts';
 import type { GameEvent } from '../Game/session.ts';
 import type { Siege } from '../Game/siege.ts';
+import { loneSite, TERMS } from '../Game/terms.ts';
 import { B } from '../Input/buttons.ts';
 import { dist, v3, type V3 } from '../Physics/vec.ts';
 import { carried, inHand, insert } from '../Weapons/arms.ts';
@@ -89,6 +90,19 @@ describe('a room with the bomb', () => {
     r.wait(BOMB.result + 1); for (const p of [a, b]) { expect(p.m.phase).toBe('play'); expect(p.m.sides).toEqual([0, 0]); expect(sg(p)).toMatchObject({ round: 1, match: sg(a).match, turns: 1 }); expect(p.m.all.every((f) => f.kills === 0 && f.deaths === 0)).toBe(true); expect([p.who('Алия').team, p.who('Болат').team], 'everybody stays where they are').toEqual([2, 1]); } expect(plain(b)).toEqual(plain(a));
   });
 
+  it('plays the same kind of match on every page', () => {
+    const { r, a, b } = two({ kind: 'light', goal: 3, bots: 2 }); for (const p of [a, b]) { expect(p.m.rules.kind, p.m.me.name).toBe('light'); for (const f of p.m.all) expect([f.money, f.armor, f.helmet, f.tools], f.name).toEqual([1000, 100, true, f.team === 2]); } r.wait(TERMS.light.ready + 0.3); for (const p of [a, b]) expect(sg(p).stage).toBe('hunt'); const lose = (): void => { for (const f of [...a.m.people]) if (f.kind === 'bot' && f.team === 2) a.m.hurt(f, 500, null, 'chest', null, v3(1, 0, 0)); if (b.m.me.team === 2) down(b); else down(a); r.wait(0.5); };
+    b.m.me.armor = 3; b.m.me.helmet = false; lose(); r.wait(BOMB.shown + 0.8); for (const p of [a, b]) { expect(sg(p)).toMatchObject({ round: 2, stage: 'ready' }); expect(p.m.me).toMatchObject({ armor: 100, helmet: true }); expect(p.who('Болат')).toMatchObject({ armor: 100, helmet: true, tools: true }); } r.wait(TERMS.light.ready); lose(); r.wait(BOMB.shown + BOMB.half + 1.5);
+    for (const p of [a, b]) { expect(sg(p)).toMatchObject({ round: 3, turns: 1 }); expect(p.m.me.money).toBe(1000); expect(p.m.me.tools).toBe(p.m.me.team === 2); expect(p.m.sides).toEqual([0, 2]); } expect([a.m.me.team, b.m.me.team]).toEqual([2, 1]);
+  });
+  it('has one site and two places on each side when two play against two, and its short overtime on every page', () => {
+    const { r, a, b } = two({ kind: 'pairs', goal: 2, bots: 3 }), one = loneSite('sarai'); for (const p of [a, b]) { expect(sg(p).sites.map((x) => x.id)).toEqual([one]); expect([n(p, 1), n(p, 2)]).toEqual([2, 2]); } const c = r.add('ccc', 'Сәуле'); r.wait(0.5); c.m.enter(); r.wait(0.5); const d = r.add('ddd', 'Дәулет'); d.m.side = c.m.me.team; r.wait(0.5); d.m.enter(); r.wait(0.5); expect(d.m.me.team, 'there is no place where they wanted to be').toBe(3 - c.m.me.team); for (const p of [a, b, c, d]) expect([n(p, 1), n(p, 2), bots(p).length], p.m.me.name).toEqual([2, 2, 0]); r.drop(c); r.drop(d); r.wait(0.5);
+    const lose = (team: number): void => { r.wait(sg(a).left + 0.3); for (const f of [...a.m.people]) if (f.kind === 'bot' && f.team === team) a.m.hurt(f, 500, null, 'chest', null, v3(1, 0, 0)); down(a.m.me.team === team ? a : b); r.wait(BOMB.shown + 0.8); if (sg(a).stage === 'half') r.wait(BOMB.half + 0.5); };
+    lose(2); for (const p of [a, b]) expect(sg(p)).toMatchObject({ round: 2, turns: 1, target: 2 }); lose(2); for (const p of [a, b]) { expect(sg(p)).toMatchObject({ round: 3, turns: 1, target: 3 }); expect(p.m.sides).toEqual([1, 1]); expect(p.m.me.money).toBe(TERMS.pairs.last); } lose(1); for (const p of [a, b]) { expect(sg(p)).toMatchObject({ round: 4, turns: 2 }); expect(p.m.me.money).toBe(TERMS.pairs.last); }
+  });
+  it('is full when all places are taken by people', () => {
+    const { r, a, b } = two({ kind: 'pairs', goal: 9, bots: 3 }), c = r.add('ccc', 'Сәуле'), d = r.add('ddd', 'Дәулет'); r.wait(0.5); for (const p of [c, d]) expect(p.m.full).toBe(false); c.m.enter(); r.wait(0.5); d.m.enter(); r.wait(0.5); for (const p of [a, b, c, d]) expect(p.m.full, 'whoever plays has a place').toBe(false); const e = r.add('eee', 'Ерлан'); r.wait(0.5); expect(e.m.full).toBe(true); e.m.enter(); r.wait(0.5); expect(e.m.absent, 'nobody can come in').toBe(true); expect([n(a, 1), n(a, 2)]).toEqual([2, 2]); r.drop(c); r.wait(0.5); expect(e.m.full).toBe(false); e.m.enter(); expect(e.m.absent).toBe(false);
+  });
   it('goes into overtime on every page: ten thousand for everybody, and nothing else', () => {
     const { r, a, b } = off({ goal: 2 }); down(b); r.wait(0.5); a.m.me.ready = b.m.me.ready = true; r.wait(BOMB.shown + 1); expect(sg(b).stage).toBe('half'); r.wait(2); expect(sg(a).left, 'nobody has said so in the break').toBeGreaterThan(BOMB.prompt); b.m.me.ready = true; r.wait(1); expect(sg(a).left).toBeGreaterThan(BOMB.prompt); a.m.me.ready = true; r.wait(1); for (const p of [a, b]) { expect(sg(p).stage).toBe('half'); expect(sg(p).left).toBeLessThan(BOMB.prompt); } r.wait(BOMB.prompt + 0.5);
     for (const p of [a, b]) { expect(sg(p)).toMatchObject({ stage: 'ready', round: 2, turns: 1 }); expect(p.m.me.money).toBe(MONEY.start); } r.wait(BOMB.ready); b.m.me.money = 5000; b.m.buy(b.m.me, 'qasqyr'); down(a); r.wait(BOMB.shown + 1); expect(sg(b).stage).toBe('half'); const teams = [a.m.me.team, b.m.me.team]; r.wait(BOMB.half + 0.5);

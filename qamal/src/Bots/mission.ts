@@ -28,6 +28,8 @@ const RUN = 10;
 const DETOUR = 220, FOR_IT = 0.32, MOST = 900;
 /** A defender looks a way from a distance between these, HU. */
 const WATCH = [350, 1300] as const;
+/** Where there is only one site nobody goes farther from it than this to meet the others, HU. */
+const NEARBY = 1900;
 const flat = (a: V3, b: V3): number => Math.hypot(a.x - b.x, a.y - b.y);
 
 export class Mission {
@@ -81,7 +83,7 @@ export class Mission {
       const d = flat(p, b.p), o = plan.chosen === f && (!job || own) ? this.straight('defuse', b.p, 40, true) : this.view('cover', plan, [8, 14], 700, 700); return { ...o, ...(d > 420 && d < 1200 && !own && plan.skill.wits > 0.3 ? { toss: { p: b.p, kinds: (plan.chosen === f ? ['smoke', 'flash'] : ['flash']) as readonly Kind[], key: `storm ${this.round}` } } : {}), wary: plan.views.map((v) => v.p) };
     }
     const throwing = this.throws(plan, s); if (throwing) return throwing; const home = plan.def.guardOf(f).home, zone = plan.def.zoneOf(f), come = zone !== home, take = s.stage === 'hunt' && !come && !plan.def.busy(zone) ? this.pick(500) : null; if (take) return take;
-    if (zone === 'M') return { ...this.stand('mid', plan, (q) => (q.def < q.att && q.a > 500 && q.b > 500 ? q.risk * 500 + (q.sees ? 0 : 500) - Math.min(3, q.sees) * 90 + Math.max(0, q.def - q.att * 0.7) * 0.4 + plan.mem[DEFEND]!.grave(q.p) * 260 : Infinity), [25, 50], 60), hold: true };
+    if (zone === 'M') return { ...this.stand('mid', plan, (q) => (q.def < q.att && (plan.lone ? q[on(plan.lone)] > 500 && q[on(plan.lone)] < NEARBY : q.a > 500 && q.b > 500) ? q.risk * 500 + (q.sees ? 0 : 500) - Math.min(3, q.sees) * 90 + Math.max(0, q.def - q.att * 0.7) * 0.4 + plan.mem[DEFEND]!.grave(q.p) * 260 : Infinity), [25, 50], 60), hold: true };
     const lane = plan.def.faces(f, zone); const ahead = (q: Post): boolean => q[on(zone)] < 1700 && q.def < q.att * 1.25 && !!lane && plan.watch(lane).has(q); if (this.bold && !come && plan.passed < 24 && lane && plan.ground.posts.some(ahead)) return { ...this.stand(`look ${zone}`, plan, (q) => (ahead(q) ? Math.abs(q.att / Math.max(1, q.def) - 1) * 500 : Infinity), [18, 24], 90), hold: true, wary: lane.camps }; return { ...this.keep(plan, zone, lane, come), wary: lane ? [lane.gate, ...lane.camps.slice(0, 2)] : [] };
   }
   /** At a site, where one sees the way by which the others come. */

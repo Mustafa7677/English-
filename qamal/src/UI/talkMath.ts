@@ -13,10 +13,10 @@ import type { Mark } from './radar.ts';
 
 export interface Phrase { what: Call; site: SiteId | null }
 const P = (what: Call, site: SiteId | null = null): Phrase => ({ what, site });
-/** The phrases clockwise from the top. Four of them always stand at the same place; the other four are about money as long as one can buy, and about the fight later. */
+/** The phrases clockwise from the top. Four of them always stand at the same place; the other four are about money as long as one can buy, and about the fight later. Where there is only one site something else stands at the place of the other. */
 export function phrasesOf(m: Match): Phrase[] {
-  const s = m.siege; if (!m.speaks(m.me)) return []; if (!s) return [P('foe'), P('help'), P('yes'), P('stay'), P('follow'), P('thanks')]; const buys = s.stage !== 'warm' && s.sells(m.me);
-  return [P(buys ? 'eco' : 'foe'), P('to', 'B'), P(buys ? 'gun' : 'help'), P('yes'), P(buys ? 'thanks' : 'stay'), P('follow'), P(buys ? 'buy' : 'here'), P('to', 'A')];
+  const s = m.siege; if (!m.speaks(m.me)) return []; if (!s) return [P('foe'), P('help'), P('yes'), P('stay'), P('follow'), P('thanks')]; const buys = s.stage !== 'warm' && s.sells(m.me), to = (site: SiteId): Phrase => (s.sites.some((x) => x.id === site) ? P('to', site) : P(buys ? 'stay' : 'thanks'));
+  return [P(buys ? 'eco' : 'foe'), to('B'), P(buys ? 'gun' : 'help'), P('yes'), P(buys ? 'thanks' : 'stay'), P('follow'), P(buys ? 'buy' : 'here'), to('A')];
 }
 
 /** A hand that has moved less than this, in pixels or counts of a mouse, means nothing yet; it need not come back from farther than that when it goes elsewhere. */

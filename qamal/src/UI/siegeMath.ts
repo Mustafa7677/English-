@@ -50,7 +50,7 @@ export function callOf(n: News, s: Siege, m: Match, changed: boolean): Call {
 /** What stands over the table in the break before another half. `sum`: money that everybody begins with; `waits`: the player wants to go on, others have not said so yet. */
 export interface Break { head: 'sidesChange' | 'extraTime'; sum: number; left: number; waits: boolean }
 export function breakOf(s: Siege, m: Match): Break | null {
-  if (s.stage !== 'half') return null; const next = partOf(s.round + 1, m.rules.goal); return { head: next.turn ? 'sidesChange' : 'extraTime', sum: startOf(next), left: Math.ceil(s.left), waits: m.me.ready && m.people.some((f) => !m.bot(f) && !f.ready) };
+  if (s.stage !== 'half') return null; const next = partOf(s.round + 1, m.rules.goal, s.kind); return { head: next.turn ? 'sidesChange' : 'extraTime', sum: startOf(next, s.terms), left: Math.ceil(s.left), waits: m.me.ready && m.people.some((f) => !m.bot(f) && !f.ready) };
 }
 
 /** What the player is asked below the plate: to say that they are ready, or whether a timeout that somebody of their side wants suits them. `note`: why, with the name `who` in it; `done`: they have answered; `aside`: the table is open, so it stands beside that. */
@@ -69,7 +69,7 @@ export interface Pointer { kind: 'site' | 'bomb'; id: string; p: V3 }
 /** `eye`: the one through whose eyes the round is seen; `sees`: the bomb lies in sight. */
 export function pointersOf(m: Match, s: Siege, eye: Fighter, sees: boolean): Pointer[] {
   const b = s.bomb, bomb: Pointer = { kind: 'bomb', id: b.site ?? '', p: v3(b.p.x, b.p.y, b.p.z + LOW) }, at = eye.player.pos, bombs = Math.hypot(at.x - b.p.x, at.y - b.p.y, at.z - b.p.z) > NEAR ? [bomb] : []; if (s.done) return []; if (s.stage === 'ticking') return bombs;
-  const here = s.siteAt(at), sites = m.map.sites.filter((q) => q.id !== here).map((q): Pointer => ({ kind: 'site', id: q.id, p: v3(middle(q).x, middle(q).y, q.z0 + HIGH) })); return known(s, m.me, sees) ? [...sites, ...bombs] : sites;
+  const here = s.siteAt(at), sites = s.sites.filter((q) => q.id !== here).map((q): Pointer => ({ kind: 'site', id: q.id, p: v3(middle(q).x, middle(q).y, q.z0 + HIGH) })); return known(s, m.me, sees) ? [...sites, ...bombs] : sites;
 }
 /** Signs of a size that would cover each other move apart to the left and to the right: by how much each. */
 export function apart(l: readonly { x: number; y: number }[], w: number, h: number): number[] {
@@ -77,7 +77,7 @@ export function apart(l: readonly { x: number; y: number }[], w: number, h: numb
 }
 /** The same for the small map. Whoever has the bomb is marked there for the own side. */
 export function blipsOf(m: Match, s: Siege, eye: Fighter, sees: boolean): Mark[] {
-  const b = s.bomb, sites = [...m.map.sites].sort((a, c) => a.id.localeCompare(c.id)).map((q): Mark => ({ ...middle(q), kind: 'site', word: q.id, ...(s.stage === 'ticking' && b.site === q.id && { hot: true }) })), f = b.by, p = f ? f.player.pos : b.p, mate = !!f && f !== eye && f.team === m.me.team;
+  const b = s.bomb, sites = [...s.sites].sort((a, c) => a.id.localeCompare(c.id)).map((q): Mark => ({ ...middle(q), kind: 'site', word: q.id, ...(s.stage === 'ticking' && b.site === q.id && { hot: true }) })), f = b.by, p = f ? f.player.pos : b.p, mate = !!f && f !== eye && f.team === m.me.team;
   return !s.done && (mate || (!f && known(s, m.me, sees))) ? [...sites, { x: p.x, y: p.y, kind: 'bomb' }] : sites;
 }
 /** Metres, as people say them. */

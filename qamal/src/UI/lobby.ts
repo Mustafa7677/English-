@@ -8,9 +8,9 @@ export type Mood = 'inLobby' | 'warmsUp' | 'isReady' | 'playing';
 /** A place in a team; where nobody is, a bot sits. */
 export type Seat = { name: string; me: boolean; mood: Mood } | null;
 export interface Bench { team: number; people: number; seats: Seat[]; /** The player could come over to it. */ free: boolean }
-/** Attackers first. `warm`: the match has not begun yet. */
-export function benchesOf(l: readonly Guest[], warm: boolean): [Bench, Bench] {
-  const me = l.find((p) => p.me), many = BOMB.seats / 2, moodOf = (p: Guest): Mood => (!p.here ? 'inLobby' : !warm ? 'playing' : p.ready ? 'isReady' : 'warmsUp');
+/** Attackers first. `warm`: the match has not begun yet; `many`: places on each side. */
+export function benchesOf(l: readonly Guest[], warm: boolean, many = BOMB.seats / 2): [Bench, Bench] {
+  const me = l.find((p) => p.me), moodOf = (p: Guest): Mood => (!p.here ? 'inLobby' : !warm ? 'playing' : p.ready ? 'isReady' : 'warmsUp');
   const bench = (team: number): Bench => { const all = l.filter((p) => p.side === team).sort((a, b) => Number(b.me) - Number(a.me) || a.name.localeCompare(b.name)); return { team, people: all.length, seats: [...all.map((p) => ({ name: p.name, me: p.me, mood: moodOf(p) })), ...Array.from({ length: Math.max(0, many - all.length) }, () => null)], free: !!me && !me.here && me.side !== team && all.length < many }; };
   return [bench(ATTACK), bench(DEFEND)];
 }

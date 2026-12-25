@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOMB, MONEY } from '../Config/index.ts';
 import { ATTACK, DEFEND, turn } from '../Game/siege.ts';
+import { loneSite, TERMS } from '../Game/terms.ts';
 import { B } from '../Input/buttons.ts';
 import { v3 } from '../Physics/vec.ts';
 import { atRim } from '../UI/hudMath.ts';
@@ -50,6 +51,11 @@ describe('what is called out', () => {
   it('which side has taken a timeout, and how many it has left', () => {
     const p = new Pilot(), { m, s } = p; p.wait(1); m.me.asks = true; p.tick(); expect(callOf('rest', s, m, false)).toMatchObject({ head: 'attRest', line: 'restsLeft', n: BOMB.rests - 1, team: ATTACK }); s.rests = [2, 0]; s.rest = { side: DEFEND, left: 20 }; expect(callOf('rest', s, m, false)).toMatchObject({ head: 'defRest', line: 'lastRest', team: DEFEND });
   });
+  it('tells in the break what the kind of the match gives', () => {
+    const at = (kind: 'light' | 'pairs', round: number): ReturnType<typeof breakOf> => { const p = new Pilot({ kind, bots: 3, goal: TERMS[kind].goal }); p.s.round = round; p.s.stage = 'half'; p.s.left = 9; return breakOf(p.s, p.m); };
+    expect(at('light', 7)).toMatchObject({ head: 'sidesChange', sum: 1000 }); expect(at('pairs', 8)).toMatchObject({ head: 'sidesChange', sum: MONEY.start }); expect(at('pairs', 16)).toMatchObject({ head: 'extraTime', sum: 8000 }); expect(at('pairs', 17)).toMatchObject({ head: 'sidesChange', sum: 8000 });
+  });
+  it('only the site that is in use, when there is one', () => { for (const town of ['sarai', 'tortbaq']) { const p = new Pilot({ kind: 'pairs', bots: 3, goal: 9 }, 3, town), one = loneSite(town); expect(pointersOf(p.m, p.s, p.m.me, false).map((q) => q.id)).toEqual([one]); expect(blipsOf(p.m, p.s, p.m.me, false).filter((q) => q.kind === 'site').map((q) => q.word)).toEqual([one]); } });
   it('nothing about the bomb once a round is over', () => { const p = new Pilot().planted('A'); for (const stage of ['over', 'half'] as const) { p.s.stage = stage; expect(pointersOf(p.m, p.s, p.m.me, true)).toEqual([]); expect(blipsOf(p.m, p.s, p.m.me, true).filter((x) => x.kind === 'bomb')).toEqual([]); } });
   it('that the bomb ticks, and what is to be done now', () => { const p = new Pilot().planted('A'), { s, m } = p; expect(callOf('planted', s, m, false)).toMatchObject({ head: 'plantedAt', site: 'A', line: 'keepIt', team: ATTACK }); expect(callOf('planted', s, m, false), 'and who has planted it').toMatchObject({ note: 'youPlanted', whose: m.me.name }); turn(m.me); expect(callOf('planted', s, m, false).line).toBe('defuseIt'); const q = new Pilot().go(), mate = q.side(ATTACK).find((f) => f !== q.m.me)!; q.s.bomb.by = mate; q.put(mate, q.at('B')).tick(); q.m.asleep = false; q.m.command = (f) => ({ buttons: f === mate ? B.USE : 0, pressed: 0, yaw: 90, pitch: 0, select: null }); q.wait(BOMB.plant + 0.2); expect(q.s.stage).toBe('ticking'); expect(callOf('planted', q.s, q.m, false)).toMatchObject({ note: 'hePlanted', whose: mate.name }); });
   it('which side has won a round and why', () => {

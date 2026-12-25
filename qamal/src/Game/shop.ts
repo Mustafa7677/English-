@@ -80,8 +80,8 @@ function untouched(f: Fighter, r: Receipt): boolean {
 /** What somebody could give back now. */
 export const sellable = (f: Fighter): Ware[] => [...new Set(f.bought.filter((r) => untouched(f, r)).map((r) => r.id))];
 /** Gives it back for the same money. False if that is not possible. */
-export function sell(f: Fighter, id: Ware): boolean {
-  const r = f.bought.findLast((x) => x.id === id && untouched(f, x)); if (!r) return false; f.bought.splice(f.bought.indexOf(r), 1); f.money = Math.min(MONEY.most, f.money + r.paid);
+export function sell(f: Fighter, id: Ware, most: number = MONEY.most): boolean {
+  const r = f.bought.findLast((x) => x.id === id && untouched(f, x)); if (!r) return false; f.bought.splice(f.bought.indexOf(r), 1); f.money = Math.min(most, f.money + r.paid);
   if (id === 'tools') f.tools = false; else if (!isWeapon(id)) { f.armor = r.armor; f.helmet = r.helmet; } else { const i = f.arms.items.findIndex((x) => x.w.id === id), c = f.arms.items[i]!; if (c.w.grenade && c.mag > 1) c.mag--; else remove(f.arms, i); } return true;
 }
 

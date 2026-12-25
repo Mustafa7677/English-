@@ -1,0 +1,31 @@
+{
+  "meta": { "description": "Other kinds of a match with the bomb. What is not named here is the same as in the usual one, see bomb.json and economy.json.", "gameVersion": "own" },
+  "light": {
+    "goal": { "value": 8, "unit": "rounds", "source": "own", "confidence": "DESIGN", "note": "For somebody who is new to it: 15 rounds at most, the last one decides." },
+    "overtimes": { "value": 0, "unit": "", "source": "own", "confidence": "DESIGN" },
+    "ready": { "value": 5, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "One is soon on the way; the stall stays open all the longer." },
+    "open": { "value": 45, "unit": "s", "source": "own", "confidence": "DESIGN" },
+    "start": { "value": 1000, "unit": "$", "source": "own", "confidence": "DESIGN" },
+    "most": { "value": 10000, "unit": "$", "source": "own", "confidence": "DESIGN" },
+    "geared": { "value": true, "unit": "", "source": "own", "confidence": "DESIGN", "note": "Vest, helmet and tools cost nothing: everybody has them in every round." }
+  },
+  "pairs": {
+    "goal": { "value": 9, "unit": "rounds", "source": "own", "confidence": "DESIGN", "note": "Two against two." },
+    "overtimes": { "value": 1, "unit": "", "source": "own", "confidence": "DESIGN", "note": "When both sides have won 8, the first to win 10 has won the match." },
+    "extra": { "value": 1, "unit": "rounds", "source": "own", "confidence": "DESIGN" },
+    "ready": { "value": 10, "unit": "s", "source": "own", "confidence": "DESIGN" },
+    "round": { "value": 90, "unit": "s", "source": "own", "confidence": "DESIGN", "note": "There is only one site, so nobody needs time to look for the better one." },
+    "most": { "value": 8000, "unit": "$", "source": "own", "confidence": "DESIGN" },
+    "last": { "value": 8000, "unit": "$", "source": "own", "confidence": "DESIGN" },
+    "seats": { "value": 4, "unit": "", "source": "own", "confidence": "DESIGN" },
+    "lone": { "value": true, "unit": "", "source": "own", "confidence": "DESIGN", "note": "One site is out of use; which one stays depends on the town, see sites." }
+  },
+  "sites": {
+    "sarai": { "value": "A", "unit": "", "source": "own", "confidence": "MEASURED", "note": "Rounds of two bots against two, 200 for each site of each town: attackers win 50 % here and 41 % at B." },
+    "otyrar": { "value": "B", "unit": "", "source": "own", "confidence": "MEASURED", "note": "50 %, at A 45 %." },
+    "taraz": { "value": "A", "unit": "", "source": "own", "confidence": "MEASURED", "note": "49 %, at B 50 %; the ways to A are shorter." },
+    "almaty": { "value": "B", "unit": "", "source": "own", "confidence": "MEASURED", "note": "47 %, at A 46 %; the bomb is planted here far more often." },
+    "tortbaq": { "value": "A", "unit": "", "source": "own", "confidence": "MEASURED", "note": "52 %, at B 44 %." },
+    "syganaq": { "value": "B", "unit": "", "source": "own", "confidence": "MEASURED", "note": "50 %, at A 42 %." }
+  }
+}

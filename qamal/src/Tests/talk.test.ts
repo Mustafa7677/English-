@@ -4,6 +4,7 @@ import { cuesOf } from '../Audio/cues.ts';
 import { DT } from '../Config/index.ts';
 import { ATTACK, DEFEND } from '../Game/siege.ts';
 import { CALLS, type Call } from '../Game/session.ts';
+import { loneSite } from '../Game/terms.ts';
 import { B } from '../Input/buttons.ts';
 import { Controls } from '../Input/controls.ts';
 import { angleDelta, forwardVec, ma, v3, type V3 } from '../Physics/vec.ts';
@@ -23,6 +24,7 @@ describe('the wheel of phrases', () => {
   });
   it('needs no money and no sites where there is no bomb', () => { const p = new Pilot({ mode: 'teams', bots: 5, goal: 30 }), l = said(p); expect(l.length).toBeGreaterThanOrEqual(5); for (const w of ['toA', 'toB', 'here', 'eco', 'buy', 'gun']) expect(l).not.toContain(w); expect(l).toContain('foe'); expect(l).toContain('follow'); });
   it('is empty for whoever has nobody to speak to, or lies on the ground', () => { expect(said(new Pilot({ mode: 'free', bots: 3, goal: 30 }))).toEqual([]); const p = new Pilot({ bots: 9 }).go(); p.m.me.dead = Infinity; expect(said(p)).toEqual([]); });
+  it('sends nobody to a site that is out of use', () => { const p = new Pilot({ kind: 'pairs', bots: 3, goal: 9 }, 3, 'sarai'), one = loneSite('sarai'), at = (): string[] => said(p).filter((x) => x.startsWith('to')); expect(at()).toEqual([`to${one}`]); p.go(); p.wait(25); expect(at()).toEqual([`to${one}`]); const l = said(p); expect(l).toHaveLength(8); expect(new Set(l).size).toBe(8); });
   it('has short phrases only, so that they stand beside each other on a phone', () => { const p = new Pilot({ bots: 9 }), all = new Set<Call>(phrasesOf(p.m).map((x) => x.what)); p.go(); p.wait(25); for (const x of phrasesOf(p.m)) all.add(x.what); for (const w of all) expect(say(radioOf(w), 'A').length, w).toBeLessThan(22); expect(CALLS).toEqual(expect.arrayContaining([...all])); });
   it('means the phrase to which the hand goes, and none as long as it rests', () => {
     expect([meant(0, 0, 8), meant(5, -5, 8)]).toEqual([-1, -1]); expect([[0, -60], [50, -50], [60, 0], [50, 50], [0, 60], [-50, 50], [-60, 0], [-50, -50]].map(([x, y]) => meant(x!, y!, 8))).toEqual([0, 1, 2, 3, 4, 5, 6, 7]); expect(meant(-6, -60, 8), 'a little to the left of the top is still the top').toBe(0); expect([[0, -60], [0, 60], [60, -30], [-60, 30]].map(([x, y]) => meant(x!, y!, 6))).toEqual([0, 3, 1, 4]);

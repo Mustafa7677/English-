@@ -2,7 +2,7 @@
  * What bots do with their money in the mode with the bomb. A side agrees on what kind of round it will be and on who gets the
  * long rifle; then everybody buys their own things, one after the other, and whoever has too much helps those who have too little.
  */
-import { MONEY } from '../Config/index.ts';
+import { BOMB, MONEY } from '../Config/index.ts';
 import { Rng } from '../Engine/random.ts';
 import { planOf, RIFLE, type Means, type Plan } from '../Game/economy.ts';
 import type { Fighter } from '../Game/fighter.ts';
@@ -38,7 +38,7 @@ export function decree(m: Match, team: number, save: boolean): void {
 }
 const weaponPrice = (id: string | null): number => (id ? weapon(id).price : 0);
 
-/** Seconds until somebody has made up their mind, and between two things that they take. */
+/** Seconds until somebody has made up their mind, and between two things that they take; all of this goes faster when there is less time before a round. */
 const FIRST = [0.8, 4.5] as const, NEXT = [0.25, 0.6] as const;
 /** Seconds until it does what a person has said. */
 const HEED = [0.4, 1.6] as const;
@@ -48,12 +48,14 @@ const LATE = 6.5, SPARE = 600, MORE = 2200;
 export class Buyer {
   private f: Fighter; private m: Match; private rng: Rng; private key = ''; private list: Ware[] | null = null; private next = 0; private n: number; /** What people have said about it so far. */ private turn = 0;
   constructor(f: Fighter, m: Match, rng: Rng) { this.f = f; this.m = m; this.rng = rng; this.n = rng.int(0, 99); }
+  /** How long everything takes here, as a share of the time in the usual match. */
+  private get pace(): number { return this.m.siege!.terms.ready / BOMB.ready; }
   /** Call in every tick. */
   step(skill: Skill, t: number): void {
-    const { m, f } = this, s = m.siege; if (!s || s.stage !== 'ready' || f.dead > 0 || !s.sells(f)) return; const key = `${s.match} ${s.round}`; if (key !== this.key) { this.key = key; this.list = null; this.turn = 0; this.next = t + this.rng.range(...FIRST); }
-    const { turn, plan: now } = purseOf(m, f.team); if (turn !== this.turn) { this.turn = turn; this.list = null; this.next = t + this.rng.range(...HEED); if (now === 'eco') for (let i = 0; i < 12; i++) { const id = sellable(f).at(-1); if (!id || !m.sell(f, id)) break; } } if (t < this.next) return;
+    const { m, f } = this, s = m.siege; if (!s || s.stage !== 'ready' || f.dead > 0 || !s.sells(f)) return; const key = `${s.match} ${s.round}`; if (key !== this.key) { this.key = key; this.list = null; this.turn = 0; this.next = t + this.rng.range(...FIRST) * this.pace; }
+    const { turn, plan: now } = purseOf(m, f.team); if (turn !== this.turn) { this.turn = turn; this.list = null; this.next = t + this.rng.range(...HEED) * this.pace; if (now === 'eco') for (let i = 0; i < 12; i++) { const id = sellable(f).at(-1); if (!id || !m.sell(f, id)) break; } } if (t < this.next) return;
     if (!this.list) { const p = purseOf(m, f.team), sure = turn > 0 || this.rng.chance(0.55 + 0.45 * skill.wits), plan: Plan = !sure && p.plan === 'eco' ? 'force' : p.plan; if (this.rng.chance(0.3)) this.n = this.rng.int(0, 99); this.list = basket(pocketsOf(f), plan, { sniper: p.sniper === f, n: this.n }); }
-    const id = this.list.shift(); if (id) { m.buy(f, id); this.next = t + this.rng.range(...NEXT); return; } this.next = t + 0.5; if (s.left < LATE && s.left > 0.8) this.help();
+    const id = this.list.shift(); if (id) { m.buy(f, id); this.next = t + this.rng.range(...NEXT) * this.pace; return; } this.next = t + 0.5 * this.pace; if (s.left < LATE * this.pace && s.left > 0.8 * this.pace) this.help();
   }
   /** Buys a gun for somebody who has none and cannot pay for one, people first. */
   private help(): void {

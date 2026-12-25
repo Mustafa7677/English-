@@ -3,6 +3,7 @@ import { BOMB, MONEY } from '../Config/index.ts';
 import type { Fighter } from '../Game/fighter.ts';
 import { CALLS, HOW, type Call, type GameEvent } from '../Game/session.ts';
 import { ATTACK, DEFEND, turn } from '../Game/siege.ts';
+import { TERMS } from '../Game/terms.ts';
 import { v3 } from '../Physics/vec.ts';
 import { boardOf, columnsOf, fallOf, lineOf, radioOf, reportOf, sumOf, whomOf, type Board, type FallLine } from '../UI/boardMath.ts';
 import { language, say, setLanguage } from '../UI/text.ts';
@@ -23,6 +24,10 @@ describe('the table of a match with the bomb', () => {
   it('has room for overtimes, and leaves out the oldest halves when there are too many rounds', () => {
     const p = new Pilot({ bots: 9, goal: 13 }), at = (round: number, stage: 'ready' | 'half' = 'ready'): Board => { p.s.round = round; p.s.stage = stage; p.s.past = Array.from({ length: stage === 'half' ? round : round - 1 }, (_, i) => ({ side: 1 + (i % 2), cause: 'time' as const })); return boardOf(p.m)!; }, turns = (b: Board): number[] => b.cells.flatMap((c, i) => (c.turn ? [i] : []));
     expect(at(24).cells).toHaveLength(24); for (const b of [at(24, 'half'), at(25), at(28), at(30)]) { expect(b.cells).toHaveLength(30); expect(turns(b)).toEqual([12, 24, 27]); } const b = at(32); expect(b.cells).toHaveLength(24); expect(turns(b), 'the second half stands first now').toEqual([12, 15, 18, 21]); expect(b.cells.filter((c) => c.past)).toHaveLength(31 - 12); expect(at(55).cells.length).toBeLessThanOrEqual(30); expect(at(55).cells.filter((c) => c.past).length).toBeGreaterThan(20);
+  });
+  it('has as many rounds as the kind of the match can have', () => {
+    const at = (kind: 'light' | 'pairs', round: number): [number, number[]] => { const p = new Pilot({ kind, bots: 3, goal: TERMS[kind].goal }); p.s.round = round; p.s.past = Array.from({ length: round - 1 }, (_, i) => ({ side: 1 + (i % 2), cause: 'time' as const })); const { cells } = boardOf(p.m)!; return [cells.length, cells.flatMap((c, i) => (c.turn ? [i] : []))]; };
+    for (const r of [1, 8, 15]) expect(at('light', r), `${r}`).toEqual([15, [7]]); for (const r of [1, 9, 16]) expect(at('pairs', r), `${r}`).toEqual([16, [8]]); for (const r of [17, 18, 19]) expect(at('pairs', r), `${r}`).toEqual([19, [8, 16, 17]]);
   });
   it('has all rounds still before it in the warm-up', () => { const p = new Pilot({ bots: 9, goal: 13, warm: true }), b = boardOf(p.m)!; expect(p.s.round).toBe(0); expect(b.cells).toHaveLength(24); expect(b.cells.every((c) => c.past === null)).toBe(true); expect(b.cells.flatMap((c, i) => (c.turn ? [i] : []))).toEqual([12]); expect(b.tables.map((t) => t.list.length)).toEqual([5, 5]); });
   it('is there only for rounds with the bomb', () => { expect(boardOf(new Pilot({ mode: 'teams' }).m)).toBeNull(); });
