@@ -62,7 +62,7 @@ const group = (name: string, about: TextKey, ...inside: Node[]): HTMLElement => 
 
 export class Menu {
   readonly root = el('main', 'menu'); readonly gallery = new Gallery([...RACK.primary, ...RACK.sidearm]); readonly outfit: Outfit; page: Page | 'trouble' | null = null;
-  /** Settings as they were when the town was loaded. */ loaded: Settings['quality'] = 'auto';
+  /** The quality with which the town was loaded; null when its picture is lighter than anything one may choose, because the game had stopped. */ loaded: Settings['quality'] | null = 'auto';
   private s: Settings; private d: Deeds; private touch: boolean; private home: 'main' | 'pause' | 'room' = 'main'; /** The code that was typed last. */ code = ''; /** Looks again at what others change. */ look: () => void = () => {}; /** The town that is looked at by whoever keeps a room, and the page from which one came there. */ private place = ''; private from: Page = 'room'; /** The page from which one came to choose a side. */ private before: Page = 'main'; /** What is chosen now is for a room, not for one alone. */ private ours = false; /** Why another town could not be reached. */ sorry: TextKey | null = null; private invite: HTMLButtonElement | null = null; private guests: Guests = null; private word = el('p', 'notice'); private quiet = 0; private keyPage: KeyPage; private crossPage: CrossPage; /** Somebody goes about with keys: the digits stand on what they choose. */ private keyed = false;
 
   constructor(settings: Settings, deeds: Deeds, touch: boolean) {
@@ -105,8 +105,8 @@ export class Menu {
   /** The page is new, or the screen has another shape. In a row of towns that is wider than the screen the chosen one comes to the middle; a field in which somebody types stays in sight when the keyboard takes its part. */
   fit(): void { const tile = this.root.querySelector<HTMLElement>('.gun'); if (tile?.clientWidth) { this.gallery.fit(tile.clientWidth); this.outfit.measure(); } const town = this.root.querySelector('.town[aria-pressed=true]'), row = town?.parentElement; if (row) { const a = town!.getBoundingClientRect(), b = row.getBoundingClientRect(); row.scrollLeft += a.left + a.width / 2 - b.left - b.width / 2; } const at = document.activeElement; if (at instanceof HTMLInputElement && at.matches('[type=text], [type=password], :not([type])')) at.scrollIntoView({ block: 'nearest' }); }
   hide(): void { this.turn(null); this.root.hidden = true; }
-  /** `why`: the reason in the words of the machine, so that a picture of the screen tells enough to repair it. */
-  trouble(key: TextKey, why = ''): void { this.turn('trouble'); this.speak(); this.root.hidden = false; const p = el('p', 'lead', say(key)); p.setAttribute('role', 'alert'); this.fill('trouble', [el('section', 'panel', p, button('go', () => this.d.reload(), say('reload')), why ? el('p', 'why', why) : null, this.tongues(() => this.trouble(key, why)))], null); }
+  /** `why`: the reason in the words of the machine, so that a picture of the screen tells enough to repair it. `go`: what the button does, if it is not to load the page anew. */
+  trouble(key: TextKey, why = '', go: { say: TextKey; deed: () => void } = { say: 'reload', deed: () => this.d.reload() }): void { this.turn('trouble'); this.speak(); this.root.hidden = false; const p = el('p', 'lead', say(key)); p.setAttribute('role', 'alert'); this.fill('trouble', [el('section', 'panel', p, button('go', go.deed, say(go.say)), why ? el('p', 'why', why) : null, this.tongues(() => this.trouble(key, why, go)))], null); }
 
   // ---------------------------------------------------------------- what stands on every page
   private top(page: Page): HTMLElement {
@@ -173,7 +173,7 @@ export class Menu {
   private settings(): Node[] {
     const s = this.s, one = el('div', 'settings'), two = el('div', 'settings'), loud = el('div', 'settings loud'), room = !!this.d.hall(), panel = (key: TextKey, ...inside: (Node | null)[]): HTMLElement => el('section', 'panel', el('h3', '', say(key)), ...inside);
     this.slide(one, this.touch ? 'touchSense' : 'sensitivity', 'sensitivity', 0.1, (v) => number(v, 1)); this.slide(one, 'scopeSense', 'scoped', 0.05, (v) => percent(v * 100)); this.tick(one, 'invert', 'invertY');
-    const apply = button('go', () => this.d.apply(), say('apply')), fresh = (): void => { apply.hidden = s.quality === this.loaded; }; if (!room) { this.choice(two, 'quality', (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((q) => [q, say(q)] as const), () => s.quality, (q) => { this.d.change({ quality: q }); fresh(); }); two.append(apply); fresh(); }
+    const eased = this.loaded === null, apply = button('go', () => this.d.apply(), say(eased ? 'fullPicture' : 'apply')), fresh = (): void => { apply.hidden = s.quality === this.loaded; }; if (!room) { this.choice(two, 'quality', (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((q) => [q, say(q)] as const), () => s.quality, (q) => { this.d.change({ quality: q }); fresh(); }); if (eased) two.append(el('p', 'lead', say('eased'))); two.append(apply); fresh(); }
     for (const k of ['brightness', 'master', 'effects', 'voice', 'ambience', 'music'] as const) this.slide(loud, k, k, 0.05, (v) => percent(v * 100));
     return [panel('control', one, el('div', 'rows', this.touch ? this.row('buttons', () => this.show('buttons'), '', 'buttons') : this.row('keys', () => this.show('keys'), '', 'keys'), this.row('cross', () => this.show('cross'), '', 'cross'), this.row('display', () => this.show('display'), '', 'display'), this.d.signed() ? this.row('signOut', () => { this.d.signOut(); this.show('settings'); }, say('signedIn'), 'sign') : this.row('signIn', () => this.show('sign'), '', 'sign'))), panel('picture', two, loud)];
   }

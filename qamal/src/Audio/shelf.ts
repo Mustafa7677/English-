@@ -19,11 +19,13 @@ export class Shelf {
   private store = new Map<string, (AudioBuffer | undefined)[]>(); private last = new Map<string, number>(); /** Whatever was ever ordered. */ private known = new Set<string>(); /** Not begun yet, in the wished order. */ private jobs: string[] = []; /** With the helper. */ private out: string[] = [];
   private waiting = new Map<string, Use[]>(); private hire: Hire | null; private helper: Helper | null = null; private silent = 0;
   /** Somebody could not use what was made for them. */ refused = (e: unknown): void => { console.error(e); };
-  constructor(hire: Hire | null = null) { this.hire = hire; }
+  /** `most`: at most so many recordings of the same thing. */ private most: number;
+  constructor(hire: Hire | null = null, most = Infinity) { this.hire = hire; this.most = most; }
+  private count(key: string): number { return Math.min(this.most, variants(key)); }
 
   /** Orders these; nobody waits for them. */
   prepare(keys: readonly string[]): void { for (const k of keys) this.order(k); this.send(); }
-  private order(key: string): void { for (let i = 0; i < variants(key); i++) { const job = `${key}|${i}`; if (!this.known.has(job)) { this.known.add(job); this.jobs.push(job); } } }
+  private order(key: string): void { for (let i = 0; i < this.count(key); i++) { const job = `${key}|${i}`; if (!this.known.has(job)) { this.known.add(job); this.jobs.push(job); } } }
   /** Goes on with what was ordered: with nobody to help for about `ms` milliseconds, else it only watches the helper. Returns how much is left. */
   work(ms: number, dt: number): number {
     if (this.helper) { if (!this.out.length) this.leave(); else if ((this.silent += Math.min(dt, STEP)) > SILENT) this.alone(); }
@@ -33,7 +35,7 @@ export class Shelf {
   /** One of the recordings behind a name, not the same twice in a row. Null while the first of them is still being made: `late` gets it then. */
   pick(key: string, late?: Use): AudioBuffer | null {
     const have = this.store.get(key); if (!have && this.hurry(key)) { if (late) this.waiting.set(key, [...(this.waiting.get(key) ?? []), late]); return null; }
-    const n = variants(key), l = this.last.get(key) ?? -1; let i = Math.floor(Math.random() * n); if (i === l) i = (i + 1) % n; if (have && !have[i]) i = have.findIndex((x) => x); this.last.set(key, i); return this.take(key, i);
+    const n = this.count(key), l = this.last.get(key) ?? -1; let i = Math.floor(Math.random() * n); if (i === l) i = (i + 1) % n; if (have && !have[i]) i = have.findIndex((x) => x); this.last.set(key, i); return this.take(key, i);
   }
   /** Hands it over as soon as it is there, at once if it can. */
   when(key: string, use: Use): void { const b = this.pick(key, use); if (b) use(b); }

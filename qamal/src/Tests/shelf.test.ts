@@ -24,6 +24,9 @@ describe('the store of recordings', () => {
 
   it('has a recipe for every name: loops of the town and answers of rooms as well', () => { const sides = (w: Made): number => (w.length > 2 ? 1 : w.length); expect(sides(make('air:drip', 0))).toBe(1); for (const k of ROOMS) expect(sides(make(`room:${k}`, 0)), k).toBe(2); expect(make('dry', 0)).toEqual(make('dry', 0)); });
   it('makes them itself, a few at a time, when nobody helps', () => { const s = new Shelf(); s.prepare(FEW); expect(s.work(0, 0.02)).toBe(4); let n = 9; while (n > 0) n = s.work(4, 0.02); expect(s.pick('dry')).not.toBeNull(); });
+  it('keeps only one recording of each thing where memory is short', () => {
+    const s = new Shelf(null, 1), key = STARTERS(['tulki']).find((k) => variants(k) > 1)!; s.prepare([key]); expect(s.work(0, 0.02)).toBe(0); const b = s.pick(key); expect(b).not.toBeNull(); for (let i = 0; i < 20; i++) expect(s.pick(key)).toBe(b); expect(s.work(0, 0.02)).toBe(0);
+  });
   it('and makes at once what is missing then', () => { const s = new Shelf(), got: AudioBuffer[] = []; expect(s.pick('press')).not.toBeNull(); s.when('room:room', (b) => got.push(b)); expect(got).toHaveLength(1); });
 
   it('has them made beside the game, in the wished order, a few ahead', () => {

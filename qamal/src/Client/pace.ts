@@ -1,10 +1,10 @@
 /** How fine the picture is: as many pixels as the graphics card manages, and fewer only where that really makes it more fluent. */
-import type { QualityName } from '../Rendering/renderer.ts';
+import type { PictureName } from '../Rendering/renderer.ts';
 
 /** Millions of pixels: at most for each quality, and the fewest with which a picture is still readable. */
-const MOST: Record<QualityName, number> = { low: 1.15, medium: 2.1, high: 3.7, ultra: 8.3 }, LEAST = 0.36;
+const MOST: Record<PictureName, number> = { lightest: 0.45, light: 0.7, low: 1.15, medium: 2.1, high: 3.7, ultra: 8.3 }, LEAST = 0.36;
 /** Pixels to draw for every pixel of the page, from the coarsest to the finest picture. `ratio`: how many the screen has for it. */
-export function finest(q: QualityName, w: number, h: number, ratio: number): [number, number] { const area = Math.max(1, w * h) / 1e6, most = Math.min(ratio, Math.sqrt(MOST[q] / area)); return [Math.min(most, Math.sqrt(LEAST / area)), most]; }
+export function finest(q: PictureName, w: number, h: number, ratio: number): [number, number] { const area = Math.max(1, w * h) / 1e6, most = Math.min(ratio, Math.sqrt(MOST[q] / area)); return [Math.min(most, Math.sqrt(LEAST / area)), most]; }
 
 /** Frames looked at together, and how many of the longest are taken for hitches; seconds of a usual frame that is too long, and of one that leaves room. */
 const LOOK = 24, HITCHES = 3, SLOW = 1 / 42, EASY = 1 / 55;

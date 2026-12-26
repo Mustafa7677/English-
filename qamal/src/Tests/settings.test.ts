@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULTS, goalOf, guessQuality, kindFor, Memory, playOf, RANGE, repair, rulesOf, Way, type Play } from '../Client/settings.ts';
+import { DEFAULTS, eased, goalOf, guessQuality, kindFor, Memory, playOf, RANGE, repair, rulesOf, Way, type Play } from '../Client/settings.ts';
 import { finest, Pace } from '../Client/pace.ts';
 import { exchange, USUAL } from '../Game/shop.ts';
 import { MAP_IDS } from '../Maps/registry.ts';
+import { QUALITY, type PictureName } from '../Rendering/renderer.ts';
 import { USUAL_CROSS } from '../UI/crossMath.ts';
 import { say, setLanguage, TEXT } from '../UI/text.ts';
 
@@ -37,6 +38,17 @@ describe('settings', () => {
     expect(guessQuality({ gpu: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0)', touch: false, cores: 12 })).toBe('high'); expect(guessQuality({ gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', touch: false, cores: 8 })).toBe('high');
     expect(guessQuality({ gpu: 'ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11)', touch: false, cores: 8 })).toBe('medium'); expect(guessQuality({ gpu: '', touch: false, cores: 8 })).toBe('medium'); expect(guessQuality({ gpu: 'Adreno (TM) 650', touch: true, cores: 8 })).toBe('low'); expect(guessQuality({ gpu: 'Google SwiftShader', touch: false, cores: 4 })).toBe('low');
   });
+});
+
+describe('a lighter picture', () => {
+  it('is the simplest that one may choose where there was a finer one, and goes on below it', () => {
+    for (const q of ['ultra', 'high', 'medium'] as const) expect([0, 1, 2].map((n) => eased(q, n))).toEqual([q, 'low', 'light']); expect([0, 1, 2].map((n) => eased('low', n))).toEqual(['low', 'light', 'lightest']); expect([0, 1, 2].map((n) => eased('light', n))).toEqual(['light', 'lightest', 'lightest']);
+  });
+  it('cannot be chosen, nor come out of the storage', () => { for (const quality of ['light', 'lightest']) expect(repair({ quality }).quality).toBe('auto'); });
+  it('takes less than half of what the one before it takes of the graphics card, where that depends on it', () => {
+    const card = (n: PictureName): number => { const q = QUALITY[n]; return 6 * q.sky ** 2 * 8 + q.shadow ** 2 * 5 + 2 * 44 * q.texture ** 2 * 4 * (4 / 3) + finest(n, 852, 393, 3)[1] ** 2 * 852 * 393 * 28; }, [low, light, lightest] = (['low', 'light', 'lightest'] as const).map(card) as [number, number, number]; expect(low / 1048576).toBeLessThan(135); expect(light).toBeLessThan(low * 0.42); expect(lightest).toBeLessThan(light * 0.5);
+  });
+  it('is made up of fewer points, but one can still read it', () => { const [low, light, lightest] = (['low', 'light', 'lightest'] as const).map((q) => finest(q, 852, 393, 3)) as [number, number][]; expect(light![1]).toBeLessThan(low![1]); expect(lightest![1]).toBeLessThan(light![1]); for (const [least, most] of [light!, lightest!]) { expect(least).toBeGreaterThan(1); expect(least).toBeLessThan(most); } });
 });
 
 describe('the rules of a match', () => {

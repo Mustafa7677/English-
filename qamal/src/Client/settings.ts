@@ -8,7 +8,7 @@ import { mendKeys, USUAL_KEYS, type Keys } from '../Input/keys.ts';
 import { mend, PLAIN, type Layout } from '../Input/layout.ts';
 import { MAP_IDS } from '../Maps/registry.ts';
 import { isCode } from '../Net/link.ts';
-import type { QualityName } from '../Rendering/renderer.ts';
+import type { PictureName, QualityName } from '../Rendering/renderer.ts';
 import { clamp } from '../Physics/vec.ts';
 import { mendCross, USUAL_CROSS, type Cross } from '../UI/crossMath.ts';
 import { isWeapon, weapon } from '../Weapons/defs.ts';
@@ -79,3 +79,6 @@ export function guessQuality(m: Machine): QualityName {
   if (/swiftshader|llvmpipe|software|basic render/i.test(m.gpu)) return 'low'; if (m.touch) return 'low';
   return m.cores >= 6 && /nvidia|geforce|quadro|radeon (rx|pro)|apple|\barc\b/i.test(m.gpu) ? 'high' : 'medium';
 }
+const STAIRS: readonly PictureName[] = ['low', 'light', 'lightest'];
+/** What is drawn instead of `q` once the game has died with it, `ease` steps lighter: first the simplest that one may choose, then what is below that. */
+export const eased = (q: PictureName, ease: number): PictureName => (ease ? STAIRS[Math.min(STAIRS.length - 1, STAIRS.indexOf(q) + ease)]! : q);

@@ -19,14 +19,19 @@ import { WorldView } from './worldView.ts';
 
 export interface VideoQuality {
   msaa: number; shadow: number; shadowTaps: number; dynShadow: number;
-  ao: boolean; shafts: boolean; bloom: boolean; fxaa: boolean; parallax: boolean; texture: number; lod: number; env: number; particles: number;
+  ao: boolean; shafts: boolean; bloom: boolean; fxaa: boolean; parallax: boolean; texture: number; lod: number; env: number; particles: number; /** Points along one side of the sky. */ sky: number;
+  /** At most so many recordings of the same sound: they are no picture, but take memory like one. */ takes: number;
 }
 export type QualityName = 'low' | 'medium' | 'high' | 'ultra';
-export const QUALITY: Record<QualityName, VideoQuality> = {
-  low: { msaa: 0, shadow: 2048, shadowTaps: 4, dynShadow: 0, ao: false, shafts: false, bloom: true, fxaa: true, parallax: false, texture: 256, lod: 0.6, env: 64, particles: 0.4 },
-  medium: { msaa: 2, shadow: 4096, shadowTaps: 6, dynShadow: 1024, ao: true, shafts: false, bloom: true, fxaa: true, parallax: false, texture: 512, lod: 0.8, env: 64, particles: 0.7 },
-  high: { msaa: 4, shadow: 4096, shadowTaps: 12, dynShadow: 2048, ao: true, shafts: true, bloom: true, fxaa: true, parallax: true, texture: 512, lod: 1, env: 128, particles: 1 },
-  ultra: { msaa: 4, shadow: 4096, shadowTaps: 16, dynShadow: 2048, ao: true, shafts: true, bloom: true, fxaa: true, parallax: true, texture: 1024, lod: 1.4, env: 128, particles: 1 },
+/** Everything that can be drawn: what the player may choose, and two that are for a device on which the game has died before. */
+export type PictureName = QualityName | 'light' | 'lightest';
+export const QUALITY: Record<PictureName, VideoQuality> = {
+  lightest: { msaa: 0, shadow: 512, shadowTaps: 4, dynShadow: 0, ao: false, shafts: false, bloom: false, fxaa: false, parallax: false, texture: 64, lod: 0.4, env: 16, particles: 0.2, sky: 256, takes: 1 },
+  light: { msaa: 0, shadow: 1024, shadowTaps: 4, dynShadow: 0, ao: false, shafts: false, bloom: false, fxaa: true, parallax: false, texture: 128, lod: 0.5, env: 32, particles: 0.3, sky: 512, takes: 1 },
+  low: { msaa: 0, shadow: 2048, shadowTaps: 4, dynShadow: 0, ao: false, shafts: false, bloom: true, fxaa: true, parallax: false, texture: 256, lod: 0.6, env: 64, particles: 0.4, sky: 1024, takes: 9 },
+  medium: { msaa: 2, shadow: 4096, shadowTaps: 6, dynShadow: 1024, ao: true, shafts: false, bloom: true, fxaa: true, parallax: false, texture: 512, lod: 0.8, env: 64, particles: 0.7, sky: 1024, takes: 9 },
+  high: { msaa: 4, shadow: 4096, shadowTaps: 12, dynShadow: 2048, ao: true, shafts: true, bloom: true, fxaa: true, parallax: true, texture: 512, lod: 1, env: 128, particles: 1, sky: 1024, takes: 9 },
+  ultra: { msaa: 4, shadow: 4096, shadowTaps: 16, dynShadow: 2048, ao: true, shafts: true, bloom: true, fxaa: true, parallax: true, texture: 1024, lod: 1.4, env: 128, particles: 1, sky: 1024, takes: 9 },
 };
 
 /** The programs of a sky may take so long, in ms. Microsoft's compiler, which browsers on Windows use, needs 0.6 seconds for Sarai and 1.7 for Almaty on a desktop processor. */
@@ -134,7 +139,7 @@ export class GameRenderer {
     this.baked = this.world.baked;
     this.scene.add(this.world.group);
     const paint = this.paint?.env === map.meta.env ? this.paint : new SkyPaint(map.meta.env); this.paint = null;
-    this.sky = new Sky(this.r, paint, 1024, this.shared, COMMON_GLSL.replace('#define PI', '#define SHADOW_TAPS 1\n#define PI'));
+    this.sky = new Sky(this.r, paint, this.q.sky, this.shared, COMMON_GLSL.replace('#define PI', '#define SHADOW_TAPS 1\n#define PI'));
     this.scene.add(this.sky.mesh);
     this.applyEnv(map);
     // ---- static shadows

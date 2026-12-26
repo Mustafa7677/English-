@@ -46,7 +46,7 @@ export class Client implements Stage {
   private ticker = new Ticker(); private since = 0;
   constructor(g: GameRenderer, assets: Assets, controls: Controls, loadout: readonly string[]) {
     this.g = g; this.controls = controls; this.arrays = assets.arrays; this.nav = assets.nav; this.arena = new Arena(assets.map); this.game = this.practice = new Practice(this.arena, loadout, (Date.now() & 0xffff) + 1); const layer = assets.arrays.layer;
-    this.first = new FirstPerson(g, layer, assets.arms, this); this.people = new PeopleView(g, layer, assets.people); this.crowd = new Crowd(this.people, this, g.q.dynShadow > 0); this.watch = new Watch(this, (f, k) => this.crowd.eyes(f, k)); this.sound = new Sound(this, this.first.cam, g.q.particles >= 0.8); this.sound.dull = () => this.first.blind; this.furnish();
+    this.first = new FirstPerson(g, layer, assets.arms, this); this.people = new PeopleView(g, layer, assets.people); this.crowd = new Crowd(this.people, this, g.q.dynShadow > 0); this.watch = new Watch(this, (f, k) => this.crowd.eyes(f, k)); this.sound = new Sound(this, this.first.cam, g.q.particles >= 0.8, g.q.takes); this.sound.dull = () => this.first.blind; this.furnish();
     // what other people may carry is made in quiet moments
     this.sound.shelf.prepare(WEAPONS.flatMap(soundsOf)); this.first.hands.vm.onEvent = (n) => this.motion(n); this.crowd.onHands = (f, n) => this.motionOf(f, n); this.begin(this.practice);
   }
