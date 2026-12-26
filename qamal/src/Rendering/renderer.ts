@@ -70,6 +70,8 @@ export class GameRenderer {
   private baked: BakedMap | null = null; /** For the sky of the town that comes next. */ private paint: SkyPaint | null = null;
   private sh = new Float32Array(12);
   private brightness = 1;
+  /** Holds what is on its way to the graphics card. */
+  private parcel = new THREE.Scene();
 
   constructor(canvas: HTMLCanvasElement, q: VideoQuality) {
     this.q = q;
@@ -89,7 +91,7 @@ export class GameRenderer {
       uLightPos: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uLightCol: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, uLightN: { value: 0 },
       uDepthTex: { value: null }, uDepthP: { value: new THREE.Vector4() }, uSunVis: { value: 1 },
     };
-    this.scene.matrixWorldAutoUpdate = true; this.scene.add(this.dynamic);
+    this.scene.matrixWorldAutoUpdate = true; this.scene.add(this.dynamic); this.parcel.overrideMaterial = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: 'in vec3 position; void main(){ gl_Position=vec4(position,1.); }', fragmentShader: 'precision mediump float; out vec4 o; void main(){ o=vec4(0.); }', depthTest: false, depthWrite: false });
     this.setSize(canvas.clientWidth || 1280, canvas.clientHeight || 720);
   }
 
@@ -128,7 +130,7 @@ export class GameRenderer {
     if (baked) for (let i = 0; i < baked.envs.length; i += 3) pts.push(new THREE.Vector3(baked.envs[i], baked.envs[i + 1], baked.envs[i + 2]));
     if (!pts.length) pts.push(new THREE.Vector3((map.bounds.x0 + map.bounds.x1) / 2, (map.bounds.y0 + map.bounds.y1) / 2, 160));
     const refl = (this.reflections = new Reflections(this.q.env, pts));
-    this.world = new WorldView(map, baked, this.mats, arrays.layer);
+    this.world = new WorldView(map, baked, this.mats, arrays.layer, (m) => this.send(m)); this.r.setRenderTarget(null);
     this.baked = this.world.baked;
     this.scene.add(this.world.group);
     const paint = this.paint?.env === map.meta.env ? this.paint : new SkyPaint(map.meta.env); this.paint = null;
@@ -149,6 +151,8 @@ export class GameRenderer {
     this.shared.uEnvTex!.value = refl.target.texture; (this.shared.uEnvP!.value as THREE.Vector4).set(ENV_STEPS, 1, this.baked ? 1 : 0.5, this.q.env);
     this.post.cut();
   }
+  /** Hands a mesh to the graphics card without drawing it. */
+  private send(m: THREE.Mesh): void { const { drawRange } = m.geometry, n = drawRange.count, s = this.parcel; drawRange.count = 0; s.add(m); this.r.setRenderTarget(this.sun.target); this.r.render(s, this.camera); s.remove(m); drawRange.count = n; }
   private applyEnv(map: MapData): void {
     const e = map.meta.env, u = this.shared;
     if (this.sky) (u.uSunDir!.value as THREE.Vector3).copy(this.sky.sun);
@@ -212,6 +216,6 @@ export class GameRenderer {
     this.reflections?.dispose(); this.reflections = null; this.shared.uEnvTex!.value = null; (this.shared.uEnvP!.value as THREE.Vector4).y = 0;
     (this.shared.uShadowP!.value as THREE.Vector4).w = 0;
   }
-  dispose(): void { this.clearLevel(); this.mats?.dispose(); this.post.dispose(); this.main.depthTexture?.dispose(); this.main.dispose(); this.noise.dispose(); this.sun.dispose(); this.dyn?.dispose(); this.r.dispose(); }
+  dispose(): void { this.parcel.overrideMaterial?.dispose(); this.clearLevel(); this.mats?.dispose(); this.post.dispose(); this.main.depthTexture?.dispose(); this.main.dispose(); this.noise.dispose(); this.sun.dispose(); this.dyn?.dispose(); this.r.dispose(); }
 }
 const DEPTH_SCENE = new THREE.Scene();

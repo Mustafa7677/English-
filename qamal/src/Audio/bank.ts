@@ -48,8 +48,15 @@ export function compose(key: string, n: number): Wave {
 }
 /** One side, or both ears. */
 export type Made = Wave | [Wave, Wave];
+/** A sound below this share of its loudest cannot be heard, and samples over which it fades out before that. */
+const DEAF = 0.001, FADE = 256;
+/** Cuts off the end that nobody can hear: it only takes room, and a phone closes a page that takes too much. */
+function shorten(m: Made): Made {
+  const l = Array.isArray(m) ? m : [m]; let top = 0; for (const w of l) for (const x of w) top = Math.max(top, Math.abs(x)); let n = 0; for (const w of l) { let i = w.length; while (i > n && Math.abs(w[i - 1]!) <= top * DEAF) i--; n = i; }
+  n = Math.min(l[0]!.length, n + FADE); if (n === l[0]!.length) return m; const o = l.map((w) => { const c = w.slice(0, n); for (let i = 1; i <= FADE; i++) c[n - i]! *= (i - 1) / FADE; return c; }); return Array.isArray(m) ? (o as [Wave, Wave]) : o[0]!;
+}
 /** Whatever can be heard, by its name: also the endless sounds of a town ("air:wind") and the answers of its rooms ("room:hall"). */
-export function make(key: string, n: number): Made { const [kind, a = ''] = key.split(':') as [string, string?]; return kind === 'air' ? ambience(a as AmbienceKind, new Rng(41)) : kind === 'room' ? room(a as RoomKind, new Rng(9)) : compose(key, n); }
+export function make(key: string, n: number): Made { const [kind, a = ''] = key.split(':') as [string, string?]; return kind === 'air' ? ambience(a as AmbienceKind, new Rng(41)) : shorten(kind === 'room' ? room(a as RoomKind, new Rng(9)) : compose(key, n)); }
 /** The voice of a weapon: a shot, or what comes out when it goes off. A blade has none of its own, and a bottle only breaks. */
 export const soundsOf = (w: WeaponDef): string[] => (w.grenade ? (w.id === 'molotov' ? [] : [`blast:${w.id}`]) : w.slot < 4 && w.class !== 'melee' ? [`shot:${w.id}`] : []);
 /** What a session will need soon: made before it begins, so nothing has to be computed at the first shot. The menu is heard first. */

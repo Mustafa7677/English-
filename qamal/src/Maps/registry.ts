@@ -25,13 +25,8 @@ export const MAPS: Record<string, MapEntry> = {
   syganaq: { meta: SYGANAQ_META, build: buildSyganaq, view: { x: 20, y: -1130, z: 110, yaw: 91, pitch: 2, fov: 52 } },
 };
 export const MAP_IDS = Object.keys(MAPS);
+/** A town of one's own: whoever draws it throws its walls away, because a phone has no room for them twice. */
+export function freshMap(id: string): MapData { const e = MAPS[id]; if (!e) throw new Error(`Unknown map "${id}"`); return e.build(); }
 const cache = new Map<string, MapData>();
-export function loadMap(id: string): MapData {
-  const e = MAPS[id];
-  if (!e) throw new Error(`Unknown map "${id}"`);
-  let d = cache.get(id);
-  if (!d) { d = e.build(); cache.set(id, d); }
-  return d;
-}
-/** A phone has room for one town at a time. */
-export function forgetOthers(id: string): void { for (const k of [...cache.keys()]) if (k !== id) cache.delete(k); }
+/** The same town for everybody who only looks at it. */
+export function loadMap(id: string): MapData { let d = cache.get(id); if (!d) { d = freshMap(id); cache.set(id, d); } return d; }

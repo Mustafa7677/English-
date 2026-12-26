@@ -3,6 +3,7 @@
  * Chunks are culled by the view frustum and by precomputed visibility cells; props also by distance and LOD.
  */
 import * as THREE from 'three';
+import { drop } from '../Engine/memory.ts';
 import { PROPS } from '../Maps/props.ts';
 import { chunkKey, layoutLightmap } from '../Maps/lightmap.ts';
 import { mapHash, type BakedMap } from '../Maps/lightData.ts';
@@ -15,6 +16,10 @@ const TEXELS = 7;
 interface Chunk { key: string; column: number; meshes: THREE.Mesh[]; sphere: THREE.Sphere }
 interface PropGroup { ids: number[]; radius: number[]; cull: number; lodAt: number; meshes: [THREE.Mesh, THREE.Mesh]; attrs: [THREE.InstancedBufferAttribute, THREE.InstancedBufferAttribute] }
 
+/** Throws the light away that the graphics card has got. */
+const given = (t: THREE.Texture): void => { const i = (t as THREE.DataTexture).image, a = i.data!; i.data = null as never; drop(a); };
+
+/** Takes the walls, the trim and their light out of the map: they are large, and nobody needs them once they are drawn. */
 export class WorldView {
   readonly group = new THREE.Group();
   readonly bounds = new THREE.Box3();
@@ -26,9 +31,11 @@ export class WorldView {
   private instTex: THREE.DataTexture;
   private propColumn: Int32Array;
   private lightmaps: THREE.DataTexture[] = [];
+  private send: ((m: THREE.Mesh) => void) | undefined;
 
-  constructor(map: MapData, baked: BakedMap | null, mats: MaterialSet, layer: LayerOf) {
-    this.map = map;
+  /** `send` hands a mesh to the graphics card before the next one is made, so that the page never holds more than one. */
+  constructor(map: MapData, baked: BakedMap | null, mats: MaterialSet, layer: LayerOf, send?: (m: THREE.Mesh) => void) {
+    this.map = map; this.send = send;
     const layout = layoutLightmap(map.faces);
     this.baked = baked && baked.hash === mapHash(map) ? baked : null;
     if (baked && !this.baked) console.info(`Light data of "${map.meta.id}" is older than the map and must be baked again`);
@@ -36,7 +43,7 @@ export class WorldView {
     this.bounds.set(new THREE.Vector3(map.bounds.x0, map.bounds.y0, map.bounds.z0), new THREE.Vector3(map.bounds.x1, map.bounds.y1, map.bounds.z1));
     if (b) {
       this.lightmaps = [new THREE.DataTexture(b.lmE, b.lmW, b.lmH, THREE.RGBFormat, THREE.UnsignedInt5999Type), new THREE.DataTexture(b.lmD, b.lmW, b.lmH, THREE.RGBAFormat, THREE.UnsignedByteType)];
-      for (const t of this.lightmaps) { t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; }
+      for (const t of this.lightmaps) { t.minFilter = t.magFilter = THREE.LinearFilter; t.generateMipmaps = false; t.needsUpdate = true; t.onUpdate = given; }
     }
     mats.setLightmap(this.lightmaps[0] ?? null, this.lightmaps[1] ?? null);
 
@@ -56,12 +63,13 @@ export class WorldView {
       return c;
     };
     for (const [k, faces] of by) this.add(new THREE.Mesh(faceGeometry(faces, layer, layout.w, b ? layout.h : 0, envOf, walls), mats.face), mats.faceDepth, chunk(k));
-    let at = 0;
-    for (const d of map.details) {
-      const n = d.kit.pos.length / 3;
+    map.faces = []; let at = 0;
+    for (let d = map.details.shift(); d; d = map.details.shift()) {
+      const n = d.kit.vertexCount;
       this.add(new THREE.Mesh(kitGeometry(d.kit, layer, b ? { light: b.vertE.subarray(at * 4, (at + n) * 4), env: b.vertEnv.subarray(at, at + n) } : null), mats.trim), mats.trimDepth, chunk(d.key));
-      at += n;
+      at += n; if (send) d.kit.free();
     }
+    if (b) { const l = [b.vertE, b.vertEnv]; b.lmE = new Uint32Array(0); b.lmD = new Uint8Array(0); b.vertE = new Uint8Array(0); b.vertEnv = new Uint8Array(0); if (send) for (const a of l) drop(a); }
     for (const c of this.chunks) { c.sphere.copy(c.meshes[0]!.geometry.boundingSphere!); for (const m of c.meshes.slice(1)) c.sphere.union(m.geometry.boundingSphere!); }
 
     // ---- props: one instanced mesh per model, variant and level of detail
@@ -86,19 +94,19 @@ export class WorldView {
         const kit = new MeshKit();
         def.build(kit, lod, Number(v));
         const g = kitGeometry(kit, layer), ig = new THREE.InstancedBufferGeometry(), at = new THREE.InstancedBufferAttribute(new Float32Array(ids.length), 1);
-        ig.index = g.index;
+        ig.index = g.index; ig.boundingSphere = g.boundingSphere;
         for (const a of ['position', 'aNw', 'aUv', 'aTm']) ig.setAttribute(a, g.getAttribute(a));
         at.setUsage(THREE.DynamicDrawUsage); ig.setAttribute('iId', at); attrs.push(at); ig.instanceCount = 0;
         const m = new THREE.Mesh(ig, def.sway ? mats.sway(def.sway) : mats.prop);
         m.userData.depth = def.sway ? mats.sway(def.sway, true) : mats.propDepth; m.userData.cast = def.castShadow !== false;
-        m.frustumCulled = false; m.matrixAutoUpdate = false; this.group.add(m);
+        m.frustumCulled = false; m.matrixAutoUpdate = false; if (send) { send(m); kit.free(); } this.group.add(m);
         return m;
       }) as unknown as [THREE.Mesh, THREE.Mesh];
       this.props.push({ ids, radius: ids.map((i) => rad * map.props[i]!.scale), cull: def.cull ?? 7000, lodAt: Math.max(420, rad * 13), meshes, attrs: attrs as PropGroup['attrs'] });
     }
   }
   private add(m: THREE.Mesh, depth: THREE.Material, c: Chunk): void {
-    m.userData.depth = depth; m.userData.cast = true; m.matrixAutoUpdate = false; m.frustumCulled = false; this.group.add(m); c.meshes.push(m);
+    m.userData.depth = depth; m.userData.cast = true; m.matrixAutoUpdate = false; m.frustumCulled = false; this.send?.(m); this.group.add(m); c.meshes.push(m);
   }
 
   /** Visibility bits for a camera position, or null when everything must be assumed visible. */

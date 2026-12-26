@@ -4,6 +4,7 @@ import type { Face, MapData } from '../Maps/types.ts';
 import { rgbe } from '../Maps/lightData.ts';
 import { faceFrame } from '../Maps/lightmap.ts';
 import { hollows } from '../Maps/recess.ts';
+import { drop } from '../Engine/memory.ts';
 import type { MeshKit } from '../Models/meshKit.ts';
 import { C } from '../Physics/surfaces.ts';
 import { cross, dot, norm, sub, v3, type V3 } from '../Physics/vec.ts';
@@ -16,29 +17,28 @@ const TINT = 255 / TINT_MOST;
 const u8 = (x: number): number => Math.max(0, Math.min(255, Math.round(x)));
 const i8 = (x: number): number => Math.max(-127, Math.min(127, Math.round(x * 127)));
 
+/** The graphics card keeps its own copy of what it gets, so the page lets go of what will never change. */
+function letGo(this: THREE.BufferAttribute): void { const a = this.array; this.array = new (a.constructor as new (n: number) => THREE.TypedArray)(0); drop(a); }
+export function onceGiven(g: THREE.BufferGeometry): THREE.BufferGeometry { for (const a of [...Object.values(g.attributes), g.index]) if (a instanceof THREE.BufferAttribute) a.onUpload(letGo); return g; }
+
 /** `baked` adds per-vertex light: colour as RGBE and the reflection capture index. */
 export function kitGeometry(kit: MeshKit, layer: LayerOf, baked?: { light: Uint8Array; env: Uint8Array } | null): THREE.BufferGeometry {
-  const n = kit.pos.length / 3, g = new THREE.BufferGeometry();
-  const nor = new Int8Array(n * 4), uv = new Float32Array(n * 2), tm = new Uint8Array(n * 4), cache = new Map<string, number>();
-  for (let i = 0; i < n; i++) {
-    nor[i * 4] = i8(kit.nor[i * 3]!); nor[i * 4 + 1] = i8(kit.nor[i * 3 + 1]!); nor[i * 4 + 2] = i8(kit.nor[i * 3 + 2]!); nor[i * 4 + 3] = i8(kit.wear[i]!);
-    uv[i * 2] = kit.uv[i * 2]!; uv[i * 2 + 1] = kit.uv[i * 2 + 1]!;
-    const m = kit.mats[i]!; let l = cache.get(m); if (l === undefined) { l = layer(m); cache.set(m, l); }
-    tm[i * 4] = u8(kit.tint[i * 3]! * TINT); tm[i * 4 + 1] = u8(kit.tint[i * 3 + 1]! * TINT); tm[i * 4 + 2] = u8(kit.tint[i * 3 + 2]! * TINT); tm[i * 4 + 3] = l;
-  }
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(kit.pos), 3));
+  const n = kit.vertexCount, g = new THREE.BufferGeometry(), { pos, nor: from, uv, wear, which, idx } = kit, nor = new Int8Array(n * 4), tm = new Uint8Array(n * 4), coats = new Uint8Array(kit.coats.length * 4);
+  kit.coats.forEach(({ mat, tint }, i) => coats.set([u8(tint[0] * TINT), u8(tint[1] * TINT), u8(tint[2] * TINT), layer(mat)], i * 4)); const all = new Uint32Array(coats.buffer), out = new Uint32Array(tm.buffer);
+  for (let i = 0; i < n; i++) { nor[i * 4] = i8(from[i * 3]!); nor[i * 4 + 1] = i8(from[i * 3 + 1]!); nor[i * 4 + 2] = i8(from[i * 3 + 2]!); nor[i * 4 + 3] = i8(wear[i]!); out[i] = all[which[i]!]!; }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('aNw', new THREE.BufferAttribute(nor, 4, true));
   g.setAttribute('aUv', new THREE.BufferAttribute(uv, 2));
   g.setAttribute('aTm', new THREE.BufferAttribute(tm, 4, true));
   if (baked !== undefined) { g.setAttribute('aLight', new THREE.BufferAttribute(baked?.light ?? fallbackLight(kit), 4, true)); g.setAttribute('aEnv', new THREE.BufferAttribute(baked?.env ?? new Uint8Array(n), 1, false)); }
-  g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(kit.idx) : new Uint16Array(kit.idx), 1));
+  g.setIndex(new THREE.BufferAttribute(n > 65535 ? idx : new Uint16Array(idx), 1));
   g.computeBoundingSphere();
-  return g;
+  return onceGiven(g);
 }
 /** Plain sky-above light for maps that have not been baked yet. */
 function fallbackLight(kit: MeshKit): Uint8Array {
-  const n = kit.pos.length / 3, o = new Uint8Array(n * 4);
-  for (let i = 0; i < n; i++) { const k = 0.55 + 0.45 * kit.nor[i * 3 + 2]!; rgbe(k * 1.5, k * 1.45, k * 1.35, o, i * 4); }
+  const n = kit.vertexCount, { nor } = kit, o = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) { const k = 0.55 + 0.45 * nor[i * 3 + 2]!; rgbe(k * 1.5, k * 1.45, k * 1.35, o, i * 4); }
   return o;
 }
 
@@ -95,5 +95,5 @@ export function faceGeometry(faces: Face[], layer: LayerOf, lmW: number, lmH: nu
   g.setAttribute('aUv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aLm', new THREE.BufferAttribute(lm, 2)); g.setAttribute('aEdge', new THREE.BufferAttribute(edge, 4));
   g.setAttribute('aInfo', new THREE.BufferAttribute(info, 4, true)); g.setAttribute('aTint', new THREE.BufferAttribute(tint, 4, true)); g.setAttribute('aContact', new THREE.BufferAttribute(con, 1));
   g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
-  return g;
+  return onceGiven(g);
 }

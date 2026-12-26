@@ -22,11 +22,11 @@ describe('model of the practice dummy', () => {
   it('looks exactly as big as it is to hit', () => { expect(overlap('x')).toBeGreaterThan(0.86); expect(overlap('y')).toBeGreaterThan(0.8); });
   it('is well made: known materials, finite numbers, faces that look outward, a small budget', () => {
     for (let v = 0; v < DUMMY_LOOKS; v++) for (const k of Object.values(dummyModel(v))) {
-      expect([...new Set(k.mats)].filter((m) => !(MATERIAL_NAMES as readonly string[]).includes(m))).toEqual([]); expect(k.pos.every(Number.isFinite) && k.nor.every(Number.isFinite)).toBe(true); expect(k.idx.length / 3).toBeLessThan(5000);
+      expect(k.coats.map((c) => c.mat).filter((m) => !(MATERIAL_NAMES as readonly string[]).includes(m))).toEqual([]); expect(new Set(k.which).size).toBe(k.coats.length); expect(k.pos.every(Number.isFinite) && k.nor.every(Number.isFinite)).toBe(true); expect(k.idx.length / 3).toBeLessThan(5000);
       let wrong = 0; for (let t = 0; t < k.idx.length; t += 3) { const [a, b, c] = [point(k, k.idx[t]!), point(k, k.idx[t + 1]!), point(k, k.idx[t + 2]!)] as [V3, V3, V3], n = cross(sub(b, a), sub(c, a)); if (Math.hypot(n.x, n.y, n.z) < 1e-6) continue; const i = k.idx[t]! * 3; if (dot(norm(n), v3(k.nor[i], k.nor[i + 1], k.nor[i + 2])) < 0) wrong++; } expect(wrong).toBe(0);
     }
   });
-  it('comes in different clothes', () => { expect(new Set(Array.from({ length: DUMMY_LOOKS }, (_, v) => dummyModel(v).body.tint.slice(0, 9000).map((x) => x.toFixed(2)).join())).size).toBe(DUMMY_LOOKS); });
+  it('comes in different clothes', () => { expect(new Set(Array.from({ length: DUMMY_LOOKS }, (_, v) => { const { coats, which } = dummyModel(v).body; return Array.from(which.slice(0, 3000), (c) => coats[c]!.tint.map((x) => x.toFixed(2)).join()).join(); })).size).toBe(DUMMY_LOOKS); });
   it('stands on a foot that stays on the ground', () => { const b = dummyModel(0).base; let lo = 9, hi = -9; for (let i = 2; i < b.pos.length; i += 3) { lo = Math.min(lo, b.pos[i]!); hi = Math.max(hi, b.pos[i]!); } expect(lo).toBeGreaterThan(-0.5); expect(lo).toBeLessThan(0.1); expect(hi).toBeLessThan(6); });
   it('rides on a rail as long as its way', () => { const r = railModel(300); let lo = 999, hi = -999, top = 0; for (let i = 0; i < r.pos.length; i += 3) { lo = Math.min(lo, r.pos[i]!); hi = Math.max(hi, r.pos[i]!); top = Math.max(top, r.pos[i + 2]!); } expect(lo).toBeLessThan(0); expect(lo).toBeGreaterThan(-16); expect(hi).toBeGreaterThan(300); expect(hi).toBeLessThan(316); expect(top).toBeLessThan(3); });
 });

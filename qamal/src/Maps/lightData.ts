@@ -4,6 +4,7 @@
  * neighbours before compression, which is what keeps a level at a few megabytes.
  */
 import type { NavFile } from '../Bots/navmesh.ts';
+import { drop } from '../Engine/memory.ts';
 import type { MapData } from './types.ts';
 
 export interface ProbeGrid { x0: number; y0: number; z0: number; step: number; stepZ: number; nx: number; ny: number; nz: number; /** 12 per probe: r(L0,x,y,z) g(..) b(..). */ sh: Float32Array; valid: Uint8Array }
@@ -25,7 +26,7 @@ export function mapHash(m: MapData): number {
   let h = 2166136261; const f = new Float32Array(1), u = new Uint32Array(f.buffer), add = (x: number): void => { f[0] = x; h = Math.imul(h ^ u[0]!, 16777619); };
   for (const q of m.faces) for (const p of q.p) { add(p.x); add(p.y); add(p.z); }
   for (const p of m.props) { add(p.pos.x); add(p.pos.y); add(p.pos.z); add(p.yaw); }
-  for (const d of m.details) add(d.kit.pos.length);
+  for (const d of m.details) add(d.kit.vertexCount * 3);
   add(m.meta.env.sunAz); add(m.meta.env.sunEl); add(m.meta.env.sunPower);
   return h >>> 0;
 }
@@ -57,8 +58,9 @@ export function decodeColor(d: Uint8Array, w: number, put: (i: number, r: number
   const Y = restore(y, w, 4095), R = restore(d.subarray(n * 2, n * 3), w, 255), B = restore(d.subarray(n * 3), w, 255), lut = new Float32Array(4096);
   for (let i = 1; i < 4096; i++) lut[i] = Math.pow(2, (i / 4095) * LOGN + LOG0);
   for (let i = 0; i < n; i++) { const s = lut[Y[i]!]!, r = R[i]! / 255, b = B[i]! / 255; put(i, r * s, Math.max(0, 1 - r - b) * s, b * s); }
+  for (const a of [y, Y, R, B]) drop(a);
 }
-const plane8 = (v: ArrayLike<number>, w: number): Uint8Array => Uint8Array.from(predict(v, w, 255)), unplane8 = (d: Uint8Array, w: number): Uint8Array => Uint8Array.from(restore(d, w, 255));
+const plane8 = (v: ArrayLike<number>, w: number): Uint8Array => Uint8Array.from(predict(v, w, 255)), unplane8 = (d: Uint8Array, w: number): Uint8Array => { const r = restore(d, w, 255), o = new Uint8Array(r); drop(r); return o; };
 const GRAD = 1.6;
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 /** Packs three floats into the shared-exponent texture format. */
@@ -116,13 +118,15 @@ export function unpackBaked(data: Uint8Array): BakedMap {
     const s = h.secs.find((q) => q.name === name); if (!s) throw new Error(`Baked map lacks "${name}"`);
     const C = TYPES[s.type], bytes = data.slice(base + s.off, base + s.off + s.len * C.BYTES_PER_ELEMENT); return new C(bytes.buffer, 0, s.len) as unknown as T;
   };
+  /** What is only read here, in its place in the file. */
+  const look = (name: string): Uint8Array => { const s = h.secs.find((q) => q.name === name); if (!s) throw new Error(`Baked map lacks "${name}"`); return data.subarray(base + s.off, base + s.off + s.len); };
   const W = h.lmW, n = W * h.lmH, lmE = new Uint32Array(n), lmD = new Uint8Array(n * 4);
-  decodeColor(get('lm'), W, (i, r, g, b) => { lmE[i] = rgb9e5(r, g, b); });
-  (['gx', 'gy', 'ao'] as const).forEach((k, c) => { const p = unplane8(get(k), W); for (let i = 0; i < n; i++) lmD[i * 4 + c] = p[i]!; });
-  const vb = get<Uint8Array>('vert'), vertE = new Uint8Array(vb.length); decodeColor(vb, 0, (i, r, g, b) => rgbe(r, g, b, vertE, i * 4));
-  const pb = get<Uint8Array>('probe'), P = pb.length / 4, sh = new Float32Array(P * 12), dir = unplane8(get('probeDir'), 0);
+  decodeColor(look('lm'), W, (i, r, g, b) => { lmE[i] = rgb9e5(r, g, b); });
+  (['gx', 'gy', 'ao'] as const).forEach((k, c) => { const p = unplane8(look(k), W); for (let i = 0; i < n; i++) lmD[i * 4 + c] = p[i]!; drop(p); });
+  const vb = look('vert'), vertE = new Uint8Array(vb.length); decodeColor(vb, 0, (i, r, g, b) => rgbe(r, g, b, vertE, i * 4));
+  const pb = look('probe'), P = pb.length / 4, sh = new Float32Array(P * 12), dir = unplane8(look('probeDir'), 0);
   decodeColor(pb, 0, (i, r, g, b) => { [r, g, b].forEach((l, c) => { sh[i * 12 + c * 4] = l; for (let a = 0; a < 3; a++) sh[i * 12 + c * 4 + 1 + a] = ((dir[P * (c * 3 + a) + i]! - 127.5) / 63.75) * l; }); });
-  const S = h.radar.size, rad = (name: string): Uint8Array => { const d = get<Uint8Array>(name), o = new Uint8Array(S * S * 4); for (let c = 0; c < 4; c++) { const p = unplane8(d.subarray(c * S * S, (c + 1) * S * S), S); for (let i = 0; i < S * S; i++) o[i * 4 + c] = p[i]!; } return o; };
+  const S = h.radar.size, rad = (name: string): Uint8Array => { const d = look(name), o = new Uint8Array(S * S * 4); for (let c = 0; c < 4; c++) { const p = unplane8(d.subarray(c * S * S, (c + 1) * S * S), S); for (let i = 0; i < S * S; i++) o[i * 4 + c] = p[i]!; } return o; };
   return {
     hash: h.hash, lmW: W, lmH: h.lmH, lmE, lmD, vertE, vertEnv: get('vertEnv'), faceEnv: get('faceEnv'), propEnv: get('propEnv'), props: get('props'), envs: get('envs'),
     probes: { ...h.grid, sh, valid: get('probeOk') }, cells: h.cells ? { ...h.cells, row: get('cellRow'), bits: get('cellBits') } : null, chunkKeys: h.chunkKeys, nav: h.nav,

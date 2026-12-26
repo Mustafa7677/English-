@@ -7,7 +7,8 @@ import * as THREE from 'three';
 export function depthTarget(size: number): THREE.WebGLRenderTarget {
   const d = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
   d.compareFunction = THREE.LessEqualCompare; d.minFilter = THREE.LinearFilter; d.magFilter = THREE.LinearFilter;
-  const t = new THREE.WebGLRenderTarget(size, size, { depthTexture: d, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
+  // three.js always adds colours; nobody looks at these, so they take as little as they can
+  const t = new THREE.WebGLRenderTarget(size, size, { format: THREE.RedFormat, depthTexture: d, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false });
   return t;
 }
 const BIAS = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);

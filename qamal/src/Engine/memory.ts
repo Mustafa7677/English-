@@ -1,0 +1,2 @@
+/** Gives the memory of an array back at once. A browser that is left to it does so late, and a phone closes a page that takes too much in between. The array is empty afterwards; one that shares its memory with others stays as it is. */
+export function drop(a: ArrayBufferView): void { const b = a.buffer as ArrayBuffer & { transfer?: (n: number) => ArrayBuffer }; if (b.byteLength && a.byteLength === b.byteLength) b.transfer?.(0); }

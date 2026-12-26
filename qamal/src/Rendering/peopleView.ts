@@ -51,7 +51,7 @@ export class PeopleView {
 
   private arm(id: string): Arm {
     let a = this.arms.get(id); if (a) return a; const parts = weaponModel(id, 1).parts, all = new MeshKit(), loose = new Map<string, THREE.BufferGeometry>();
-    for (const [name, p] of parts) if (LOOSE.includes(name)) loose.set(name, kitGeometry(p.kit, this.layer)); else if (!['shell', 'flame'].includes(name)) join(all, p.kit); a = { still: kitGeometry(all, this.layer), loose }; this.arms.set(id, a); return a;
+    for (const [name, p] of parts) if (LOOSE.includes(name)) loose.set(name, kitGeometry(p.kit, this.layer)); else if (!['shell', 'flame'].includes(name)) all.append(p.kit); a = { still: kitGeometry(all, this.layer), loose }; this.arms.set(id, a); return a;
   }
   private hand(d: Doll, id: string): void {
     d.weapon = id; for (const m of d.loose.values()) this.g.dynamic.remove(m); d.loose.clear(); if (!id) { d.gun.geometry = this.none; return; } const a = this.arm(id); d.gun.geometry = a.still;
@@ -80,4 +80,3 @@ export class PeopleView {
 }
 const P = new Xf();
 /** Appends one mesh to another. */
-function join(to: MeshKit, k: MeshKit): void { const base = to.pos.length / 3; for (const n of ['pos', 'nor', 'uv', 'tint', 'wear'] as const) for (const v of k[n]) to[n].push(v); for (const m of k.mats) to.mats.push(m); for (const i of k.idx) to.idx.push(base + i); }

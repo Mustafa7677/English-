@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Xf } from '../Animation/xf.ts';
 import type { SkinMeshData } from '../Models/modelFile.ts';
-import type { LayerOf } from './meshBuffers.ts';
+import { onceGiven, type LayerOf } from './meshBuffers.ts';
 import type { MaterialSet, Uniforms } from './materials.ts';
 import type { Defines } from './materials.ts';
 
@@ -12,7 +12,7 @@ export function skinGeometry(d: SkinMeshData, layer: LayerOf, mirror = false): T
   let idx = d.idx; if (mirror) { idx = d.idx.slice() as typeof idx; for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]!; idx[i + 1] = idx[i + 2]!; idx[i + 2] = t; } }
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aNw', new THREE.BufferAttribute(nor, 4, true)); g.setAttribute('aUv', new THREE.BufferAttribute(d.uv, 2)); g.setAttribute('aTm', new THREE.BufferAttribute(tm, 4, true));
   g.setAttribute('aBone', new THREE.BufferAttribute(d.bone, 4, true)); g.setAttribute('aWeight', new THREE.BufferAttribute(d.weight, 4, true)); g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeBoundingSphere();
-  return g;
+  return onceGiven(g);
 }
 
 /** One texture row per skeleton, three texels per bone. */

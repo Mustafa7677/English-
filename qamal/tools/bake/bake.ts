@@ -38,7 +38,7 @@ async function bake(id: string): Promise<void> {
   let nTri = 0, nVert = 0; for (const f of map.faces) nTri += f.p.length - 2; for (const d of map.details) { nTri += d.kit.idx.length / 3; nVert += d.kit.pos.length / 3; }
   const kits = map.props.map((p) => propKit(p.type, p.variant)); for (const k of kits) nTri += k.idx.length / 3;
   const v = new Float32Array(nTri * 9), kind = new Uint8Array(nTri), tid = new Int32Array(nTri), flag = new Uint8Array(nTri), alb = new Float32Array(nTri * 3), vid = new Int32Array(nTri * 3), chunk = new Uint8Array(nTri), owner = new Int32Array(nTri).fill(-2);
-  const vPos = new Float32Array(nVert * 3), vNor = new Float32Array(nVert * 3), vMid = new Float32Array(nVert * 3), vArea = new Float32Array(nVert), pBox: number[][] = [], albedo = (m: string, t: ArrayLike<number>, o = 0): [number, number, number] => { const a = material(m).albedo; return [Math.min(0.88, a[0] * t[o]!), Math.min(0.88, a[1] * t[o + 1]!), Math.min(0.88, a[2] * t[o + 2]!)]; };
+  const vPos = new Float32Array(nVert * 3), vNor = new Float32Array(nVert * 3), vMid = new Float32Array(nVert * 3), vArea = new Float32Array(nVert), pBox: number[][] = [], albedo = (m: string, t: readonly [number, number, number]): [number, number, number] => { const a = material(m).albedo; return [Math.min(0.88, a[0] * t[0]), Math.min(0.88, a[1] * t[1]), Math.min(0.88, a[2] * t[2])]; };
   let q = 0;
   const centre = (f: MapData['faces'][number]): V3 => { let x = 0, y = 0, z = 0; for (const p of f.p) { x += p.x; y += p.y; z += p.z; } const n = f.p.length; return v3(x / n, y / n, z / n); };
   map.faces.forEach((f, i) => {
@@ -53,7 +53,7 @@ async function bake(id: string): Promise<void> {
       for (let j = 0; j < 3; j++) { const p = K.idx[i + j]!; vid[q * 3 + j] = vb + p; for (let a = 0; a < 3; a++) v[q * 9 + j * 3 + a] = K.pos[p * 3 + a]!; }
       const V = (j: number, a: number): number => v[q * 9 + j * 3 + a]!, e = [0, 1, 2].map((a) => V(1, a) - V(0, a)), f = [0, 1, 2].map((a) => V(2, a) - V(0, a)), area = Math.hypot(e[1]! * f[2]! - e[2]! * f[1]!, e[2]! * f[0]! - e[0]! * f[2]!, e[0]! * f[1]! - e[1]! * f[0]!);
       for (let j = 0; j < 3; j++) { const p = vb + K.idx[i + j]!; vArea[p]! += area; for (let a = 0; a < 3; a++) vMid[p * 3 + a]! += ((V(0, a) + V(1, a) + V(2, a)) / 3) * area; }
-      const p = K.idx[i]!, m = K.mats[p]!; kind[q] = 1; chunk[q] = ch; flag[q] = m === 'leaf' ? 1 : 0; alb.set(m === 'emissive' ? [0.3, 0.3, 0.3] : albedo(m, K.tint, p * 3), q * 3);
+      const { mat: m, tint } = K.coats[K.which[K.idx[i]!]!]!; kind[q] = 1; chunk[q] = ch; flag[q] = m === 'leaf' ? 1 : 0; alb.set(m === 'emissive' ? [0.3, 0.3, 0.3] : albedo(m, tint), q * 3);
     }
     vb += n;
   }
@@ -62,8 +62,8 @@ async function bake(id: string): Promise<void> {
     const K = kits[i]!, M = rotation(P.yaw, P.pitch, P.roll), ch = chunkOf(P.pos.x, P.pos.y), box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]; pBox.push(box);
     for (let k = 0; k < K.idx.length; k += 3, q++) {
       for (let j = 0; j < 3; j++) { const p = K.idx[k + j]! * 3, x = K.pos[p]! * P.scale, y = K.pos[p + 1]! * P.scale, z = K.pos[p + 2]! * P.scale; v[q * 9 + j * 3] = M[0]! * x + M[1]! * y + M[2]! * z + P.pos.x; v[q * 9 + j * 3 + 1] = M[3]! * x + M[4]! * y + M[5]! * z + P.pos.y; v[q * 9 + j * 3 + 2] = M[6]! * x + M[7]! * y + M[8]! * z + P.pos.z; for (let a = 0; a < 3; a++) { const e = v[q * 9 + j * 3 + a]!; box[a] = Math.min(box[a]!, e); box[a + 3] = Math.max(box[a + 3]!, e); } }
-      const p = K.idx[k]!, m = K.mats[p]!; kind[q] = 2; tid[q] = i; owner[q] = i; chunk[q] = ch; flag[q] = m === 'leaf' ? 1 : 0;
-      alb.set(m === 'emissive' ? [0.3, 0.3, 0.3] : albedo(m, [K.tint[p * 3]! * P.tint[0], K.tint[p * 3 + 1]! * P.tint[1], K.tint[p * 3 + 2]! * P.tint[2]]), q * 3);
+      const { mat: m, tint } = K.coats[K.which[K.idx[k]!]!]!; kind[q] = 2; tid[q] = i; owner[q] = i; chunk[q] = ch; flag[q] = m === 'leaf' ? 1 : 0;
+      alb.set(m === 'emissive' ? [0.3, 0.3, 0.3] : albedo(m, [tint[0] * P.tint[0], tint[1] * P.tint[1], tint[2] * P.tint[2]]), q * 3);
     }
   });
   say(`${nTri} triangles, ${nVert} trim vertices, ${keys.length} chunks`);

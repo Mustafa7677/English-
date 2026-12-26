@@ -1,4 +1,5 @@
 /** All recordings that exist so far. A helper makes them beside the game where the browser allows it; else the game does it itself in quiet moments. */
+import { drop } from '../Engine/memory.ts';
 import { make, variants, type Made } from './bank.ts';
 import { RATE } from './synth.ts';
 
@@ -11,7 +12,7 @@ const AHEAD = 3;
 /** Seconds without an answer after which the helper counts as lost, and how much of them one picture can bring: a page that slept has not waited. */
 const SILENT = 6, STEP = 0.1;
 
-const buffer = (w: Made): AudioBuffer => { const c = Array.isArray(w) ? w : [w], b = new AudioBuffer({ length: c[0]!.length, sampleRate: RATE, numberOfChannels: c.length }); c.forEach((x, i) => b.copyToChannel(x, i)); return b; };
+const buffer = (w: Made): AudioBuffer => { const c = Array.isArray(w) ? w : [w], b = new AudioBuffer({ length: c[0]!.length, sampleRate: RATE, numberOfChannels: c.length }); c.forEach((x, i) => { b.copyToChannel(x, i); drop(x); }); return b; };
 const read = (job: string): [string, number] => { const i = job.lastIndexOf('|'); return [job.slice(0, i), +job.slice(i + 1)]; };
 
 export class Shelf {

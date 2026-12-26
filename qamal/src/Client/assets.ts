@@ -1,7 +1,8 @@
 /** Loads everything a session needs and reports how far it is. */
 import { NavMesh } from '../Bots/navmesh.ts';
+import { drop } from '../Engine/memory.ts';
 import { unpackBaked, type BakedMap } from '../Maps/lightData.ts';
-import { forgetOthers, loadMap } from '../Maps/registry.ts';
+import { freshMap } from '../Maps/registry.ts';
 import type { MapData } from '../Maps/types.ts';
 import { MATERIAL_NAMES } from '../Materials/library.ts';
 import { unpackModel, type ModelFile } from '../Models/modelFile.ts';
@@ -29,7 +30,7 @@ async function first(s: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<Uint8A
 /** Sizes in bytes, only for the progress bar: a big town, and people with their arms. */
 const TOWN = 4_000_000, PEOPLE = 1_180_000;
 /** What is known only once the file is there. */
-const settle = (id: string, file: Uint8Array): Town => { forgetOthers(id); const map = loadMap(id), baked = unpackBaked(file); return { map, baked, nav: NavMesh.fromFile(baked.nav) }; };
+const settle = (id: string, file: Uint8Array): Town => { const map = freshMap(id), baked = unpackBaked(file); drop(file); return { map, baked, nav: NavMesh.fromFile(baked.nav) }; };
 
 /** Everything that a town needs, once people, weapons and materials are there. */
 export async function loadTown(id: string, base: string, tell: Tell): Promise<Town> {

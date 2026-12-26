@@ -3,6 +3,7 @@
  * props, architectural trim — is built from these primitives, with real bevels so edges catch light.
  * Pure data, no renderer types, so the light baker and tests can use it from Node.
  */
+import { drop } from '../Engine/memory.ts';
 import { cross, dot, norm, sub, v3, type V3 } from '../Physics/vec.ts';
 
 export type RGB = readonly [number, number, number];
@@ -37,25 +38,58 @@ const matDir = (m: Mat, p: V3): V3 => {
   return norm(v3(m[0]! * x + m[1]! * y + m[2]! * z, m[4]! * x + m[5]! * y + m[6]! * z, m[8]! * x + m[9]! * y + m[10]! * z));
 };
 
+/** Numbers in the first block of a row, and in the largest. */
+const LEAST = 96, BLOCK = 16384;
+/** Numbers one after another, four bytes each. A plain list takes eight: a town has 800 000 corners, and a phone closes a page that wants too much. They stand in blocks, so nothing is thrown away while the row grows. */
+class Row<A extends Float32Array | Uint32Array> {
+  private make: (n: number) => A; private full: A[] = []; /** The first of them was shown to somebody. */ private shown = false; /** Numbers in the full blocks. */ private before = 0; private open: A; private k = 0;
+  constructor(make: (n: number) => A) { this.make = make; this.open = make(0); }
+  get n(): number { return this.before + this.k; }
+  /** All of them until now in one piece, which is not touched any more when others are added. */
+  get all(): A {
+    if (this.shown && this.full.length === 1 && !this.k) return this.full[0]!; const o = this.make(this.n); let at = 0; for (const b of [...this.full, this.open.subarray(0, this.k)]) { o.set(b as never, at); at += b.length; }
+    const l = [...this.full, this.open]; this.before = o.length; this.full = [o]; this.open = this.make(0); this.k = 0; if (this.shown) l.shift(); for (const b of l) drop(b); this.shown = true; return o;
+  }
+  free(): void { for (const b of [...this.full, this.open]) drop(b); this.full = []; this.before = 0; this.open = this.make(0); this.k = 0; this.shown = false; }
+  at(i: number): number { if (i >= this.before) return this.open[i - this.before]!; let b = this.full.length - 1, from = this.before - this.full[b]!.length; while (i < from) from -= this.full[--b]!.length; return this.full[b]![i - from]!; }
+  add(x: number): void { if (this.k === this.open.length) this.next(); this.open[this.k++] = x; }
+  add2(x: number, y: number): void { this.add(x); this.add(y); }
+  add3(x: number, y: number, z: number): void { this.add(x); this.add(y); this.add(z); }
+  private next(): void { const l = this.open.length; if (l) { this.full.push(this.open); this.before += l; } this.open = this.make(Math.min(BLOCK, Math.max(LEAST, l * 2))); this.k = 0; }
+}
+const real = (): Row<Float32Array> => new Row((n) => new Float32Array(n)), whole = (): Row<Uint32Array> => new Row((n) => new Uint32Array(n));
+/** What a corner is painted with. */
+export interface Coat { readonly mat: string; readonly tint: RGB }
+
 export class MeshKit {
-  pos: number[] = [];
-  nor: number[] = [];
-  /** Texture coordinates in HU; divided by the material's tile size when uploaded. */
-  uv: number[] = [];
-  /** Edge wear 0..1: 1 on bevels, where paint rubs off first. */
-  wear: number[] = [];
-  tint: number[] = [];
-  mats: string[] = [];
-  idx: number[] = [];
-  /** Named sub-meshes for animated parts: [first index, count, pivot]. */
+  private p = real(); private q = real(); private t = real(); private w = real(); private c = whole(); private i = whole();
+  /** All different coats; `which` says for every corner the one that it has. */
+  readonly coats: Coat[] = []; private known = new Map<string, number>(); /** Number of the coat that corners get now, -1 = not looked for yet. */ private coat = -1; private brush: Paint = { mat: 'metalpaint' };
   private stack: Mat[] = [matIdentity()];
   private flip = false;
   /** Texture axes forced by box() so timber grain follows the length of the board. */
   private axes: { u: V3; v: V3; du: number; dv: number } | null = null;
-  paint: Paint = { mat: 'metalpaint' };
 
+  get pos(): Float32Array { return this.p.all; }
+  get nor(): Float32Array { return this.q.all; }
+  /** Texture coordinates in HU; divided by the material's tile size when uploaded. */
+  get uv(): Float32Array { return this.t.all; }
+  /** Edge wear 0..1: 1 on bevels, where paint rubs off first. */
+  get wear(): Float32Array { return this.w.all; }
+  get which(): Uint32Array { return this.c.all; }
+  /** Throws all of it away at once. Nobody may look at its arrays any more. */
+  free(): void { for (const r of [this.p, this.q, this.t, this.w, this.c, this.i]) r.free(); }
+  get idx(): Uint32Array { return this.i.all; }
+  get vertexCount(): number { return this.w.n; }
   get m(): Mat { return this.stack[this.stack.length - 1]!; }
-  get vertexCount(): number { return this.pos.length / 3; }
+  get paint(): Paint { return this.brush; }
+  set paint(p: Paint) { this.brush = p; this.coat = -1; }
+  private coatOf(mat: string, r: number, g: number, b: number): number { const k = `${mat} ${r} ${g} ${b}`; let i = this.known.get(k); if (i === undefined) { i = this.coats.push({ mat, tint: [r, g, b] }) - 1; this.known.set(k, i); } return i; }
+  /** One corner as it is, in the coat of now. */
+  private put(p: V3, n: V3, u: number, v: number, wear: number): number {
+    if (this.coat < 0) { const { mat, tint: [r, g, b] = [1, 1, 1] } = this.brush; this.coat = this.coatOf(mat, r, g, b); }
+    this.p.add3(p.x, p.y, p.z); this.q.add3(n.x, n.y, n.z); this.t.add2(u, v); this.c.add(this.coat); this.w.add(wear); return this.w.n - 1;
+  }
 
   with(p: Paint, fn: () => void): this { const old = this.paint; this.paint = p; fn(); this.paint = old; return this; }
   push(m: Mat, fn: () => void): this {
@@ -74,15 +108,9 @@ export class MeshKit {
   mirrorY(fn: () => void): this { fn(); return this.push(matScale(1, -1, 1), fn); }
 
   vert(p: V3, n: V3, u: number, v: number, wear = 0): number {
-    const P = matPoint(this.m, p), N = matDir(this.m, n);
-    this.pos.push(P.x, P.y, P.z); this.nor.push(N.x, N.y, N.z);
-    const s = this.paint.uv ?? 1;
-    this.uv.push(u * s, v * s); this.wear.push(wear);
-    const t = this.paint.tint ?? [1, 1, 1];
-    this.tint.push(t[0], t[1], t[2]); this.mats.push(this.paint.mat);
-    return this.pos.length / 3 - 1;
+    const s = this.brush.uv ?? 1; return this.put(matPoint(this.m, p), matDir(this.m, n), u * s, v * s, wear);
   }
-  tri(a: number, b: number, c: number): void { if (this.flip) this.idx.push(a, c, b); else this.idx.push(a, b, c); }
+  tri(a: number, b: number, c: number): void { if (this.flip) this.i.add3(a, c, b); else this.i.add3(a, b, c); }
   quadIdx(a: number, b: number, c: number, d: number): void { this.tri(a, b, c); this.tri(a, c, d); }
 
   private grain(n: V3): { u: V3; v: V3; du: number; dv: number } | null {
@@ -237,11 +265,7 @@ export class MeshKit {
     return this;
   }
   private rawVert(o: number, n: V3): number {
-    const N = matDir(this.m, n);
-    this.pos.push(this.pos[o]!, this.pos[o + 1]!, this.pos[o + 2]!); this.nor.push(N.x, N.y, N.z);
-    this.uv.push(this.pos[o]!, this.pos[o + 1]!); this.wear.push(0);
-    const t = this.paint.tint ?? [1, 1, 1]; this.tint.push(t[0], t[1], t[2]); this.mats.push(this.paint.mat);
-    return this.pos.length / 3 - 1;
+    const x = this.p.at(o), y = this.p.at(o + 1); return this.put(v3(x, y, this.p.at(o + 2)), matDir(this.m, n), x, y, 0);
   }
 
   /**
@@ -349,19 +373,10 @@ export class MeshKit {
   append(o: MeshKit, m: Mat = matIdentity(), tint?: RGB): this {
     const base = this.vertexCount, M = matMul(this.m, m);
     const flip = (M[0]! * (M[5]! * M[10]! - M[6]! * M[9]!) - M[1]! * (M[4]! * M[10]! - M[6]! * M[8]!) + M[2]! * (M[4]! * M[9]! - M[5]! * M[8]!)) < 0;
-    for (let i = 0; i < o.vertexCount; i++) {
-      const p = matPoint(M, v3(o.pos[i * 3], o.pos[i * 3 + 1], o.pos[i * 3 + 2]));
-      const n = matDir(M, v3(o.nor[i * 3], o.nor[i * 3 + 1], o.nor[i * 3 + 2]));
-      this.pos.push(p.x, p.y, p.z); this.nor.push(n.x, n.y, n.z);
-      this.uv.push(o.uv[i * 2]!, o.uv[i * 2 + 1]!); this.wear.push(o.wear[i]!);
-      this.tint.push(o.tint[i * 3]! * (tint?.[0] ?? 1), o.tint[i * 3 + 1]! * (tint?.[1] ?? 1), o.tint[i * 3 + 2]! * (tint?.[2] ?? 1));
-      this.mats.push(o.mats[i]!);
-    }
-    for (let i = 0; i < o.idx.length; i += 3) {
-      if (flip) this.idx.push(base + o.idx[i]!, base + o.idx[i + 2]!, base + o.idx[i + 1]!);
-      else this.idx.push(base + o.idx[i]!, base + o.idx[i + 1]!, base + o.idx[i + 2]!);
-    }
-    return this;
+    const { pos, nor, uv, wear, which, idx } = o, [r, g, b] = tint ?? [1, 1, 1], coats = o.coats.map((c) => this.coatOf(c.mat, c.tint[0] * r, c.tint[1] * g, c.tint[2] * b));
+    for (let i = 0; i < wear.length; i++) { this.coat = coats[which[i]!]!; this.put(matPoint(M, v3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2])), matDir(M, v3(nor[i * 3], nor[i * 3 + 1], nor[i * 3 + 2])), uv[i * 2]!, uv[i * 2 + 1]!, wear[i]!); }
+    for (let i = 0; i < idx.length; i += 3) this.i.add3(base + idx[i]!, base + idx[i + (flip ? 2 : 1)]!, base + idx[i + (flip ? 1 : 2)]!);
+    this.coat = -1; return this;
   }
 }
 
